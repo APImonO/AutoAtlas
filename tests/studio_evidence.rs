@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use autoatlas::studio::{evidence_value, state_value};
+use autoatlas::studio::{evidence_value, runs_summary_value, state_value};
 use serde_json::Value;
 
 fn fixture() -> std::path::PathBuf {
@@ -164,6 +164,31 @@ fn evidence_http_route_matches_atlas_evidence_and_rejects_unknown_run() {
     if let Err(p) = result {
         std::panic::resume_unwind(p);
     }
+}
+
+#[test]
+fn runs_summary_lists_newest_first_skips_malformed_and_reports_snapshot_counts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::create_dir_all(root.join(".autoatlas/runs/older")).unwrap();
+    fs::create_dir_all(root.join(".autoatlas/runs/newer")).unwrap();
+    fs::create_dir_all(root.join(".autoatlas/runs/broken")).unwrap();
+    fs::write(root.join(".autoatlas/runs/older/run.json"), r#"{"runId":"older","status":"exhausted","finalVerdict":"BLOCKED","finalBlocking":2,"startedAt":"2026-12-31T10:00:00Z","attempts":[{"attempt":1}]}"#).unwrap();
+    fs::write(root.join(".autoatlas/runs/newer/run.json"), r#"{"runId":"newer","status":"passed","finalVerdict":"PASS","finalBlocking":0,"stopReason":"passed","startedAt":"2026-12-31T11:00:00Z","attempts":[{"attempt":1,"before":{"verdict":"BLOCKED"},"after":{"verdict":"PASS"}},{"attempt":2}]}"#).unwrap();
+    fs::write(root.join(".autoatlas/runs/broken/run.json"), "{not json").unwrap();
+    let v = runs_summary_value(root);
+    let runs = v["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 2, "malformed run.json must be skipped, not hide other runs");
+    assert_eq!(runs[0]["runId"], "newer");
+    assert_eq!(runs[1]["runId"], "older");
+    assert_eq!(runs[0]["status"], "passed");
+    assert_eq!(runs[0]["attempts"], 2);
+    assert_eq!(runs[0]["attemptsWithBeforeAfter"], 1);
+    assert_eq!(runs[1]["attemptsWithBeforeAfter"], 0);
+    assert_eq!(runs[0]["runDir"], ".autoatlas/runs/newer");
+    // No runs dir -> an empty listing (not an error).
+    let empty = tempfile::tempdir().unwrap();
+    assert_eq!(runs_summary_value(empty.path())["runs"].as_array().unwrap().len(), 0);
 }
 
 #[test]

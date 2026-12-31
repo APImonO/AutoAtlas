@@ -539,7 +539,7 @@ Python 3.11 + PyYAML 6.0。**这不是 GitHub 托管 runner 的证据，也不�
   `ubuntu-latest` 也未在托管 runner 验证；`atlas.exe` 的 Windows runner 分支未验证。
 - **客户端加载规则**：Cursor 是否自动加载 `.cursor/rules/autoatlas.mdc` 的普通 Markdown 托管块没有验证；`AGENTS.md` / `CLAUDE.md`
   的读取方式由各客户端决定。
-- **全量测试**：本文没有重跑全部 `cargo test`；项目文档记录为 **250 passed / 0 failed**（[`docs/TRUST_BENCHMARKS.md`](TRUST_BENCHMARKS.md)、
+- **全量测试**：本文没有重跑全部 `cargo test`；项目文档记录为 **251 passed / 0 failed**（[`docs/TRUST_BENCHMARKS.md`](TRUST_BENCHMARKS.md)、
   [`plan.md`](../plan.md)）。本文只做了上述 §7.3–§7.5 的本地冒烟。
 - **真实 agent / Auto Rewrite 端到端**：没有真实 Claude Code / Codex 等 agent 录制（只有 Node 假 agent 测试）；见
   [`AUTO_REWRITE.md`](AUTO_REWRITE.md) 与 [`plan.md`](../plan.md) T1-3。本文不涉及 Auto Rewrite 的 agent 配置。

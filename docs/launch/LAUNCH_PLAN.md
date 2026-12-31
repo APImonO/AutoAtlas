@@ -54,7 +54,7 @@
 - **B 站动态 / 小红书**（短版；只发一次，不刷链接；平台不允许外链时用仓库名引导）。本会话可用 bili 工具时按其权限/主人确认规则执行；**无凭据的渠道只在方案中列为待发**。
 
 ### Day 3–7（证据驱动第二轮，不重复首帖）
-- 发布 `docs/TRUST_BENCHMARKS.md` 的数据解读：250 本地测试、strict gate 真值表、Trust Guard 篡改实测、file 409 实测；明确「非第三方 benchmark、无真实 LLM E2E」。
+- 发布 `docs/TRUST_BENCHMARKS.md` 的数据解读：251 本地测试、strict gate 真值表、Trust Guard 篡改实测、file 409 实测；明确「非第三方 benchmark、无真实 LLM E2E」。
 - 用真实 issue/反馈驱动一篇 "What we learned from trying to make AI PRs prove their diff"；只写真实发生的事。
 - 如拿到用户提供的真实 agent CLI，再做 T1-3 的真实 agent 录制（plan.md）；没有就继续标 ⚠。
 
@@ -88,7 +88,7 @@
 
 - **GitHub 源码**：<https://github.com/APImonO/AutoAtlas> 已公开（`main`，tag `v0.3.0-preview`；许可证 **Apache-2.0**；描述/主页/topics 已设）。
 - **GitHub 分发**：<https://github.com/APImonO/AutoAtlas-releases> 已公开；Release <https://github.com/APImonO/AutoAtlas-releases/releases/tag/v0.3.0-preview> 已发布并标为 prerelease；两个 zip 附件的 GitHub digest 与本地 `SHA256SUMS.txt`/manifest 一致（Apache/T1-1 包：CLI `e9842419…200217`、Studio `11c758f8…451cfd`）。
-- **源码 main 最新（深夜）**：`atlas evidence`（A3）已加入源码 main（250 tests）但**尚未打进当前 release 二进制**（release tag `v0.3.0-preview` 仍是 f364ecc / 226 tests 的 Apache/T1-1 包）；等证据画布稳定后再刷新 release。
+- **源码 main 最新（深夜）**：`atlas evidence`（A3）已加入源码 main（251 tests）但**尚未打进当前 release 二进制**（release tag `v0.3.0-preview` 仍是 f364ecc / 226 tests 的 Apache/T1-1 包）；等证据画布稳定后再刷新 release。
 - **已落在仓库的物料**：README 首屏/徽章/下载链接/许可证、`LICENSE`（源码+分发+zip 内 `LICENSE.txt`）、`docs/launch/*`、`docs/TRUST_BENCHMARKS.md`、`AI-PR Guardian` 指向真实 tag、分发仓库校验脚本/Release notes/manifest/latest。
 - **⚠ CI workflow 未上传**：`gh` token 缺 `workflow` scope，`.github/workflows/ci.yml` 的 push 被 GitHub 拒绝；本文件/仓库保留了本地副本，源码仓库其余内容已推送。需要 `gh auth refresh -h github.com -s workflow` 授权后补推此文件（或通过网页添加）。因此托管 runner 上的自测 CI 仍未跑。
 - **B 站动态未发出**：调用 `bili_post` 返回「没发动态：上一条评论被 B站设成了仅自己可见，写操作暂停到 00:16:30」——工具拒绝，未发布、不重试；不伪造已发。

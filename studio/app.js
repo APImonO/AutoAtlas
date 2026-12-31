@@ -85,6 +85,10 @@
     evidenceError: '',
     evidenceLoading: false,
     evidenceAt: 0,
+    evidenceRun: '', // task-35: '' = current audit bundle (no run); else selected runId → /api/evidence?run=<id>
+    runs: [], // task-35: GET /api/runs items (newest first, read-only)
+    runsError: '',
+    runsLoading: false,
     _evIndex: null,
     _evIndexFor: null,
 
@@ -105,6 +109,7 @@
   var geomByKey = new Map(); // edge geometry for the last canvas draw
   var hoverEdgeKey = null;
   var evidenceSeq = 0; // task-33: invalidates in-flight /api/evidence when state reloads
+  var runsSeq = 0; // task-35: invalidates in-flight /api/runs
   var evidenceUi = { expanded: new Set() }; // task-33: session-only collapsed/expanded evidence chain state
 
   // ── derivation ─────────────────────────────────────────────────────────────
@@ -901,7 +906,7 @@
     renderAll();
     var tc = (result.plan.tasks || []).length, wc = (Array.isArray(result.plan.warnings) ? result.plan.warnings.length : 0);
     showToast('编译完成：' + tc + ' 个任务 · ' + wc + ' 条提示' + (source === 'mock' ? '（离线模拟）' : ''), 'success');
-    if (source !== 'mock') loadEvidence({ silent: true }); // task-33: best-effort refresh after compile
+    if (source !== 'mock') reloadEvidenceAndRuns({ silent: true }); // task-33/35: best-effort refresh after compile (evidence + runs listing)
   }
   function openPromptByTab() {
     var active = document.activeElement;
@@ -2097,32 +2102,167 @@
   function evJson(value) {
     try { return JSON.stringify(value, null, 2); } catch (e) { return String(value); }
   }
-  function evidenceSnapshotHtml(node) {
+  function evidenceSnapshotHtml(node, skipMissingBeforeAfter) {
     if (!node) return '<div class="ev-notrecorded" data-ev-notrecorded="before-after-review">before / after / review：未匹配到节点 — 未记录（not recorded）</div>';
     var html = '';
     var hasBefore = node.before !== undefined && node.before !== null;
     var hasAfter = node.after !== undefined && node.after !== null;
     if (!hasBefore && !hasAfter) {
-      html += '<div class="ev-notrecorded" data-ev-notrecorded="before-after">before / after：未记录（not recorded）· 暂无可对比快照</div>';
+      if (!skipMissingBeforeAfter) html += '<div class="ev-notrecorded" data-ev-notrecorded="before-after">before / after：未记录（not recorded）· 暂无可对比快照</div>';
     } else {
-      html += '<div class="ev-snap"><div class="ev-snap-label">before / after（节点记录）</div><pre class="ev-json">' + esc(evJson({ before: hasBefore ? node.before : null, after: hasAfter ? node.after : null })) + '</pre></div>';
+      html += '<div class="ev-snap"><div class="ev-snap-label">node.before / node.after（节点记录）</div><pre class="ev-json">' + esc(evJson({ before: hasBefore ? node.before : null, after: hasAfter ? node.after : null })) + '</pre></div>';
     }
     if (node.review !== undefined && node.review !== null) html += '<div class="ev-snap"><div class="ev-snap-label">review（人工审阅记录）</div><pre class="ev-json">' + esc(evJson(node.review)) + '</pre></div>';
-    else html += '<div class="ev-notrecorded" data-ev-notrecorded="review">review：未记录（not recorded）</div>';
+    else html += '<div class="ev-notrecorded" data-ev-notrecorded="review">review：未记录（not recorded）· B4 人审仍待接入</div>';
     return html;
+  }
+  // ── task-35: real before/after comparisons (B3 attempt_before_after + legacy attempt_sequence) ──
+  function evSideHas(side, k) { return !!side && typeof side === 'object' && Object.prototype.hasOwnProperty.call(side, k) && side[k] !== undefined && side[k] !== null; }
+  function evCompValueHtml(v) {
+    if (v === null) return '<span class="ev-null-val">null（未记录）</span>';
+    if (v === undefined) return '<span class="ev-null-val">未记录（not recorded）</span>';
+    if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') return '<code>' + esc(String(v)) + '</code>';
+    return '<code>' + esc(evJson(v)) + '</code>';
+  }
+  function evVerdictClass(v) {
+    var s = String(v || '').toUpperCase();
+    if (s === 'BLOCKED') return 'is-blocked';
+    if (s === 'PASS_WITH_ADVISORY') return 'is-advisory';
+    if (s === 'PASS') return 'is-pass';
+    return 'is-unknown';
+  }
+  function evCompFindingsList(findings) {
+    if (!Array.isArray(findings)) return '';
+    if (!findings.length) return '<div class="ev-comp-empty">无 findings（[]）</div>';
+    return '<div class="ev-comp-findings-list">' + findings.map(function (f) {
+      if (!f || typeof f !== 'object' || Array.isArray(f)) return '<div class="ev-comp-finding"><code>' + esc(String(f)) + '</code></div>';
+      var bits = [];
+      if (evSideHas(f, 'ruleId')) bits.push('<span class="ev-cf-rule">' + esc(String(f.ruleId)) + '</span>');
+      if (evSideHas(f, 'severity')) bits.push('<span class="ev-cf-sev">' + esc(String(f.severity)) + '</span>');
+      if (evSideHas(f, 'blocking')) bits.push('<span class="ev-cf-blocking">blocking <code>' + esc(String(f.blocking)) + '</code></span>');
+      var sub = [];
+      if (evSideHas(f, 'fingerprint')) sub.push('<code class="ev-cf-fp">' + esc(String(f.fingerprint)) + '</code>');
+      if (evSideHas(f, 'file')) sub.push('<span class="ev-cf-file">' + esc(String(f.file)) + '</span>');
+      var known = { ruleId: 1, severity: 1, blocking: 1, fingerprint: 1, file: 1 };
+      Object.keys(f).sort().forEach(function (k) { if (known[k]) return; var v = f[k]; if (v === undefined) return; sub.push('<span class="ev-cf-extra">' + esc(k) + '=' + esc(typeof v === 'object' ? evJson(v) : String(v)) + '</span>'); });
+      return '<div class="ev-comp-finding">' + (bits.length ? '<div class="ev-cf-top">' + bits.join('') + '</div>' : '') + (sub.length ? '<div class="ev-cf-sub">' + sub.join(' ') + '</div>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  function evCompSideHtml(side, role, kind) {
+    if (!side || typeof side !== 'object' || Array.isArray(side)) {
+      return '<div class="ev-comp-side is-' + role + '" data-comp-side="' + role + '"><div class="ev-comp-side-head"><span class="ev-side-tag">' + role + '</span></div><div class="ev-notrecorded" data-ev-notrecorded="' + role + '">' + role + ' 侧：未记录（not recorded）</div></div>';
+    }
+    var snapshot = kind === 'attempt_before_after';
+    var rows = '';
+    var findingsBlock = '';
+    function row(label, field, valueHtml) { return '<dt>' + esc(label) + '</dt><dd data-comp-field="' + esc(field) + '">' + valueHtml + '</dd>'; }
+    var html = '<div class="ev-comp-side is-' + role + '" data-comp-side="' + role + '"><div class="ev-comp-side-head"><span class="ev-side-tag">' + role + '</span></div>';
+    if (snapshot) {
+      // attempt_before_after: all six recorded snapshot fields are surfaced; missing values stay explicitly not recorded.
+      if (evSideHas(side, 'verdict')) rows += row('verdict', 'verdict', '<span class="ev-comp-verdict ' + evVerdictClass(side.verdict) + '">' + esc(String(side.verdict)) + '</span>');
+      else rows += row('verdict', 'verdict', '<span class="ev-null-val">未记录（not recorded）</span>');
+      ['blocking', 'advisory'].forEach(function (k) { rows += evSideHas(side, k) ? row(k, k, evCompValueHtml(side[k])) : row(k, k, '<span class="ev-null-val">未记录（not recorded）</span>'); });
+      if (Array.isArray(side.findings)) {
+        rows += row('findings', 'findings', '<span class="ev-comp-count">' + side.findings.length + '</span>');
+        findingsBlock = '<div class="ev-comp-findings" data-comp-findings="' + role + '"><div class="ev-cf-title">findings 摘要（记录值）</div>' + evCompFindingsList(side.findings) + '</div>';
+      } else rows += row('findings', 'findings', '<span class="ev-null-val">未记录（not recorded）</span>');
+      if (Array.isArray(side.changedFiles)) {
+        var cf = side.changedFiles;
+        rows += row('changedFiles', 'changedFiles', '<span class="ev-comp-count">' + cf.length + '</span>' + (cf.length ? '<ul class="ev-cf-list">' + cf.map(function (p) { return '<li><code>' + esc(String(p)) + '</code></li>'; }).join('') + '</ul>' : '<span class="ev-cf-empty"> []</span>'));
+      } else rows += row('changedFiles', 'changedFiles', '<span class="ev-null-val">未记录（not recorded）</span>');
+      if (evSideHas(side, 'verificationComplete')) rows += row('verificationComplete', 'verificationComplete', '<code class="ev-vc ' + (side.verificationComplete === true ? 'is-true' : side.verificationComplete === false ? 'is-false' : '') + '">' + esc(String(side.verificationComplete)) + '</code>');
+      else rows += row('verificationComplete', 'verificationComplete', '<span class="ev-null-val">未记录（not recorded）</span>');
+      var known = { verdict: 1, blocking: 1, advisory: 1, findings: 1, changedFiles: 1, verificationComplete: 1 };
+      Object.keys(side).sort().forEach(function (k) { if (known[k]) return; var v = side[k]; if (v === undefined) return; rows += row(k, k, evCompValueHtml(v)); });
+      return html + '<dl class="ev-comp-fields">' + rows + '</dl>' + findingsBlock + '</div>';
+    }
+    // legacy attempt_sequence / unknown kind: render only keys actually recorded on this side, no assumed schema.
+    var order = ['attempt', 'status', 'verdict', 'blocking', 'advisory']; var seen = {};
+    order.forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(side, k)) return; seen[k] = 1; var v = side[k]; if (v === null) rows += row(k, k, '<span class="ev-null-val">null（未记录）</span>'); else if (k === 'verdict') rows += row(k, k, '<span class="ev-comp-verdict ' + evVerdictClass(v) + '">' + esc(String(v)) + '</span>'); else rows += row(k, k, evCompValueHtml(v)); });
+    Object.keys(side).sort().forEach(function (k) { if (seen[k]) return; var v = side[k]; if (v === undefined) return; rows += row(k, k, evCompValueHtml(v)); });
+    if (!rows) return html + '<div class="ev-notrecorded">此侧没有已记录字段（未记录）。</div></div>';
+    return html + '<dl class="ev-comp-fields">' + rows + '</dl></div>';
+  }
+  function evCompDeltaHtml(c) {
+    var b = c.before, a = c.after;
+    if (!b || !a || typeof b !== 'object' || typeof a !== 'object') return '';
+    var items = [];
+    function add(field, label, bv, av) { items.push({ field: field, label: label, b: String(bv), a: String(av) }); }
+    if (evSideHas(b, 'verdict') && evSideHas(a, 'verdict') && b.verdict !== a.verdict) add('verdict', 'verdict', b.verdict, a.verdict);
+    if (evSideHas(b, 'status') && evSideHas(a, 'status') && b.status !== a.status) add('status', 'status', b.status, a.status);
+    ['blocking', 'advisory'].forEach(function (k) { if (typeof b[k] === 'number' && typeof a[k] === 'number' && b[k] !== a[k]) add(k, k, b[k], a[k]); });
+    if (Array.isArray(b.findings) && Array.isArray(a.findings) && b.findings.length !== a.findings.length) add('findings-count', 'findings', b.findings.length, a.findings.length);
+    if (Array.isArray(b.changedFiles) && Array.isArray(a.changedFiles) && b.changedFiles.length !== a.changedFiles.length) add('changedFiles-count', 'changedFiles（累计）', b.changedFiles.length, a.changedFiles.length);
+    if (evSideHas(b, 'verificationComplete') && evSideHas(a, 'verificationComplete') && b.verificationComplete !== a.verificationComplete) add('verificationComplete', 'verificationComplete', b.verificationComplete, a.verificationComplete);
+    if (!items.length) return '<div class="ev-comp-delta is-empty">记录值变化：无（仅比较两侧都实际存在的字段）</div>';
+    return '<div class="ev-comp-delta"><div class="ev-delta-title">记录值变化（仅两侧都实际存在的字段）</div>' + items.map(function (it) {
+      return '<div class="ev-delta-item" data-delta-field="' + esc(it.field) + '"><span class="ev-delta-label">' + esc(it.label) + '</span><span class="ev-delta-b is-before-val">' + esc(it.b) + '</span><span class="ev-delta-arrow" aria-hidden="true">→</span><span class="ev-delta-a is-after-val">' + esc(it.a) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function evFindingsDeltaHtml(c) {
+    var b = c.before, a = c.after;
+    if (!b || !a || !Array.isArray(b.findings) || !Array.isArray(a.findings)) return '';
+    var allFp = function (arr) { return arr.every(function (f) { return f && typeof f === 'object' && typeof f.fingerprint === 'string'; }); };
+    if (!allFp(b.findings) || !allFp(a.findings)) return '';
+    var bf = {}, af = {};
+    b.findings.forEach(function (f) { bf[f.fingerprint] = f; });
+    a.findings.forEach(function (f) { af[f.fingerprint] = f; });
+    var removed = Object.keys(bf).filter(function (k) { return !af[k]; }).map(function (k) { return bf[k]; });
+    var added = Object.keys(af).filter(function (k) { return !bf[k]; }).map(function (k) { return af[k]; });
+    function item(f) {
+      var bits = [];
+      if (evSideHas(f, 'ruleId')) bits.push(String(f.ruleId));
+      if (evSideHas(f, 'severity')) bits.push(String(f.severity));
+      return '<code>' + esc(bits.join(' · ') || '(ruleId/severity 未记录)') + '</code> <span class="ev-fd-fp">' + esc(String(f.fingerprint)) + '</span>';
+    }
+    var html = '<div class="ev-findings-delta" data-ev-findings-delta="1"><div class="ev-fd-title">findings 摘要对照（按已记录 fingerprint 集合，只读）</div>';
+    if (!removed.length && !added.length) html += '<div class="ev-fd-none">没有 fingerprint 集合的新增 / 移除（字段级变化见两侧摘要）</div>';
+    if (removed.length) html += '<div class="ev-fd-group ev-fd-removed"><div class="ev-fd-group-title">仅 before 有 · ' + removed.length + ' 项</div>' + removed.map(function (f) { return '<div class="ev-fd-item">' + item(f) + '</div>'; }).join('') + '</div>';
+    if (added.length) html += '<div class="ev-fd-group ev-fd-added"><div class="ev-fd-group-title">仅 after 有 · ' + added.length + ' 项</div>' + added.map(function (f) { return '<div class="ev-fd-item">' + item(f) + '</div>'; }).join('') + '</div>';
+    return html + '</div>';
   }
   function evidenceCompareHtml(node) {
     var ev = state.evidence || {};
     var comps = Array.isArray(ev.comparisons) ? ev.comparisons : [];
-    var html = '<div class="ev-subhead"><span>前后对比 / 人审</span><span class="sec-hint">B3 后续 · 不伪造 diff</span></div>';
-    if (!comps.length) html += '<div class="ev-notrecorded" data-ev-notrecorded="comparisons">comparisons：未记录（not recorded）· 0 条 —— 暂无可对比快照（未捕获 before / after 快照，不推断 file diff）</div>';
-    else {
-      comps.forEach(function (c) {
-        html += '<div class="ev-comparison"><div class="ev-comp-label">' + esc(c.label || c.id || 'comparison') + '</div>' +
-          '<pre class="ev-json">' + esc(evJson({ before: c.before, after: c.after })) + '</pre>' + (c.notes ? '<div class="ev-note">' + esc(c.notes) + '</div>' : '') + '</div>';
-      });
+    var html = '<div class="ev-subhead"><span>前后对比 / 人审</span><span class="sec-hint">只读记录 · 无 diff/patch 文本</span></div>';
+    if (!comps.length) {
+      html += '<div class="ev-notrecorded" data-ev-notrecorded="comparisons">comparisons：未记录（not recorded）· 0 条 —— 暂无可对比快照（未捕获 before / after 快照，不推断 file diff）</div>';
+    } else {
+      html += '<div class="ev-comp-list" data-ev-comparisons="' + comps.length + '">' + comps.map(function (c) {
+        c = c || {};
+        var kind = String(c.kind || 'comparison');
+        var cls = kind === 'attempt_before_after' ? 'is-snapshot' : (kind === 'attempt_sequence' ? 'is-legacy' : 'is-unknown');
+        var out = '<div class="ev-comparison ' + cls + '" data-comparison-id="' + esc(c.id || '') + '" data-comparison-kind="' + esc(kind) + '">';
+        out += '<div class="ev-comp-head"><span class="ev-comp-label">' + esc(c.label || c.id || 'comparison') + '</span><span class="ev-comp-kind">' + esc(kind) + '</span></div>';
+        if (c.id) out += '<code class="ev-comp-id">' + esc(c.id) + '</code>';
+        if (c.before === undefined && c.after === undefined) {
+          out += '<div class="ev-notrecorded" data-ev-notrecorded="comparison-before-after">before / after：未记录（not recorded）· 暂无可对比快照</div>';
+        } else if (c.before && c.after && typeof c.before === 'object' && typeof c.after === 'object' && !Array.isArray(c.before) && !Array.isArray(c.after)) {
+          out += evCompDeltaHtml(c);
+          out += '<div class="ev-comp-pair">' + evCompSideHtml(c.before, 'before', kind) + '<div class="ev-comp-arrow" aria-hidden="true">→</div>' + evCompSideHtml(c.after, 'after', kind) + '</div>';
+          if (kind === 'attempt_before_after') {
+            out += evFindingsDeltaHtml(c);
+            out += '<div class="ev-comp-legend">before = 本轮开始时状态；after = 本轮验证后状态。changedFiles 是相对 run base 的累计路径（无逐文件状态 / patch 文本）。</div>';
+          } else {
+            out += '<div class="ev-comp-legacy-note">只读实际字段：' + (kind === 'attempt_sequence' ? '旧 attempt_sequence 只比较相邻 attempt 已记录的 attempt/status/verdict/blocking/advisory（null 原样显示）' : '未知 comparison kind，仅展示 before/after 实际键') + '；未记录 findings / changedFiles / verificationComplete，不推断 file diff。</div>';
+          }
+        } else {
+          var bObj = c.before && typeof c.before === 'object' && !Array.isArray(c.before);
+          var aObj = c.after && typeof c.after === 'object' && !Array.isArray(c.after);
+          out += '<div class="ev-comp-pair is-single">' + (bObj ? evCompSideHtml(c.before, 'before', kind) : '<div class="ev-notrecorded" data-ev-notrecorded="before">before：未记录（not recorded）</div>') + (aObj ? evCompSideHtml(c.after, 'after', kind) : '<div class="ev-notrecorded" data-ev-notrecorded="after">after：未记录（not recorded）</div>') + '</div>';
+          out += '<div class="ev-comp-legacy-note">before / after 不完整：只显示实际记录的一侧，不补齐、不推断。</div>';
+        }
+        if (c.notes !== undefined && c.notes !== null && c.notes !== '') {
+          out += '<details class="ev-comp-notes"><summary>notes · 记录说明</summary><p>' + esc(typeof c.notes === 'string' ? c.notes : evJson(c.notes)) + '</p></details>';
+        }
+        var knownC = { id: 1, kind: 1, label: 1, before: 1, after: 1, notes: 1 };
+        var extras = Object.keys(c).filter(function (k) { return !knownC[k] && c[k] !== undefined && c[k] !== null; }).sort();
+        if (extras.length) out += '<details class="ev-comp-extras"><summary>其它实际字段</summary><pre class="ev-json">' + esc(evJson(extras.reduce(function (acc, k) { acc[k] = c[k]; return acc; }, {}))) + '</pre></details>';
+        out += '</div>';
+        return out;
+      }).join('') + '</div>';
     }
-    html += evidenceSnapshotHtml(node);
+    html += evidenceSnapshotHtml(node, comps.length > 0);
     return html;
   }
   function evidenceGapsHtml(node) {
@@ -2158,10 +2298,11 @@
   }
   function evidenceInspectorHtml(m) {
     if (state.connection !== 'api') return ''; // offline demo: no evidence API -> no fabricated audit, old demo untouched
-    var html = '<div class="insp-section ev-section" id="evidence-section" data-ev-section="' + esc(m.path) + '">';
-    html += '<div class="sec-head"><span class="sec-ico">' + icon('shield') + '</span><span>审计证据链</span><span class="sep"></span><span class="sec-hint">只读 · /api/evidence</span><button type="button" class="mini-icon-btn ev-refresh" data-action="evidence-reload" data-focus-key="ev:refresh" title="重新读取 /api/evidence（只读 artifacts，不运行 agent / commands）" aria-label="刷新证据链">' + icon('refresh') + '</button></div>';
+    var html = '<div class="insp-section ev-section" id="evidence-section" data-ev-section="' + esc(m.path) + '" data-ev-run="' + esc(state.evidenceRun || '') + '">';
+    html += '<div class="sec-head"><span class="sec-ico">' + icon('shield') + '</span><span>审计证据链</span><span class="sep"></span><span class="sec-hint">只读 · /api/evidence</span><button type="button" class="mini-icon-btn ev-refresh" data-action="evidence-reload" data-focus-key="ev:refresh" title="重新读取 /api/evidence 与 /api/runs（只读 artifacts，不运行 agent / commands）" aria-label="刷新证据链">' + icon('refresh') + '</button></div>';
+    html += evidenceRunSelectorHtml();
     if (state.evidenceLoading && !state.evidence) {
-      html += '<div class="ev-pending" role="status"><span class="fs-spinner" aria-hidden="true"></span><span>正在读取证据链…</span></div></div>';
+      html += '<div class="ev-pending" role="status"><span class="fs-spinner" aria-hidden="true"></span><span>正在读取证据链' + (state.evidenceRun ? '（run ' + esc(state.evidenceRun) + '）' : '') + '…</span></div></div>';
       return html;
     }
     if (!state.evidence) {
@@ -2184,6 +2325,7 @@
     var gaps = Array.isArray(state.evidence.gaps) ? state.evidence.gaps : [];
     var relIds = new Set([node.id].concat(Array.isArray(node.childIds) ? node.childIds : []));
     var relGaps = gaps.filter(function (g) { return g && g.nodeId && relIds.has(g.nodeId); }).length;
+    var earlyCompare = Array.isArray(state.evidence.comparisons) && state.evidence.comparisons.length > 0;
 
     html += '<div class="ev-summary ev-st-' + cls + '">' +
       '<div class="ev-sum-row"><span class="ev-status-badge is-' + cls + '" data-ev-status="' + esc(st) + '" role="status">' + icon(evStatusIcon(st)) + '<span>' + esc(st) + '</span></span>' +
@@ -2194,6 +2336,9 @@
       '<div class="ev-kv"><span>node</span><code>' + esc(node.id) + '</code></div>' +
       '<div class="ev-gap-hint">' + (gaps.length ? icon('warning') + '<span>' + (relGaps ? relGaps + ' 个 gap 与此模块相关' : '有 ' + gaps.length + ' 个证据缺口（全局）') + ' —— 见下方 gaps。</span>' : icon('check') + '<span>gaps[] 为空。</span>') + '</div>' +
       '</div>';
+
+    // task-35: when a run bundle carries real comparisons, surface before/after right below the summary (before audit chain/gaps).
+    if (earlyCompare) html += evidenceCompareHtml(node);
 
     html += '<div class="ev-subhead"><span>审计链</span><span class="ev-chain-flow">module → finding → evidence</span>' +
       (findings.length ? '<span class="ev-chain-actions"><button type="button" class="link-btn" data-action="evidence-expand-all" data-focus-key="ev:expand-all">全部展开</button><button type="button" class="link-btn" data-action="evidence-collapse-all" data-focus-key="ev:collapse-all">全部收起</button></span>' : '') + '</div>';
@@ -2220,18 +2365,67 @@
       }).join('') + '</div>';
     }
     html += evidenceGapsHtml(node);
-    html += evidenceCompareHtml(node);
+    if (!earlyCompare) html += evidenceCompareHtml(node);
     html += '<div class="ev-footnote">只读投影 · 不运行 agent / commands · 不重算 verdict。module pass 仅表示该静态投影没有 finding，不代表行为已被测试。</div>';
+    html += '</div>';
+    return html;
+  }
+  function evidenceRunLabel(r) {
+    if (!r || typeof r !== 'object') return '';
+    var parts = [String(r.runId || '')];
+    if (r.status !== undefined && r.status !== null && r.status !== '') parts.push(String(r.status));
+    if (r.finalVerdict !== undefined && r.finalVerdict !== null && r.finalVerdict !== '') parts.push(String(r.finalVerdict));
+    if (typeof r.attempts === 'number') parts.push('attempts ' + r.attempts);
+    if (typeof r.attemptsWithBeforeAfter === 'number') parts.push('attemptsWithBeforeAfter ' + r.attemptsWithBeforeAfter);
+    return parts.join(' · ');
+  }
+  function evidenceRunSelectorHtml() {
+    var sel = state.evidenceRun || '';
+    var runs = Array.isArray(state.runs) ? state.runs : [];
+    var found = null;
+    runs.forEach(function (r) { if (r && r.runId === sel) found = r; });
+    var opts = '<option class="ev-run-option" value=""' + (!sel ? ' selected' : '') + '>当前审计（无 run）</option>';
+    runs.forEach(function (r) {
+      if (!r || typeof r.runId !== 'string' || !r.runId) return;
+      opts += '<option class="ev-run-option" value="' + esc(r.runId) + '"' + (r.runId === sel ? ' selected' : '') + ' title="' + esc(evidenceRunLabel(r)) + '">' + esc(evidenceRunLabel(r)) + '</option>';
+    });
+    if (sel && !found) opts += '<option class="ev-run-option" value="' + esc(sel) + '" selected>run ' + esc(sel) + '（列表中未找到）</option>';
+    var html = '<div class="ev-run-bar" data-ev-run-bar="' + esc(sel) + '">' +
+      '<div class="ev-run-top"><label class="ev-run-label" for="ev-run-select">' + icon('history') + '<span>证据范围 / run</span></label><span class="ev-run-count">' + runs.length + ' 个 run</span></div>' +
+      '<select id="ev-run-select" class="ev-run-select" aria-label="选择审计证据范围：当前审计或某次 rewrite run" title="' + esc(sel || '当前审计（无 run）') + '">' + opts + '</select>';
+    if (sel && found) {
+      var bits = [];
+      if (found.status !== undefined && found.status !== null) bits.push('<span>status <code>' + esc(String(found.status)) + '</code></span>');
+      if (found.finalVerdict !== undefined && found.finalVerdict !== null) bits.push('<span>finalVerdict <code>' + esc(String(found.finalVerdict)) + '</code></span>');
+      if (found.finalBlocking !== undefined && found.finalBlocking !== null) bits.push('<span>finalBlocking <code>' + esc(String(found.finalBlocking)) + '</code></span>');
+      if (typeof found.attempts === 'number') bits.push('<span>attempts <code>' + found.attempts + '</code></span>');
+      if (typeof found.attemptsWithBeforeAfter === 'number') bits.push('<span>attemptsWithBeforeAfter <code>' + found.attemptsWithBeforeAfter + '</code></span>');
+      if (found.mode !== undefined && found.mode !== null) bits.push('<span>mode <code>' + esc(String(found.mode)) + '</code></span>');
+      if (found.stopReason !== undefined && found.stopReason !== null) bits.push('<span>stopReason <code>' + esc(String(found.stopReason)) + '</code></span>');
+      html += '<div class="ev-run-meta" data-ev-run-meta="' + esc(found.runId) + '">' + bits.join('') + '</div>';
+    } else if (sel && !found) {
+      html += '<div class="ev-run-meta is-warn"><span>所选 run <code>' + esc(sel) + '</code> 不在 /api/runs 列表中；仍尝试 GET /api/evidence?run=' + esc(sel) + '（400 时显示错误）。</span></div>';
+    }
+    if (state.runsLoading) html += '<div class="ev-run-note" role="status"><span class="fs-spinner" aria-hidden="true"></span><span>正在读取 runs…</span></div>';
+    else if (state.runsError) html += '<div class="ev-run-note is-warn" role="status">' + icon('warning') + '<span>run 列表未加载：' + esc(state.runsError) + '（当前审计证据仍可用）</span></div>';
+    else if (!runs.length) html += '<div class="ev-run-note">尚无 rewrite run；仅当前审计证据。</div>';
     html += '</div>';
     return html;
   }
   async function loadEvidence(opts) {
     opts = opts || {};
     if (state.connection !== 'api') { state.evidence = null; state.evidenceError = ''; state.evidenceLoading = false; return false; }
+    var runId = Object.prototype.hasOwnProperty.call(opts, 'run') ? String(opts.run || '') : String(state.evidenceRun || '');
+    state.evidenceRun = runId;
     var seq = ++evidenceSeq;
     state.evidenceLoading = true;
+    if (opts.clear) {
+      state.evidence = null; state.evidenceError = ''; state.evidenceAt = 0;
+      state._evIndex = null; state._evIndexFor = null;
+      refreshEvidenceUI();
+    }
     try {
-      var res = await fetch('/api/evidence', { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store' });
+      var res = await fetch('/api/evidence' + (runId ? ('?run=' + encodeURIComponent(runId)) : ''), { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store' });
       var data = null; try { data = await res.json(); } catch (e) { data = null; }
       if (seq !== evidenceSeq) return false;
       if (!res.ok) throw new Error((data && data.error) ? String(data.error) : ('HTTP ' + res.status + (res.statusText ? ' ' + res.statusText : '')));
@@ -2239,7 +2433,7 @@
       state.evidence = data; state.evidenceError = ''; state.evidenceLoading = false; state.evidenceAt = Date.now();
       state._evIndex = null; state._evIndexFor = null;
       refreshEvidenceUI();
-      if (opts.successToast) showToast('证据链已更新：' + data.nodes.length + ' 节点 · ' + data.evidence.length + ' 证据 · ' + data.gaps.length + ' gaps', 'info');
+      if (opts.successToast) showToast('证据链已更新' + (runId ? '（run ' + runId + '）' : '（当前审计）') + '：' + data.nodes.length + ' 节点 · ' + data.evidence.length + ' 证据 · ' + data.gaps.length + ' gaps' + (data.comparisons ? ' · ' + data.comparisons.length + ' comparisons' : ''), 'info');
       return true;
     } catch (err) {
       if (seq !== evidenceSeq) return false;
@@ -2249,6 +2443,45 @@
       if (!opts.silent) showToast('证据链未加载：' + state.evidenceError + '（旧功能不受影响，未显示审计徽标）', 'warn');
       return false;
     }
+  }
+  async function loadRuns(opts) {
+    opts = opts || {};
+    if (state.connection !== 'api') { state.runs = []; state.runsError = ''; state.runsLoading = false; return false; }
+    var seq = ++runsSeq;
+    state.runsLoading = true;
+    try {
+      var res = await fetch('/api/runs', { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store' });
+      var data = null; try { data = await res.json(); } catch (e) { data = null; }
+      if (seq !== runsSeq) return false;
+      if (!res.ok) throw new Error((data && data.error) ? String(data.error) : ('HTTP ' + res.status + (res.statusText ? ' ' + res.statusText : '')));
+      if (!data || !Array.isArray(data.runs)) throw new Error('响应不符合 /api/runs（需要 runs 数组）');
+      state.runs = data.runs.filter(function (r) { return r && typeof r === 'object' && typeof r.runId === 'string' && r.runId; });
+      state.runsError = ''; state.runsLoading = false;
+      refreshEvidenceUI();
+      return true;
+    } catch (err) {
+      if (seq !== runsSeq) return false;
+      state.runs = []; state.runsLoading = false;
+      state.runsError = (err && err.message) ? err.message : String(err);
+      refreshEvidenceUI();
+      if (!opts.silent) showToast('run 列表未加载：' + state.runsError + '（审计证据与旧功能不受影响）', 'warn');
+      return false;
+    }
+  }
+  async function reloadEvidenceAndRuns(opts) {
+    opts = opts || {};
+    var ok = await loadEvidence(opts);
+    await loadRuns({ silent: true });
+    return ok;
+  }
+  function bindEvidenceUi() {
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || t.id !== 'ev-run-select') return;
+      var val = String(t.value || '');
+      if (val === state.evidenceRun && state.evidence && !state.evidenceError) return;
+      loadEvidence({ run: val, clear: true });
+    });
   }
   function refreshEvidenceUI() {
     if (!D || !state.ready) return;
@@ -2555,6 +2788,7 @@
     bindRewriteUi();
     bindFileReliabilityUi();
     bindFindUi();
+    bindEvidenceUi();
   }
 
   // ── task-10: menu actions, resizable tool windows, floating window dragging ──
@@ -3073,7 +3307,7 @@
       renderRewriteResult();
       syncRewriteControls();
       try { var rv = $('#rewrite-result-view'); if (rv && dlg.open) rv.focus({ preventScroll: true }); } catch (e) {}
-      loadEvidence({ silent: true }); // task-33: best-effort refresh after a rewrite run
+      reloadEvidenceAndRuns({ silent: true }); // task-33/35: best-effort refresh after a rewrite run (new run listing + evidence)
       if (inPlace) reloadAfterRewrite();
     } catch (err) {
       stopRewriteTimer(); rewriteState.busy = false; rewriteState.phase = 'form';
@@ -4722,7 +4956,7 @@
         renderInspector(); break;
       }
       case 'evidence-collapse-all': evidenceUi.expanded.clear(); renderInspector(); break;
-      case 'evidence-reload': loadEvidence({ successToast: true }); break;
+      case 'evidence-reload': reloadEvidenceAndRuns({ successToast: true }); break;
       default: break;
     }
   }
@@ -4858,8 +5092,10 @@
     state.promptTabs = [];
     state.fileTabs = [];
     state.fileDocs = new Map();
-    evidenceSeq += 1;
+    evidenceSeq += 1; runsSeq += 1;
     state.evidence = null; state.evidenceError = ''; state.evidenceLoading = false; state.evidenceAt = 0;
+    state.evidenceRun = '';
+    state.runs = []; state.runsError = ''; state.runsLoading = false;
     state._evIndex = null; state._evIndexFor = null;
     state._mountedFile = null;
     state.focusFileOnMount = null;
@@ -4917,6 +5153,7 @@
     state.ready = true;
     state.loading = false;
     state.evidenceLoading = loaded.connection === 'api';
+    state.runsLoading = loaded.connection === 'api';
     var app = $('#app');
     if (app) { app.dataset.ready = 'true'; app.dataset.conn = state.connection; }
     bootHide();
@@ -4929,6 +5166,8 @@
     // task-33: /api/state has just written the artifacts; now read the evidence projection. Failure is non-fatal.
     if (loaded.connection === 'api') {
       try { await loadEvidence({ silent: false }); } catch (e) { state.evidenceLoading = false; state.evidence = null; state.evidenceError = (e && e.message) ? e.message : String(e); }
+      // task-35: runs listing is fetched after evidence (read-only; failure is non-fatal and never blocks evidence/old UI).
+      try { await loadRuns({ silent: false }); } catch (e) { state.runsLoading = false; state.runs = []; state.runsError = (e && e.message) ? e.message : String(e); }
     }
     return true;
   }

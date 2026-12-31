@@ -536,6 +536,46 @@ pub fn evidence_value(root: &Path, run: Option<&str>) -> Result<Value> {
     Ok(serde_json::to_value(bundle)?)
 }
 
+/// List rewrite runs under `.autoatlas/runs/*/run.json` for the Studio evidence run selector.
+/// Read-only summary (not the full run record); newest `startedAt` first, then runId.
+/// Malformed/incomplete run.json files are skipped (a listing must not hide other runs).
+pub fn runs_summary_value(root: &Path) -> Value {
+    let dir = root.join(".autoatlas").join("runs");
+    let mut items: Vec<(String, String, Value)> = Vec::new();
+    if let Ok(read) = fs::read_dir(&dir) {
+        for entry in read.flatten() {
+            let path = entry.path();
+            if !path.is_dir() { continue; }
+            let Ok(text) = fs::read_to_string(path.join("run.json")) else { continue; };
+            let Ok(v) = serde_json::from_str::<Value>(&text) else { continue; };
+            let dirname = entry.file_name().to_string_lossy().to_string();
+            let run_id = v.get("runId").and_then(|x| x.as_str()).unwrap_or(&dirname).to_string();
+            let started = v.get("startedAt").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let attempts = v.get("attempts").and_then(|x| x.as_array()).map(|a| a.len()).unwrap_or(0);
+            let attempts_with_snapshots = v.get("attempts").and_then(|x| x.as_array()).map(|a| {
+                a.iter().filter(|x| x.get("before").map(|b| !b.is_null()).unwrap_or(false)
+                    && x.get("after").map(|b| !b.is_null()).unwrap_or(false)).count()
+            }).unwrap_or(0);
+            let item = json!({
+                "runId": run_id,
+                "status": v.get("status").cloned().unwrap_or(Value::Null),
+                "finalVerdict": v.get("finalVerdict").cloned().unwrap_or(Value::Null),
+                "finalBlocking": v.get("finalBlocking").cloned().unwrap_or(Value::Null),
+                "stopReason": v.get("stopReason").cloned().unwrap_or(Value::Null),
+                "mode": v.get("mode").cloned().unwrap_or(Value::Null),
+                "startedAt": v.get("startedAt").cloned().unwrap_or(Value::Null),
+                "finishedAt": v.get("finishedAt").cloned().unwrap_or(Value::Null),
+                "attempts": attempts,
+                "attemptsWithBeforeAfter": attempts_with_snapshots,
+                "runDir": format!(".autoatlas/runs/{}", dirname),
+            });
+            items.push((started, run_id, item));
+        }
+    }
+    items.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    json!({"runs": items.into_iter().map(|(_, _, v)| v).collect::<Vec<_>>()})
+}
+
 /// Parse the opt-in `GET /api/state` quality query:
 ///   * `runCommands=1|true` (any other value means false)
 ///   * repeated `sarif=<path>` (URL-decoded; relative paths resolve against the repo root)
@@ -873,6 +913,10 @@ fn handle_connection(mut stream: TcpStream, root: &Path, studio_dir: &Path) -> R
                 Ok(v) => respond_json(&mut stream, 200, &v)?,
                 Err(e) => respond_json(&mut stream, 500, &json!({"error": format!("{:#}", e)}))?,
             }
+        }
+        ("GET", "/api/runs") => {
+            // Read-only run listing for the Studio evidence run selector (newest first).
+            respond_json(&mut stream, 200, &runs_summary_value(root))?;
         }
         ("GET", "/api/evidence") => {
             // Read-only evidence-chain projection. Optional `?run=<id>` selects one rewrite run.
