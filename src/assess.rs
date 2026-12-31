@@ -110,6 +110,18 @@ fn gate_keys() -> [&'static str; 6] {
 
 fn push_finding(out: &mut Vec<Finding>, config: &Config, baseline: Option<&BTreeSet<String>>, input: FindingInput) {
     let mode = config.gate_mode(input.rule_id);
+    push_finding_with_mode(out, baseline, mode, input);
+}
+
+/// Same as [`push_finding`] but with an explicit mode. Used by confidence
+/// tiering: Medium/Low unresolved imports are governed by
+/// `gates.unresolvedImportConfidence` instead of `gates.unresolvedImport`.
+fn push_finding_with_mode(
+    out: &mut Vec<Finding>,
+    baseline: Option<&BTreeSet<String>>,
+    mode: &str,
+    input: FindingInput,
+) {
     if mode == "off" {
         return;
     }
@@ -385,26 +397,76 @@ pub fn assess_repo_with_options(
         }
     }
 
-    // ---- unresolved imports ----
+    // ---- unresolved imports (confidence-tiered) ----
+    // High-confidence unresolved imports follow `gates.unresolvedImport`
+    // exactly as before (default: block). Medium/Low-confidence ones follow
+    // `gates.unresolvedImportConfidence` (default: warn -> advisory finding).
+    // `unresolvedImport: off` remains the master switch and silences all tiers.
     let mut unresolved_count = 0usize;
+    let base_unresolved_mode = config.gate_mode("unresolvedImport").to_string();
+    let confidence_mode = config.gates.unresolved_import_confidence.as_str();
     for f in &pm.files {
         for imp in &f.imports {
             if imp.kind != ImportKind::Unresolved {
                 continue;
             }
             unresolved_count += 1;
-            push_finding(&mut findings, config, baseline_ref, FindingInput {
-                rule_id: "unresolvedImport",
-                dimension: "correctness",
-                severity: "high",
-                title: "Unresolved import",
-                message: format!("Cannot resolve import \"{}\" from {}.", imp.specifier, f.path),
-                file: Some(f.path.clone()),
-                line: Some(imp.line),
-                evidence: Some(format!("{}:{} imports {}", f.path, imp.line, imp.specifier)),
-                remediation: Some("Fix the import path, create the missing module, or remove the import.".into()),
-                fingerprint: format!("unresolved:{}:{}", f.path, imp.specifier),
-            });
+            match imp.confidence {
+                ImportConfidence::High => {
+                    // Classic path: unchanged message, evidence, severity and
+                    // fingerprint so all pre-confidence behaviour is preserved.
+                    push_finding(&mut findings, config, baseline_ref, FindingInput {
+                        rule_id: "unresolvedImport",
+                        dimension: "correctness",
+                        severity: "high",
+                        title: "Unresolved import",
+                        message: format!("Cannot resolve import \"{}\" from {}.", imp.specifier, f.path),
+                        file: Some(f.path.clone()),
+                        line: Some(imp.line),
+                        evidence: Some(format!("{}:{} imports {}", f.path, imp.line, imp.specifier)),
+                        remediation: Some("Fix the import path, create the missing module, or remove the import.".into()),
+                        fingerprint: format!("unresolved:{}:{}", f.path, imp.specifier),
+                    });
+                }
+                other => {
+                    // `unresolvedImport: off` is the master switch for the rule.
+                    if base_unresolved_mode == "off" {
+                        continue;
+                    }
+                    // Only Medium/Low reach here. `block` makes them block like
+                    // the legacy rule; `off` emits nothing; anything else
+                    // (including the default `warn`) is advisory-only.
+                    let mode = match confidence_mode {
+                        "block" => "block",
+                        "off" => continue,
+                        _ => "warn",
+                    };
+                    let label = other.as_label();
+                    let severity = match other {
+                        ImportConfidence::Medium => "medium",
+                        ImportConfidence::Low => "low",
+                        ImportConfidence::High => "high",
+                    };
+                    push_finding_with_mode(&mut findings, baseline_ref, mode, FindingInput {
+                        rule_id: "unresolvedImport",
+                        dimension: "correctness",
+                        severity,
+                        title: "Unresolved import",
+                        message: format!(
+                            "Cannot resolve {} confidence import \"{}\" from {} (dynamic/low-confidence form); gate policy treats it as {}.",
+                            label, imp.specifier, f.path, mode
+                        ),
+                        file: Some(f.path.clone()),
+                        line: Some(imp.line),
+                        evidence: Some(format!(
+                            "{}:{} imports {} | confidence={}",
+                            f.path, imp.line, imp.specifier, label
+                        )),
+                        remediation: Some("Confirm the dynamic import target exists, fix the path, or adjust gates.unresolvedImportConfidence.".into()),
+                        fingerprint: format!("unresolved:{}:{}", f.path, imp.specifier),
+                    });
+                }
+            }
         }
     }
 
@@ -666,7 +728,21 @@ pub fn assess_repo_with_options(
 
     let mut gates: Vec<GateSummary> = Vec::new();
     for key in gate_keys() {
-        let mode = config.gate_mode(key).to_string();
+        let mode = if key == "unresolvedImport" {
+            // Report the strictest configured unresolved rule: the classic
+            // `unresolvedImport` mode governs High-confidence hits while
+            // `unresolvedImportConfidence` may upgrade Medium/Low to block.
+            let base = config.gate_mode(key);
+            if base == "off" {
+                "off".to_string()
+            } else if base == "block" || config.gates.unresolved_import_confidence == "block" {
+                "block".to_string()
+            } else {
+                base.to_string()
+            }
+        } else {
+            config.gate_mode(key).to_string()
+        };
         let related: Vec<&Finding> = findings.iter().filter(|f| f.rule_id == key).collect();
         let blocking = related.iter().filter(|f| f.blocking).count();
         let advisory = related.len() - blocking;

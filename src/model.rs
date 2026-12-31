@@ -12,6 +12,42 @@ pub enum ImportKind {
     Unresolved,
 }
 
+/// Confidence that an extracted import is a real dependency.
+///
+/// * `High`   — the hit starts in executable code (static import syntax).
+/// * `Medium` — the hit is a syntax-allowed dynamic form (`require(...)`,
+///   `import(...)`) whose specifier is a string literal.
+/// * `Low`    — reserved for mask-zone / heuristic hits; no built-in adapter
+///   emits it today, but gate tiering treats it like `Medium`.
+///
+/// Serialized in snake_case (`"high"` / `"medium"` / `"low"`). Old JSON that
+/// lacks the field deserializes to `High`, matching the pre-confidence
+/// behaviour.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportConfidence {
+    High,
+    Medium,
+    Low,
+}
+
+impl Default for ImportConfidence {
+    fn default() -> Self {
+        Self::High
+    }
+}
+
+impl ImportConfidence {
+    /// Lower-case label used in finding evidence (`confidence=medium`).
+    pub fn as_label(self) -> &'static str {
+        match self {
+            ImportConfidence::High => "high",
+            ImportConfidence::Medium => "medium",
+            ImportConfidence::Low => "low",
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportRef {
@@ -23,6 +59,9 @@ pub struct ImportRef {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package: Option<String>,
     pub language: String,
+    /// Confidence tier for this import. Missing in old JSON => `High`.
+    #[serde(default)]
+    pub confidence: ImportConfidence,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

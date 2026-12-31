@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "autoatlas": {
+      "command": "C:/Tools/atlas.exe",
+      "args": ["mcp", "--root", "C:/work/your-repo"]
+    }
+  }
+}

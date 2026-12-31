@@ -8,13 +8,13 @@
 
 **当前版本：v0.3.0（Rust 核心 · 7 语言 adapter · Atlas Studio 桌面画布 · 质量深度 · Auto Rewrite 闭环 · SARIF / MCP / CI 模板）**
 
-[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-orange.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-181%20passed-brightgreen)](#测试)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Tests](https://img.shields.io/badge/tests-226%20passed-brightgreen)](#测试)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
 
 > **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-256 校验）
 > 源码主页：<https://github.com/APImonO/AutoAtlas> · 分发仓库：<https://github.com/APImonO/AutoAtlas-releases>
-> 发布/宣发：[docs/launch/LAUNCH_PLAN.md](docs/launch/LAUNCH_PLAN.md) · 信任基准：[docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) · 许可证：[GPL-3.0-or-later](LICENSE)
+> 发布/宣发：[docs/launch/LAUNCH_PLAN.md](docs/launch/LAUNCH_PLAN.md) · 信任基准：[docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) · 许可证：[Apache-2.0](LICENSE)
 
 - 实现语言：**Rust**（按你在评估后的确认）
 - 已接入 7 个语言 family：**TypeScript / JavaScript、Python、Java / Kotlin、C / C++、Go、Rust、C#**
@@ -315,7 +315,7 @@ trait LanguageAdapter {
 
 ---
 
-## R3：Gate truth + 入口一致 + 计划版本 + 文件保存可靠性（2026-12-31；当前全量 181 tests）
+## R3：Gate truth + 入口一致 + 计划版本 + 文件保存可靠性（2026-12-31；当前全量 226 tests）
 
 ### Gate 说真话：`verification.strict`
 
@@ -372,7 +372,7 @@ commands:
 - `atlas link [PATH] [--dry-run | --check] [--root DIR] [--json]`：写/更新 `AGENTS.md`、`CLAUDE.md`、`.cursor/rules/autoatlas.mdc` 的 managed block（`<!-- BEGIN AutoAtlas managed block -->` / END）。
 - 状态 `created / appended / replaced / unchanged`（预览 `would-*`）；块外逐字节保留；保留 UTF-8 BOM、UTF-16 LE/BE BOM、CRLF/LF；新文件 UTF-8 no BOM + LF；幂等；all-or-nothing（任何目标 marker 重复/半截/编码错误 → exit 2 不写任何目标）；`--check` would-change exit 1；`--dry-run` exit 0；`--json` 输出数组。
 - canonical 块 = `examples/harness/AGENTS.atlas.md`（`include_str!` 同一份）；旧的 `scripts/atlas-link.ps1/.sh` 保留；`docs/CI_AND_IDE.md` 已指新 CLI。
-- 测试 `tests/link.rs` 19；当前全量 181；lead 手测：dry-run 3 would-create / no files；写 created 3；check exit0；第二遍 unchanged。文档：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md)。
+- 测试 `tests/link.rs` 19；当前全量 226；lead 手测：dry-run 3 would-create / no files；写 created 3；check exit0；第二遍 unchanged。文档：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md)。
 - **限制**：只写三个固定文件；不支持纯 CR/UTF-32/无 BOM UTF-16/GBK；无锁/并发检测；不装 pre-commit、不改 workflow、不动示例块；未在 Linux/macOS 实机跑。
 
 ---
@@ -435,7 +435,9 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 cargo test
 ```
 
-`cargo test` 共 **181 个测试**全部通过（lib 12 + `tests/adapters_extra.rs` 7 + `tests/audit.rs` 10 + `tests/badge.rs` 14 + `tests/entry_consistency.rs` 10 + `tests/file_safety.rs` 7 + `tests/gate_truth.rs` 10 + `tests/link.rs` 19 + `tests/loops.rs` 3 + `tests/mcp_tools.rs` 5 + `tests/pipeline.rs` 4 + `tests/plan_version.rs` 5 + `tests/policy.rs` 15 + `tests/quality.rs` 13 + `tests/rewrite.rs` 27 + `tests/structure.rs` 4 + `tests/studio.rs` 5 + `tests/studio_file.rs` 4 + `tests/tsconfig_alias.rs` 7）：
+`cargo test` 共 **226 个测试**全部通过（lib 40 + `tests/adapters_extra.rs` 7 + `tests/audit.rs` 10 + `tests/badge.rs` 14 + `tests/entry_consistency.rs` 10 + `tests/file_safety.rs` 7 + `tests/gate_truth.rs` 10 + `tests/import_confidence.rs` 17 + `tests/link.rs` 19 + `tests/loops.rs` 3 + `tests/mcp_tools.rs` 5 + `tests/pipeline.rs` 4 + `tests/plan_version.rs` 5 + `tests/policy.rs` 15 + `tests/quality.rs` 13 + `tests/rewrite.rs` 27 + `tests/structure.rs` 4 + `tests/studio.rs` 5 + `tests/studio_file.rs` 4 + `tests/tsconfig_alias.rs` 7）：
+
+- **导入置信度（T1-1，2026-12-31）**：`src/adapters/mask.rs` 词法掩码（注释/字符串内假 import 不再产生依赖；TS 动态 import/require 为 Medium；代码区 High）；`ImportConfidence` serde 默认 High；`gates.unresolvedImportConfidence: warn|block|off`（默认 warn；仅 High unresolved 走原 block 逻辑）；旧 181 tests 全绿，demo audit 数值不变；限制见 [docs/IMPORT_CONFIDENCE.md](docs/IMPORT_CONFIDENCE.md)。新增 `tests/import_confidence.rs` 17 + mask 单测 28（lib 40）。
 
 - 4 个语言 family 的导入解析 / 内部解析 / 边聚合 / 能力矩阵
 - 多语言 `BLOCKED`（8 blocking + 1 advisory）、确定性、baseline 幂等
@@ -540,6 +542,6 @@ AutoAtlas/
 
 ## 许可证
 
-**GNU General Public License v3.0 or later（GPL-3.0-or-later）**。完整条款见 [LICENSE](LICENSE)。
+**Apache License, Version 2.0（Apache-2.0）**。完整条款见 [LICENSE](LICENSE)。
 
-AutoAtlas 是一个自由软件项目：你可以再分发和/或修改它，但须遵守 GPLv3 的条款（包括提供对应源码、保留版权与许可证声明等）。本项目按 **“or later”** 授权，即你可以选择 GPLv3 或任何更新版本的 GPL。第三方依赖保留各自许可证；分发仓库中的 Windows 构建包同样附带本许可证。
+AutoAtlas 使用宽松开源许可：你可以再分发、修改和商用，但须遵守 Apache-2.0 的条款（保留版权与许可证声明、在修改过的文件中注明变更、如项目提供 NOTICE 则保留其声明等）。许可证含明确的专利授权，软件按“AS IS”提供、不附带担保。第三方依赖保留各自许可证；分发仓库中的 Windows 构建包内附同一份 `LICENSE.txt`。

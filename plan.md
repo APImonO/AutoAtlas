@@ -1,288 +1,240 @@
-# AutoAtlas 爆款化实施计划（详细版）
+# AutoAtlas 协作重规划（v3.0）：可信度证据链 + 真实修复闭环
 
-> 版本：2.0 ｜ 更新：2026-12-31 22:55 (+08:00)
-> 前序：v1.0（Phase 0 任务）已于本轮落地并验收。本文件记录**当前真实状态**与**剩余工作的详细设计**。
-> 原则：不删功能、不改旧默认行为；所有改动先有测试、后有证据；未实测项标 ⚠。
-
----
-
-## 0. 当前真实基线（核对结果，非转述）
-
-| 项 | 现状 | 证据 |
-|---|---|---|
-| 测试 | **181 passed / 0 failed**（21 个测试二进制 + 单测 + doc-tests） | `cargo test`；`docs/TRUST_BENCHMARKS.md` |
-| 入口命令 | `atlas audit [PATH] [--json]`、`atlas badge [PATH] [--out] [--from-json]` | `src/audit.rs`、`src/badge.rs`、`src/main.rs` |
-| 可分享产物 | badge SVG 1405 B，同输入 SHA-256 稳定 `f8566a3c…` | `docs/TRUST_BENCHMARKS.md` |
-| AI-PR Guardian | `examples/workflows/ai-pr-guardian.yml` + `docs/AI_PR_GUARDIAN.md` | ⚠ **未在 GitHub 托管 runner 实测** |
-| MCP | 10 工具（原 6 + compile_structure / get_structure_policy / list_plans / list_rewrite_runs） | `src/mcp.rs`、`tests/mcp_tools.rs` |
-| 分发 | 源码 `APImonO/AutoAtlas`（GPL-3.0-or-later，tag `v0.3.0-preview`）；二进制 `APImonO/AutoAtlas-releases` | `docs/launch/LAUNCH_PLAN.md` §执行状态 |
-| 桌面 | release exe 已构建并实测运行（31.83 MiB，SHA-256 已记录）；**`bundle.active=false`、无安装包/单实例/原生选目录** | `docs/DESKTOP_RELEASE.md` |
-| CI | `.github/workflows/ci.yml` 本地已写，**push 被 GitHub 拒绝（缺 `workflow` scope）** | `LAUNCH_PLAN.md` ⚠ 段 |
-| 发布物料 | `docs/launch/{LAUNCH_PLAN,POST_EN,POST_ZH,SHORT_POSTS,DEMO_SCRIPT}.md` 已备 | 同上 |
-| 未做 | 外部社区发帖、真实 agent 录制 E2E、adapters 置信度分级、桌面打包 | 见 §4 起 |
+> 版本：3.0 ｜ 日期：2026-12-31 ｜ 依据：用户与 lead 的两轮问答（`ask_user_question`）与当前仓库实况
+> 取代：v2.0 的优先顺序与范围假设（v2.0 的“先修 CI → adapter 置信度 → 集成文档 → 桌面打包”已完成/调整，见 §2）
+> 原则：**可靠性与信任 > 功能数量；未实测标 ⚠；不伪造证据、不伪造发布。**
 
 ---
 
-## 1. 目标与不变量
+## 0. 我们共同确认的方向（决策记录）
 
-### 1.1 目标（按优先级）
+| 维度 | 用户选择 |
+|---|---|
+| 首要目标 | **把可靠性和信任做到可托付** + **把技术做深（语义/agent 闭环）**；custom：把画布升级为**节点审计和代码可信度证据链**（前后对比、折叠、可选自动化提示词修改），完善 CI/CLI 分工、梳理项目结构 |
+| 首要用户 | 开源维护者、使用 coding agent 的个人开发者、中小团队架构/平台工程师 |
+| 第一楔子 | **Auto Rewrite 自动修复闭环**（用“证据链 + 有护栏的修复”讲差异化） |
+| 成功信号 | **GitHub 社区**；3 个月量化：**50+ stars、5+ 外部 issue、1 个外部贡献/PR** |
+| 画布形态 | **升级现有 Studio 架构画布**：模块节点显示审计状态；展开是可折叠证据链；节点有前后对比 |
+| 节点粒度 | 分层：**模块/文件 → finding → 证据事件**；同时容纳 rewrite 尝试/任务、测试/命令/SARIF、人工审阅 |
+| 前后对比 | 改动文件/diff、gate/findings 变化、依赖图/边界变化、agent 轮次/提示词迭代、人工审阅/可信度分级变化 |
+| 自动提示词/rewrite | 要，但**默认关闭、人工确认、仅本地；CI 永不自动修**；可做证据草稿/模板生成 + 可选 LLM 改 prompt + 有审批的自动触发（具体护栏见 §3.4） |
+| CI / CLI 分工 | **CI 只做确定性 audit/gate 验证**；本地 CLI/Studio 做诊断→prompt→rewrite→验证；CI 可选 `gate --run-commands` |
+| 结构改造深度 | **中等**：新增 core 抽象层，CLI/Studio/MCP 逐步改为调用它；**先不拆 workspace crates** |
+| 结构痛点 | 拆 crates/模块边界；CLI 子命令/参数太杂；证据模型/schema 不统一；Studio `app.js` 太大（280KB+） |
+| CLI 兼容 | 用户允许自由重构/弃用旧命令；**lead 仍采用保守落地**：本周期不无故破坏旧命令；必要弃用先留 alias/一个版本 warning（见 §3.5） |
+| 证据存储 / 自动化护栏 | 用户委托 lead 决定 → 见 §3.3 / §3.4 |
+| 项目形态 | **开源核心 + 商业服务/托管/企业版**；商业是后手：**现在先不投入商业化**，先 GitHub 社区与可靠性 |
+| 时间预算 | 长期持续，**5–10 小时/周**；本路线图按 4 周冲刺设计，超时可顺延但不跳验收 |
+| 可用资源 | 可补 GitHub workflow scope（待实际生效）；可提供 **Gemini CLI**（路径/命令待用户提供，本机 PATH 暂未找到）；有 B 站 + X 渠道（B 站由 lead 到点试工具；X 用户自己发）；暂无预算项 |
+| 冻结 | **Auto Scaffold / Auto Host / 团队版**；不冻结 Studio/桌面、Auto Rewrite、MCP、语言 adapter（但不在本 4 周关键路径上强推） |
+| 许可证 | **Apache-2.0**（用户将 GPL 改为 Apache-2.0；源码、分发、zip/Release 同步） |
 
-1. **P0**：修掉发布链路里唯一被卡住的硬阻塞（CI workflow 上传、真实 runner 实测）。
-2. **P1**：**消除最大口碑风险**——正则抽取导致的真实仓库误报（adapters 置信度分级）。
-3. **P2**：桌面从「能跑的 exe」变成「双击即用」（安装包 + 单实例 + 原生选目录）。
-4. **P3**：补最后一块诚实缺口（真实 agent 录制 E2E），并完成首轮社区发布。
-5. **P4**：团队版/多用户（R5，仅保留设计，不排期）。
+---
 
-### 1.2 硬不变量（任何改动都不得破坏，必须有测试锁住）
+## 1. 定位与承诺
+
+**一句话**：AutoAtlas 是 **AI 改代码的信任层** —— 把一次修复变成**可审计的证据链**，再用有护栏的 Auto Rewrite 让它真正闭环。
+
+- 面向：用 coding agent 的个人开发者、开源维护者、小团队架构/平台工程师。
+- 三个承诺：
+  1. **有图可依、有据可查**：模块节点 → finding → 证据事件；缺证据就标 `not_recorded` / `unknown`，不补假故事。
+  2. **修前/修后可对比**：改动、gate、依赖/边界、命令/SARIF 覆盖、agent 轮次、人工审阅，逐项对照。
+  3. **本地修复、CI 验证**：CI 只做确定性 gate；本地 CLI/Studio 才做 prompt/rewrite，自动触发必须审批且有预算。
+- 不是：另一个 LLM、不是强 sandbox、不是 Sonar/Semgrep 替代品、不是代码签名/合规认证。
+
+**不做什么（本 4 周）**：Auto Scaffold / Auto Host / 团队版 / 付费墙 / 自动更新签名 / 多平台；商业化只做后手访谈，不写商业代码。
+
+---
+
+## 2. 当前实况（进入本计划时）
+
+| 项 | 状态 |
+|---|---|
+| 测试 | **226 passed / 0 failed**（T1-1 置信度分级后；原 181 + 45 新增；lead 复核 exit 0） |
+| 已发布 | 源码 `APImonO/AutoAtlas`、分发 `APImonO/AutoAtlas-releases`、preview Release `v0.3.0-preview`；**许可证正在改为 Apache-2.0**（源码/分发/zip/Release 同步） |
+| T1-1 | ✅ adapters 置信度：`code_mask` 词法掩码、`ImportConfidence{High,Medium,Low}`、`ImportRef.confidence`、Medium/Low unresolved 默认 advisory、`gates.unresolvedImportConfidence: warn|block|off`；demo audit 数值不变（8 blocking / 4 cycles / 4 boundary / 0 unresolved / 4 languages）；限制见 `docs/IMPORT_CONFIDENCE.md` |
+| T1-2 | ✅ `docs/INTEGRATIONS.md` + `examples/integrations/{mcp.json,mcp.windows.json,github-action.yml,quality.strict.yaml}` |
+| CI | `.github/workflows/ci.yml` 仍只在本地：**最近一次复核 token 仍是 `gist, read:org, repo`，无 workflow scope**；待用户真正完成 `gh auth refresh -h github.com -s workflow` 后补推并看 runner |
+| 真实 agent | 本机 PATH 目前没有 gemini/opencode/claude/codex；用户将提供 Gemini CLI 的安装路径/调用命令；在拿到前真实 E2E 保持 ⚠ |
+| 发布/宣发 | 文档与 Release 已发；B 站 `bili_post` 被拒至 00:16:30（未发）；X 用户自己发；外部其他社区未发 |
+| WIP 处置 | 用户授权 lead 自行处理 → **保留 T1-1/T1-2 与 Apache 变更作为新基线**；不丢弃已通过 226 tests 的工作 |
+| 未做 | 证据链模型/画布、自动提示词、真实 runner 实测、真实 agent E2E、桌面安装包/单实例/原生选目录（不在本 4 周关键路径，后续可做） |
+
+---
+
+## 3. 关键设计（lead 按用户授权在“你决定”处定案）
+
+### 3.1 core 抽象层（不拆 workspace，先收口调用边界）
+
+新增内部 `src/core/`（或等价 `src/core_*.rs`，实现时定；见 ADR）：
+
+- `core/evidence`: 统一证据模型、聚合/投影、稳定 JSON；
+- `core/audit_service`: 供 CLI `audit`/`evidence`、MCP、Studio 共用；
+- `core/rewrite_service`: 供 CLI `rewrite`、Studio 共用；
+- 既有模块（`assess`, `analyze`, `rewrite`, `structure`…）仍是实现；core 是**协调/视图层**，不复制逻辑、不改旧默认。
+- 迁移顺序：`evidence` → `audit_service`（CLI/MCP 先接）→ `rewrite_service`（CLI/Studio 接）。每一步保持旧 API/CLI 行为。
+- `studio/app.js` 不在本阶段整体重写；画布新功能以独立小模块/命名空间加入（后续再抽离），控制风险。
+
+### 3.2 证据模型（EvidenceChain / NodeAudit）
+
+统一 JSON（camelCase；schemaVersion `"1"`；新增字段均默认/可选）：
 
 ```
-CLI 子命令：init analyze assess gate rewrite prompt fix-prompt link studio mcp baseline(set/status) version audit badge
-退出码契约：0=通过 1=BLOCKED/UNKNOWN 2=用法/执行错误（badge 生成成功即 0，即使 BLOCKED）
-JSON 字段：assessment.json 既有 16 个顶层字段；audit --json 字段；project.map.json / dependency.graph.json schemaVersion "0.2"
-目录布局：.autoatlas/{quality.yaml, structure-policy.yaml, baseline.json, assessment.json, assessment.sarif,
-          passport.md, project.map.json, dependency.graph.json, report.md, prompts/, tasks/, structure-plans/, runs/}
-MCP 工具名：atlas_get_project_map / atlas_get_dependency_graph / atlas_get_quality_passport / atlas_run_gate /
-            atlas_generate_task_prompt / atlas_generate_fix_prompt / atlas_compile_structure /
-            atlas_get_structure_policy / atlas_list_plans / atlas_list_rewrite_runs
-gate 默认：cycles=block boundary=block unresolvedImport=block secret=block largeFile=warn moduleWithoutTests=off
-验证默认：verification.strict = false（未配置 required 命令时保持旧 verdict 语义）
-Trust Guard：policy / baseline / structure-policy 篡改、越界、超预算 → 不得 passed
-```
-
-**新增一律用「加字段 + 默认值」**：`#[serde(default)]` / `skip_serializing_if`；新行为尽量 opt-in（新旗标或新配置键），默认不变。
-
----
-
-## 2. 分层与「谁进首屏」（已落地，供后续物料复用）
-
-| 层 | 内容 | 首发首屏 | 状态 |
-|---|---|---|---|
-| 入口层 | `audit` / `badge` / `gate` / `action.yml` / `link` / `mcp` + AI-PR Guardian | ✅ | 已落地（Guardian ⚠ 未实测） |
-| 护城河层 | Trust Guard、语言无关 IR、`verification.strict`、policy、planHash、SARIF 快照 | ✅ 叙事 | 已落地 |
-| 深度层 | Studio 画布、Auto Rewrite 闭环、桌面、策略可视化编辑 | ❌ 后置 | 部分（exe 可跑，未打包） |
-
----
-
-## 3. 发布链路：先解掉硬阻塞（P0）
-
-### T2-0 让 CI 真正跑起来
-- **根因**：`gh` token 缺 `workflow` scope，`git push` 推 `.github/workflows/ci.yml` 被拒 → 托管 runner 从未跑过一次 CI。
-- **动作**：
-  1. 用户侧授权：`gh auth refresh -h github.com -s workflow`（需人工一次）。
-  2. 补推 `.github/workflows/ci.yml`（内容保持现文件，本地已审）。
-  3. 确认 `APImonO/AutoAtlas` 的 Actions 已启用并首次运行成功（build → test → polyglot demo 断言 exit 1）。
-  4. 把 `docs/CI_AND_IDE.md` 的 ⚠ 改为**真实 runner 证据**（run URL + 结论）。
-- **验收**：GitHub Actions 上 `CI` workflow 绿；`cargo test` 在 runner 上 181×；`docs/TRUST_BENCHMARKS.md` 增加「托管 runner 实测」一行。
-- **回滚**：删掉 workflow 文件即可，无代码影响。
-
-### T2-0b 首次真实合规校验（可选并行）
-- 用 `action.yml` 在一个**测试消费仓库**里跑一次（`uses: APImonO/AutoAtlas@v0.3.0-preview`），确认 composite action 的 build / 参数 / 退出码在真实 GitHub 环境成立。
-- **验收**：测试仓库的 run URL + 实际 exit code 入档；`docs/AI_PR_GUARDIAN.md` 的「⚠ 未实测」按结果升级或如实写差异。
-
----
-
-## 4. 护城河精度：adapters 置信度分级（P1，最大口碑风险）
-
-### 4.1 问题
-7 个 adapter 都是 **regex 抽 import**：
-- 注释里的 `import x from 'y'`、字符串里的 `require('z')`、多行模板字符串 → 伪 import。
-- 真实仓库里会造出**假环 / 假边界 / 假 unresolved**，而 gate 默认 block → 一次误 block 就毁信任。
-
-### 4.2 设计（不动默认语义，只加「置信度」）
-
-**Step 1：共享词法掩码（新增，不依赖新 crate）**
-- 新增 `src/adapters/mask.rs`（在 `src/adapters/mod.rs` 声明）。
-- API：`pub fn code_mask(lang: LangMask, text: &str) -> Vec<u8>`，长度 = 原文字节数；**原位替换注释/字符串内容为空格、保持换行符不变**（保证行号与字节偏移一一对应）。
-- 每种语言的注释/字符串规则：
-  - TS/JS：`//`、`/* */`、`'...'`、`"..."`、模板字符串（嵌套 `${}` 只做一层近似，标 ambiguity）
-  - Python：`#`、`'''...'''`、`"""..."""`
-  - C / C++ / Java / Kotlin / Go / C# / Rust：`//`、`/* */`（Rust 支持嵌套块注释；C# 支持 `@"..."` 与 `"""..."""`）
-- 单测：每种语言至少 4 例（行注释、块注释、字符串、注释里的假 import）。
-
-**Step 2：ImportRef 增加 `confidence`**
-```rust
-// src/model.rs
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ImportConfidence { High, Medium, Low }   // High=代码区；Medium=动态/模板近似；Low=掩码内
-impl Default for ImportConfidence { fn default() -> Self { Self::High } } // 旧 JSON 反序列化为 High
-
-pub struct ImportRef {
-    // …既有字段不变…
-    #[serde(default)]
-    pub confidence: ImportConfidence,
+EvidenceBundle {
+  schemaVersion, generatedAt, subject {kind:"audit"|"rewrite"|"node", path?},
+  repo {name, commit?}, nodes[], evidence[], comparisons[], gaps[]
+}
+NodeAudit {
+  id, kind:"module"|"file"|"finding"|"attempt"|"review",
+  label, path?, module?, status:"pass"|"advisory"|"blocked"|"unknown"|"not_run",
+  confidence?:"high"|"medium"|"low", findings[], evidenceIds[], childIds[],
+  before?, after?, review? {state:"unreviewed"|"approved"|"rejected"|"needs_work", note?, at?}
+}
+EvidenceEvent {
+  id, kind:"static_finding"|"gate_verdict"|"command_check"|"sarif"|"test"|"diff"|"attempt"|"prompt"|"human_review",
+  status, summary, sourcePath?, ruleId?, commandId?, fingerprint?, hash?,
+  provenance:"local"|"ci"|"agent"|"human", recorded:bool, timestamp?
 }
 ```
-- 影响面：`src/analyze.rs` 构造 `ImportRef` 时填 `confidence`；测试只在新增字段处加断言，不改旧断言。
-- 兼容：旧 `assessment.json` / `project.map.json` 无 `confidence` → 反序列化为 `High`（与旧行为一致）。
 
-**Step 3：adapter 用掩码判定置信度**
-- 各 adapter 的 `analyze()` 拿到 `code_mask` 后，对每个 regex 命中检查起始偏移：
-  - 命中在 code 区 → `High`
-  - 命中在字符串区但语法允许（如 `import(` 动态导入的字符串参数）→ `Medium`
-  - 命中在注释区 → 直接丢弃（注释里的 import 不是依赖）
-- `typescript.rs` 的 `require_re` / `dynamic_import_re` 用 Medium；`imports_re` / `export_from_re` 用 High。
+- **层级**：模块/文件 → finding → 证据事件；rewrite attempt / prompt 关联到模块或 finding；人工审阅挂在节点或证据上。
+- **来源（先投影，不造假）**：`assessment.json`（findings/verdict/metrics/gates/executedChecks/verification）、`assessment.sarif`、`run.json`（attempts/verdicts/changedFiles/stopReason/trust）、`prompt`/`run` 的 prompt 文本/hash、`structure-plan.json` + policy、`.autoatlas/evidence.json`（若已有）。
+- **缺失**：标 `recorded:false` / `gaps[]`（"not recorded by this run"）；不猜行号、不虚构前后状态。
+- **落盘（lead 决定）**：旧 artifacts 仍是事实来源；新增**可重建的投影缓存** `.autoatlas/evidence.json`（`atlas evidence` 或 Studio 读取时生成；删除可重建，不作为唯一事实源）。旧 `.autoatlas` 布局不变。
+- **新 CLI**：`atlas evidence [PATH] [--json] [--out <file>] [--run <id>]`（只读/写投影；不运行 agent、不执行 commands）。
+- **节点状态**：直接取/归纳已有 verdict（PASS/PASS_WITH_ADVISORY/BLOCKED/UNKNOWN）与 `verification.evidenceComplete`；无数据为 `unknown` / `not_run`，不得把缺数据说成 pass。
 
-**Step 4：gate / assess 分层处理（opt-in 才改变阻断）**
-- 现状：`unresolvedImport` 默认 block。
-- 新：**只对 `High` 置信度的 unresolved 走原逻辑**；`Medium/Low` 的 unresolved 降为 advisory（不阻断）。
-  - 属于「减少误报」，不改现有测试预期（现有 fixtures 无注释内 import）。
-- 新增配置键（放 `Gates`，`#[serde(default)]`）：
-  ```yaml
-  gates:
-    unresolvedImportConfidence: "warn"   # block | warn | off（对 Medium/Low 的处置；默认 warn）
-  ```
-- 新 finding 元数据：`evidence: "confidence=medium"`；`ruleId` 保持 `unresolvedImport`（不改规则名，保证兼容）；`severity` 降级。
+### 3.3 画布（改现有 Studio 架构画布）
 
-**Step 5：测试**
-- `tests/adapters_extra.rs` 扩展：每语言「注释里假 import 不产生 import」「字符串里 require → medium」「代码区真 import → high」。
-- `tests/audit.rs` / `tests/gate_truth.rs`：新增「低置信 unresolved 不阻断」+「默认行为无回归」。
-- 全量 `cargo test` ≥ 181 + 新增，全绿。
+- 模块节点：显示审计状态 badge（pass/advisory/blocked/unknown/not_run）、finding 数、证据缺口提示；不改变原有图操作。
+- 点击/选中节点 → 检查器面板（可折叠）：
+  - 概览：状态、confidence、最后验证；
+  - **审计链**：模块 → finding → 证据事件（默认折叠到 finding；点开看 command/SARIF/verification 证据）；
+  - **前后对比**：切换 before/after；展示 findings/verdict 差、边界/依赖 diff、file diff 摘要、agent 轮次与 prompt 变化、审阅状态（有快照才显示，缺则 `not_recorded`）；
+  - **人审**：unreviewed/approved/rejected/needs_work + note（本地 `.autoatlas/evidence.json` 或 `.autoatlas/reviews.json`；只存用户输入，不自动判通过）。
+- 折叠：层级可折叠（模块→finding→证据），状态可记忆（localStorage 按项目/节点）；只把折叠作为展示，不隐藏 blocking。
+- 快照采集：为支持真实的前后对比，在 rewrite 尝试边界**新增**记录 before/after 摘要（verdict/blocking、findings fingerprints、changedFiles、边界/依赖摘要、prompt hash/attempt）；旧 run 无快照则老实标 `not_recorded`，UI 不画假 diff。审计前后对比可用用户提供的旧 evidence/assessment（`--before` / 导入快照）扩展，不在第一版强做。
 
-**验收**：
-```powershell
-cargo test                                    # 全绿，原 181 无回归
-.\target\release\atlas.exe audit examples/polyglot-demo   # 仍 BLOCKED exit 1，数值与现一致
-```
-- 新增 fixture（含注释假 import）→ 旧版会报、新版不报。
+### 3.4 自动提示词 & 自动 rewrite 的护栏（lead 决定）
 
-**不做**：不上 tree-sitter（另立 issue）；不改导出/符号级分析。
+**默认全关；仅本地；CI 永不自动修。**
 
-**风险 / 回滚**：掩码写错会**丢真 import** → 每语言必须有「真 import 不被掩掉」的反向测试；若发现丢真 import，可把 `code_mask` 命中检查改成「只标注不丢弃」的保守分支。
+1. **确定性生成（无 LLM）**：从证据生成/更新 fix prompt 草稿（模板+规则）；人可预览后应用（`--apply-prompt` 或 Studio 按钮）。
+2. **证据变化 → 自动更新 prompt 草稿**：只在本地/Studio，写草稿（不执行 agent），显示 diff，需人点确认。
+3. **可选 LLM 改 prompt**：默认关闭；需显式配置 provider/命令（如外部 Gemini CLI 或用户脚本）；输出 prompt diff，人确认。
+4. **自动触发 rewrite 闭环**：默认关闭；需本地显式开启（配置 + 本次批准），限定：max attempts、max total seconds、max changed files、SCOPE、不允许改 policy/baseline；每次尝试写证据/审计日志；违规/超预算即停；不进入 CI。
+5. **可审计**：每次自动草稿/LLM 改写/触发都记录 who/what/when/hash/审批；`run.json` 与 evidence 关联（加法字段；旧格式可读）。
 
----
+### 3.5 CI 与 CLI 分工 + CLI 收敛
 
-## 5. 真实 agent 录制 E2E（P3，需用户提供 CLI）
-
-### 5.1 前置（阻塞项）
-- 用户提供一种可用的 coding agent CLI（如 `claude -p`、`codex exec`、或自写脚本），可在本机非交互运行。
-
-### 5.2 设计
-- 录制写入 `docs/AUTO_REWRITE.md` 新章节「真实 agent 复现实验」：
-  1. 命令原文（含 `--agent-cmd`）与版本；
-  2. 输入仓库（`examples/polyglot-demo` 副本）；
-  3. 期望：第 1 轮修复 billing↔auth 边界 + invoice↔order 环；run.json 字段摘要（status / attempts / changedFiles / guard）；
-  4. 失败路径：让 agent 改 `quality.yaml` → 必须 `violation` + `policyViolations`；
-  5. 限制复述：无 OS 沙箱、`--in-place` 风险。
-- 自动化：保留 fake agent 测试（`tests/rewrite.rs` 27 项）；真实 agent **不进 CI**（无密钥、非确定性）。
-- CLI 片段：`atlas rewrite <path> --agent-cmd "…" --task T-fix-demo --max-attempts 2`。
-
-**验收**：文档含可复现命令 + 一次真实运行记录（时间/版本/结果）；未完成则保持 ⚠ 不声称。
-
----
-
-## 6. 桌面产品化（P2）
-
-当前：`desktop/target/release/autoatlas-desktop.exe` 可跑，但 `bundle.active=false`，只能命令行启动并传项目路径。
-
-### T2-1 安装包（先 NSIS）
-- `desktop/tauri.conf.json`：
-  - `bundle.active: true`
-  - `bundle.targets: ["nsis"]`（先只做 NSIS；MSI 需 WiX 另验）
-  - `bundle.icon` 补齐 icon 列表（已有 `icons/icon.ico`、`32x32.png`…）
-  - `bundle.windows.webviewInstallMode`：`embedBootstrapper`（离线可靠）或 `downloadBootstrapper`（体积小）二选一，写入文档
-  - `identifier` 确认唯一（如 `com.autoatlas.studio`），否则升级会重装
-- 构建：`cargo tauri build`（或 `npx @tauri-apps/cli build`），把产物大小 / SHA-256 记入 `docs/DESKTOP_RELEASE.md`。
-- **前提**：本机需装 NSIS（Tauri CLI 会自动下载；离线需预置）。
-- 验收：干净 Windows 双击安装 → 菜单可见 → 启动出窗口 → `/api/health` 200。
-
-### T2-2 单实例
-- 方案 A（推荐）：`tauri-plugin-single-instance = "2"`，在 `desktop/src/main.rs` 注册，第二次启动 → 聚焦已有窗口。需改 `desktop/Cargo.toml` + `desktop/Cargo.lock`。
-- 方案 B（零依赖）：Windows 命名互斥体（`CreateMutexW`），已存在则退出并唤起前一个窗口（较绕）。
-- 选 A；文档记录新增依赖与许可证。
-- 验收：连续启动两次 → 只有一个窗口，第二个进程退出 0。
-
-### T2-3 原生选文件夹 / 最近项目
-- `tauri-plugin-dialog`（`open({ directory: true })`）在 Studio 顶部加「打开项目」按钮。
-- Studio server 现为「启动时绑定 root」。**两条路线**：
-  - 路线 1（推荐，改动小）：桌面端选完目录 → 用新路径**重启自身**，`localStorage` 维护「最近项目」；不改 server。
-  - 路线 2（体验更好，改动大）：给 `src/studio.rs` 加 `POST /api/project` 切换 root（`Arc<RwLock<PathBuf>>`），所有 `/api/*` 从该状态读；必须补 `tests/studio.rs` 用例（切换后 state 指向新项目）。
-- **决策**：先路线 1，路线 2 留到有用户反馈后；避免动 974 行 studio.rs 的核心状态。
-- 验收：桌面里点「打开项目」→ 选目录 → 切到新项目；「最近项目」可回切。
-
-### T2-4 自动更新（opt-in，可延后）
-- `tauri-plugin-updater` + 签名密钥（`tauri signer generate`）；私钥**不得入库**；`latest.json` 放 `AutoAtlas-releases`。
-- 无签名密钥前**不做**，文档写明。
-
-### 不做（明确出界）
-- 代码签名证书（需购买）、MSI（需 WiX，另验）、多平台（仅 Windows x64 已验证）。
-
----
-
-## 7. 集成与生态（P1/P3 文档，低风险）
-
-### T1-2 `docs/INTEGRATIONS.md`（现缺）
-- 内容：MCP 客户端接入（Claude Code / Cursor / Cline 的 mcp.json 片段 + `atlas mcp --root <path>`）、`atlas link` 用法（AGENTS.md / CLAUDE.md / .cursor/rules）、CI（`action.yml`）、AI-PR Guardian。
-- 核对 `src/mcp.rs` 10 工具的真实 schema（从代码抄，不臆造）；`docs/MCP_TOOLS.md` 已存在 → 本文件只做「怎么接」。
-- 验收：每个片段本地语法检查（JSON / YAML 解析通过）；未在真实客户端实测的项标 ⚠。
-
-### T1-2b GitHub App 版 Guardian（后续，非必需）
-- 把 `gh pr comment` 的 Action 升级为 App（webhook），提升分发与体验；本轮不做。
-
----
-
-## 8. 发布与增长（P3，物料已备，缺执行）
-
-按 `docs/launch/LAUNCH_PLAN.md` 执行，本计划只列需要代码/仓库配合的项：
-- 修 CI（§3）→ 让 README 的 `tests-181 passed` 徽章可信、可验证。
-- 外部发帖（Show HN / Reddit / V2EX / 掘金 / 知乎 / B站）属人工执行，工具没有账号时**不得伪造已发**。
-- 每篇物料必须带 `LAUNCH_PLAN.md §5` 的诚实边界清单。
-
----
-
-## 9. 顺序与依赖（DAG）
-
-```
-T2-0 (CI workflow 上传 + runner 实测)  ─┬─> T2-0b (action 真实消费仓库)
-                                        └─> 发布物料补「CI 绿」证据
-
-T1-1 (adapters 置信度分级)  ── 独立，可与 T2-0 并行；必须全量测试绿
-
-T2-1 (NSIS 安装包) ──> T2-2 (单实例) ──> T2-3 (原生选目录/最近项目) ──> T2-4 (自动更新，可选)
-
-T1-2 (docs/INTEGRATIONS.md) ── 独立文档
-
-T1-3 (真实 agent 录制 E2E) ── 需用户提供 agent CLI（阻塞）
-```
-
-**建议顺序**：T2-0 → T1-1 → T1-2 → T2-1 → T2-2 → T2-3 → T1-3 → T2-4。
-
----
-
-## 10. 验证矩阵（每次提交前）
-
-| 命令 | 期望 |
-|---|---|
-| `cargo test` | 全绿（181 + 新增），无 ignored 增长 |
-| `cargo build --release` | exit 0 |
-| `atlas audit examples/polyglot-demo` | BLOCKED，exit 1，数值与 `TRUST_BENCHMARKS.md` 一致 |
-| `atlas audit <clean tmp repo> --json` | verdict PASS，exit 0，JSON 字段齐全 |
-| `atlas badge examples/polyglot-demo --out <tmp>` | SVG 字节稳定（同 SHA-256） |
-| `atlas gate examples/polyglot-demo --quiet` | exit 1 |
-| `atlas assess examples/polyglot-demo --json` | 16 顶层字段不变 |
-| `cargo build --release --manifest-path desktop/Cargo.toml` | exit 0 |
-| 桌面启动 + `GET /api/health` | 200 `{"ok":true}` |
-| `tests/audit.rs` / `tests/entry_consistency.rs` | 兼容断言全过 |
-
----
-
-## 11. 风险清单（按严重度）
-
-| 风险 | 触发 | 缓解 |
+| 层 | 负责 | 不负责 |
 |---|---|---|
-| 掩码丢真 import | T1-1 词法实现 bug | 每语言「真 import 不被掩」反向测试；保守回退只标不丢 |
-| 改坏 gate 判定 | T1-1 降级逻辑 | 默认语义不变的兼容测试 + 原 181 测试 |
-| 安装包构建环境缺失（NSIS / WiX） | T2-1 | 先只 NSIS；记录构建环境；失败回退 exe+zip 分发 |
-| 改 studio 状态 | T2-3 路线 2 | 先走「重启自身」路线 1，不动 server |
-| 真实 agent 不可用 | T1-3 | 保持 ⚠，不虚构；用 fake agent 测试兜底 |
-| CI 仍推不上去 | T2-0 | 用户需 `gh auth refresh -s workflow`；否则网页添加 |
-| 文档数字漂移（如测试数） | 每次加测试 | 测试数字以 `TRUST_BENCHMARKS.md` 为唯一来源，README 引用 |
+| **CI / Action** | `audit`、`gate`（可选 `--run-commands`）、SARIF 上传、gate 退出码；可选 `atlas evidence --json` 出证据摘要 | 不运行 LLM、不改 prompt、不 auto-rewrite、不写源码 |
+| **本地 CLI** | `analyze`、`evidence`、`assess`、`prompt`、`fix-prompt`、`rewrite`（外部 agent）、`studio`、`link`、`mcp` | — |
+| **Studio（本地桌面）** | 画布节点审计/证据链/前后对比/人审；prompt 草稿与审批；可选自动 rewrite（人工开启） | 不接受远程写操作；无 token 鉴权不暴露公网 |
+| **MCP** | 供 agent 只读/受控调用（现有 10 工具）；不新增执行任意 agent 的工具 | 不在 MCP 里自动修 |
+
+CLI 入口整理（兼容策略：先加 alias/help 分组，不直接删旧名）：
+- 验证面：`audit`, `gate`, `badge`；
+- 诊断面：`analyze`, `assess`, `evidence`（新）, `prompt`, `fix-prompt`, `baseline`；
+- 修复面：`rewrite`；
+- 工作台/接入：`studio`, `mcp`, `link`, `init`, `version`。
+- `--help` 按组展示；文档以「验证用 CI / 诊断与修复用 CLI」为主轴。若最后要弃用旧命令，至少保留 alias + one-version warning；本期不主动破坏。
+
+### 3.6 项目结构梳理（中等，4 周内）
+
+- 新增 `docs/ARCHITECTURE.md`（模块边界、依赖方向、core 抽象、证据流 data flow、哪些是稳定契约）。
+- 新增 `src/core/`（§3.1）；CLI/MCP/Studio 先接 evidence，再接 rewrite。
+- `studio/app.js`：新增证据链 UI 以独立命名空间/模块（如 `studio/evidence.js` 若构建欢迎；否则分块 + 明确边界）；本期不做全量拆包但**禁止继续把逻辑堆进一个大函数**；目标先把 app.js 的证据逻辑抽成独立文件（若 build/serve 可自动加载；否则至少明确 section）。
+- 测试：新证据 schema 单测 + 渲染/兼容测试；旧 226 tests 保持全绿。
 
 ---
 
-## 12. 完成定义
+## 4. 4 周路线图（5–10 h/周；A→B→C→D 顺序；验收不过不宣称完成）
 
-**Phase 1 完成**：T2-0（CI 绿）+ T1-1（置信度分级 + 测试）+ T1-2（集成文档）。
-**Phase 2 完成**：T2-1 / T2-2 / T2-3（安装包 + 单实例 + 选目录）。
-**Phase 3 完成**：T1-3（真实 agent 录制，或明确仍 ⚠）+ 首轮外部发布执行记录。
-**任一阶段**：`cargo test` 全绿；兼容不变量（§1.2）零破坏；未实测项一律标 ⚠。
+### Phase A / Week 1 — 地基：CI 真实跑通、证据模型、结构边界、真实 agent 证据（must）
+
+| ID | 任务 | 验收 |
+|---|---|---|
+| A1 | 收口 T1-1/T1-2 + Apache-2.0 全链路 + 重建 226-test 发布包 | 226 tests 绿；audit demo 数值不变；源码/分发/Release 的 LICENSE 都是 Apache-2.0；资产 hash 更新、下载校验一致 |
+| A2 | **CI 真实 runner**：用户完成 workflow 授权 → 推 `.github/workflows/ci.yml` → 看 run；失败就修并重跑 | `CI` workflow 绿；run URL + 结论写入 `docs/CI_AND_IDE.md` / `docs/TRUST_BENCHMARKS.md`；`cargo test` 在 runner 上全绿（≥226） |
+| A3 | 证据模型 + `atlas evidence`（只读投影）：`src/core/evidence*`、稳定 JSON、缺数据 gaps；demo 与一个 run 的 fixture | `atlas evidence examples/polyglot-demo --json` 合法稳定；节点=finding/模块、证据引用存在；旧 artifacts 不变；新单测 |
+| A4 | 结构：`docs/ARCHITECTURE.md`、CLI 入口分组文档、`src/core` 先接 `audit`/`evidence`；一个调用方改用 core（另加兼容测试） | 架构图 + 实际代码调用链一致；旧 CLI 输出不变；无循环依赖 |
+| A5 | 真实 agent E2E（需用户 Gemini CLI 路径/命令）：demo 副本一次真实 rewrite 录制 | 文档记录时间/版本/命令/run.json 摘要；真实结果（成功或失败都如实写）；没有则保持 ⚠ 并说明阻塞 |
+
+**A 阶段退出线**：A1/A3/A4 必须完成；A2/A5 若外部条件未到，文档标 ⚠ 且明确「未验证」，不阻塞 B，但不伪装。
+**产出**：`docs/EVIDENCE_CHAIN.md`（schema/来源/缺省）、`docs/ARCHITECTURE.md`、`atlas evidence`、CI run 证据（或仍阻塞）。
+
+### Phase B / Week 2 — 画布：节点审计 + 可折叠证据链 + 前后对比（must）
+
+| ID | 任务 | 验收 |
+|---|---|---|
+| B1 | Studio state/API 增加 evidence bundle（`GET /api/evidence` 或 state 内聚合）；模块节点徽标 | demo 上节点状态/finding 数与 evidence 一致；UI 旧功能不回归 |
+| B2 | 节点检查器：模块 → finding → 证据事件，默认折叠、可展开；显示 confidence/缺口 | E2E：点节点 → 看到 finding → 展开证据 → 折叠回去；aria/键盘可用 |
+| B3 | 前后对比：once a run 有 before/after 快照（新 run 记录；旧 run 缺则 not_recorded）显示 verdict/findings/边界/file diff 摘要/attempt 轮次/prompt 变化 | 真实/受控 fixture E2E；缺快照显示 not_recorded 不伪造 |
+| B4 | 人工审阅控件（approved/rejected/needs_work + note，本地保存） | 审阅状态影响节点 review 展示；刷新后保留；不改 gate verdict |
+| B5 | 抽离 `studio/evidence` 逻辑（独立文件/命名空间），截图 | `node --check`；E2E 通过；截图 29+；`studio/README` 更新 |
+
+**B 阶段退出线**：B1–B3 必须；B4/B5 可并入下周但不跳；旧 226 tests + Studio 回归（flow/reliability）保持。
+
+### Phase C / Week 3 — 可选自动提示词 + 审批式自动 rewrite（should，带护栏）
+
+| ID | 任务 | 验收 |
+|---|---|---|
+| C1 | 证据 → 确定性 fix prompt 草稿/更新（无 LLM）；人确认后应用；记录 hash | 默认不自动执行；草稿 diff 可见；测试 |
+| C2 | 证据变化 → 更新 prompt 草稿（仅本地/Studio，不调用 agent） | 触发条件与节流；未确认只写草稿；日志 |
+| C3 | 可选 LLM 改 prompt（默认关闭；用用户 Gemini CLI 或外部命令；显示 diff，人确认） | 未配置时不影响任何旧行为；配置后只改 prompt 草稿；失败可回退 |
+| C4 | 自动触发 rewrite 闭环（默认关闭；本地显式开启；attempt/time/changedFiles/SCOPE 上限；违规即停；记录证据；CI 不可用） | tests：默认关、需批准、预算/Scope/Policy 违反停止、run.json 可审计；E2E 或受控 fixture |
+
+**C 阶段退出线**：C1 必须；C2–C4 视周容量；任何自动化都不能绕过 Trust Guard / 人工确认。未完成保持默认关闭。
+
+### Phase D / Week 4 — 发布、反馈、90 天目标（should；可与 B/C 并行小步）
+
+- 更新 README / TRUST_BENCHMARKS / launch posts：226+ tests、CI run URL、真实 agent 证据（如有）、证据链截图；明确未验证项。
+- 用户发 X；B 站到 00:16 后先试 bili 工具（若仍被拒就用户自己发）；V2EX/掘金/知乎等按用户后续授权。
+- 私聊 5–10 个真实目标用户（agent 用户/维护者/小团队），要 1 条最烦误报/最缺证据；开 issue 追踪。
+- 90 天指标：**50+ stars、5+ 外部 issue、1 个外部贡献/PR**；记录到 `docs/launch/METRICS.md`（只写真实数据，不刷）。
+- 商业化后手：只记录访谈里的付费意向/服务需求，不写商业代码、不建付费墙。
+
+---
+
+## 5. 验收与指标
+
+| 维度 | 当期标准 |
+|---|---|
+| 正确性 | `cargo test` 全绿且总数 ≥ 226 + 新增；`cargo build --release` exit 0；demo audit 数值不变 |
+| 证据诚实 | 缺数据标 `unknown/not_recorded/gaps`；所有未验证项 ⚠ |
+| 画布 | 节点审计状态、分层可折叠、前后对比、review 状态 E2E；旧 Studio 回归通过 |
+| CI | 一旦授权：workflow 真跑绿；run URL 入档；不再让用户猜 |
+| 真实 agent | 用户提供 Gemini CLI 后：一次真实 run 的版本/命令/结果入档；没有就保持 ⚠ |
+| 社区（90 天） | 50+ stars、5+ 外部 issue、1 个外部贡献/PR；不买量、不伪造 |
+| 每周节奏 | 5–10 h：每周一个可验收增量；超时顺延，不跳验收 |
+
+**DAG**：A1/A2 解 CI → A3 → A4 → B1 → B2 → B3 →（B4/B5）；A5 可并行；C 依赖 A3/B；D 持续。桌面打包/单实例/自动更新**不在本 4 周关键路径**（用户冻结清单未列它们，但时间有限，排后）。
+
+---
+
+## 6. 仍然缺/需要用户配合
+
+1. **GitHub workflow scope 仍没生效**：lead 最近一次 `gh auth status` 与 API header 仍是 `gist, read:org, repo`。请重新运行 `gh auth refresh -h github.com -s workflow` 并在浏览器**完成 Authorize**；完成后告诉我，我马上推 CI。也可在 GitHub 网页手动添加（我可给步骤）。
+2. **Gemini CLI**：本机 PATH 没有 `gemini`/`opencode`/`claude`/`codex`；请给安装路径或完整非交互命令（示例：`gemini -p "..."` / 具体版本、是否需要 key）。
+3. **B 站/X**：B 站工具被拒至 00:16:30（到点可再试一次；若仍拒则由你发）；X 由你自己发（给最终稿即可）。其他社区待你授权账号。
+4. **商业**：暂不投入；等 90 天社区数据/访谈后再讨论收费边界（SaaS 看板/企业治理/咨询/桌面赞助）。
+
+---
+
+## 7. 对旧 `plan.md` v2.0 的处置
+
+- v2.0 的 T1-1（adapter 置信度）已完成 → §2 基线；T1-2（INTEGRATIONS）已完成。
+- v2.0 的 P0（CI）仍是本计划 A2，但**不再把“没 workflow scope”写成用户已授权**；以实际 scope/run URL 为准。
+- v2.0 的 P2（安装包/单实例/原生选目录）不冻结、但移到本 4 周之后；不与证据链画布抢带宽。
+- v2.0 的 P3（真实 agent、首轮发布）并入 A5/D。
+- 许可证随后改成 Apache-2.0（取代 v2.0 写作时 GPL-3.0-or-later 的记录）；launch/release 文案同步更新。
+
+---
+
+## 8. 立即开始（本文件写完后 48h 内）
+
+- **用户**：重跑并完成 workflow 授权；给 Gemini CLI 路径/命令；决定 X/B 站发帖时机（稿已备）。
+- **lead**：提交 T1-1/T1-2/Apache 变更并重建发布包；推 CI（授权生效即做）；实现 `core/evidence` + `atlas evidence`（A3）与 `docs/ARCHITECTURE.md`（A4）；准备画布 B1/B2。
+- **每周同步**：做完即更新本文 §2/§4 状态与 `docs/TRUST_BENCHMARKS.md`，只写实测。

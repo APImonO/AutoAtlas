@@ -8,7 +8,7 @@
 //! Inline modules (`mod x { ... }`) are intentionally not imports.
 
 use super::*;
-use crate::model::{Capabilities, ImportKind};
+use crate::model::{Capabilities, ImportConfidence, ImportKind};
 use crate::util::dirname;
 
 pub struct RustAdapter;
@@ -343,6 +343,8 @@ fn parse_rust_imports(text: &str) -> Vec<RawImport> {
                         specifier: p,
                         line,
                         class: ImportClass::Module,
+                        // Lexer-derived only: comments/literals never reach the use parser.
+                        confidence: ImportConfidence::High,
                     });
                 }
             }
@@ -361,6 +363,7 @@ fn parse_rust_imports(text: &str) -> Vec<RawImport> {
                 specifier: format!("mod {}", toks[i + 1].text),
                 line: t.line,
                 class: ImportClass::Module,
+                confidence: ImportConfidence::High,
             });
             i += 3;
             continue;

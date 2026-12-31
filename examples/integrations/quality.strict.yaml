@@ -1,0 +1,28 @@
+# AutoAtlas strict-evidence gate example.
+#
+# Copy to <your-repo>/.autoatlas/quality.yaml and replace the placeholder command
+# with a real test / check command for your project.
+#
+# With verification.strict: true, a clean repo can be PASS / PASS_WITH_ADVISORY
+# only when at least one required command is configured AND every required command
+# actually ran in this run (`atlas gate ... --run-commands`). Otherwise the
+# verdict is UNKNOWN (exit 1). Without --run-commands the command is NOT executed.
+# A required command that fails or times out adds a blocking finding -> BLOCKED.
+#
+# Docs: docs/INTEGRATIONS.md §4.3 ; docs/QUALITY_GATES.md
+
+schemaVersion: "0.2"
+profile: universal
+
+verification:
+  strict: true
+
+commands:
+  - id: unit-tests
+    # Placeholder: fails closed until you replace it with your real test command.
+    # Examples: "npm test", "cargo test", "pytest -q". It runs from the repository root
+    # via `cmd /C` on Windows and `sh -c` on Unix-like systems.
+    command: "REPLACE_WITH_YOUR_TEST_COMMAND"
+    timeoutSecs: 300
+    required: true
+    dimension: test-strength

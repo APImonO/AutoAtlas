@@ -1,5 +1,6 @@
+use super::mask::{zone_at, zone_mask, LangMask, ZONE_CODE};
 use super::*;
-use crate::model::{Capabilities, ImportKind};
+use crate::model::{Capabilities, ImportConfidence, ImportKind};
 use crate::util::{dirname, line_of, normalize_path};
 use regex::Regex;
 use std::sync::OnceLock;
@@ -30,13 +31,49 @@ fn dynamic_import_re() -> &'static Regex {
     R.get_or_init(|| Regex::new(r#"import\(\s*["']([^"']+)["']\s*\)"#).unwrap())
 }
 
-fn push_matches(re: &Regex, text: &str, out: &mut Vec<RawImport>) {
+/// Static import/export regexes (`imports_re`, `export_from_re`): the match must
+/// start in code. A real import's specifier sits inside a string literal, but
+/// the match start is the `import`/`export` keyword, so real imports stay High.
+/// Matches that start inside a comment or a string/template are dropped.
+fn push_static(re: &Regex, text: &str, zones: &[u8], out: &mut Vec<RawImport>) {
     for cap in re.captures_iter(text) {
+        let whole = match cap.get(0) {
+            Some(m) => m,
+            None => continue,
+        };
+        if zone_at(zones, whole.start()) != ZONE_CODE {
+            continue;
+        }
         if let Some(m) = cap.get(1) {
             out.push(RawImport {
                 specifier: m.as_str().to_string(),
                 line: line_of(text, m.start()),
                 class: ImportClass::Module,
+                confidence: ImportConfidence::High,
+            });
+        }
+    }
+}
+
+/// Dynamic forms (`require_re`, `dynamic_import_re`): the call must start in
+/// code, and the hit is syntax-allowed even though its argument is a string
+/// literal, so it is kept as `Medium`. Calls that only appear inside a
+/// comment or a string/template literal are dropped.
+fn push_dynamic(re: &Regex, text: &str, zones: &[u8], out: &mut Vec<RawImport>) {
+    for cap in re.captures_iter(text) {
+        let whole = match cap.get(0) {
+            Some(m) => m,
+            None => continue,
+        };
+        if zone_at(zones, whole.start()) != ZONE_CODE {
+            continue;
+        }
+        if let Some(m) = cap.get(1) {
+            out.push(RawImport {
+                specifier: m.as_str().to_string(),
+                line: line_of(text, m.start()),
+                class: ImportClass::Module,
+                confidence: ImportConfidence::Medium,
             });
         }
     }
@@ -363,13 +400,26 @@ impl LanguageAdapter for TypeScriptAdapter {
     }
 
     fn analyze(&self, _path: &str, text: &str) -> ParsedFile {
+        let zones = zone_mask(LangMask::TsJs, text);
         let mut imports: Vec<RawImport> = Vec::new();
-        push_matches(imports_re(), text, &mut imports);
-        push_matches(export_from_re(), text, &mut imports);
-        push_matches(require_re(), text, &mut imports);
-        push_matches(dynamic_import_re(), text, &mut imports);
+        push_static(imports_re(), text, &zones, &mut imports);
+        push_static(export_from_re(), text, &zones, &mut imports);
+        push_dynamic(require_re(), text, &zones, &mut imports);
+        push_dynamic(dynamic_import_re(), text, &zones, &mut imports);
+        // Same line + specifier can be produced more than once (e.g. re-export
+        // plus require); keep the highest-confidence hit, then restore the
+        // original (line, specifier) order.
+        imports.sort_by_key(|i| {
+            let rank = match i.confidence {
+                ImportConfidence::High => 0u8,
+                ImportConfidence::Medium => 1,
+                ImportConfidence::Low => 2,
+            };
+            (rank, i.line, i.specifier.clone())
+        });
+        let mut seen: std::collections::HashSet<(usize, String)> = std::collections::HashSet::new();
+        imports.retain(|i| seen.insert((i.line, i.specifier.clone())));
         imports.sort_by_key(|i| (i.line, i.specifier.clone()));
-        imports.dedup_by(|a, b| a.line == b.line && a.specifier == b.specifier);
         ParsedFile { imports, exports: vec![], package_decl: None }
     }
 

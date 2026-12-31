@@ -1,14 +1,15 @@
 # AutoAtlas 信任基准数据（v0.3.0-preview，本地实测）
 
 > 这是**本地可复现的测试/手测证据清单**，不是第三方 benchmark，不是客户案例。每次发布只引用实际跑过的结果；未实测项明确标 ⚠。
-> 复现环境：Windows x64 / Rust 1.101 GNU / Git 2.56；源码为 2026-12-31 工作树（无 git commit，构建快照）。Release 产物与哈希见 [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)。
+> 复现环境：Windows x64 / Rust 1.101 GNU / Git 2.56；源码为 2026-12-31 工作树，已发布到 <https://github.com/APImonO/AutoAtlas>（tag `v0.3.0-preview`），但本轮 T1-1 之后的源码仍是未提交流水（以本次构建快照为准）。Release 产物与哈希见 [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)。
 
 ## 1. 测试规模（本地）
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| 全量 `cargo test` | **181 passed / 0 failed** | 21 个测试二进制 + 单测 + doc-tests；见下 |
-| `tests/rewrite.rs` + lib | 27 | Auto Rewrite：隔离/in-place/重试/预算/Trust Guard/SARIF 快照等 |
+| 全量 `cargo test` | **226 passed / 0 failed** | 22 个 result 行（lib + 集成 + doc-tests）；见下 |
+| `tests/import_confidence.rs` + `src/adapters/mask.rs` 单测 | 17 + 28 | T1-1：注释/字符串假 import、High/Medium 置信度、warn/block/off、旧 JSON 兼容、每语言真 import 反向测试 |
+| `tests/rewrite.rs` | 27 | Auto Rewrite：隔离/in-place/重试/预算/Trust Guard/SARIF 快照等 |
 | `tests/gate_truth.rs` | 10 | strict 真值表、evidence coverage、entry parity 兼容 |
 | `tests/entry_consistency.rs` | 10 | CLI/MCP/Studio/rewrite 的 runCommands/SARIF 一致性 |
 | `tests/quality.rs` + `tests/policy.rs` | 13 + 15 | 静态规则、命令 gates、SARIF、structure policy |
@@ -19,7 +20,7 @@
 | `tests/mcp_tools.rs` | 5 | raw stdio 10 工具、compile_structure/policy/plans/runs |
 | `tests/tsconfig_alias.rs` / `adapters_extra.rs` / 其它 | 7 / 7 / … | TS paths/baseUrl；Go/Rust/C# fixtures；loops/structure/pipeline |
 
-**构成**：`cargo test` 全量 181（lib 12 + 各集成测试）。该数字是本地测试数，不代表覆盖了真实仓库的所有边角，也不代表第三方安全审计。
+**构成**：`cargo test` 全量 226（lib 40 + 各集成测试；其中 T1-1 新增 45 = mask 单测 28 + `tests/import_confidence.rs` 17）。该数字是本地测试数，不代表覆盖了真实仓库的所有边角，也不代表第三方安全审计。
 
 ## 2. 可复现的手测（lead 实跑）
 

@@ -16,7 +16,7 @@
 
 | 资产 | 位置 | 状态 |
 |---|---|---|
-| 源码仓库 | <https://github.com/APImonO/AutoAtlas> | 公开（GPL-3.0-or-later） |
+| 源码仓库 | <https://github.com/APImonO/AutoAtlas> | 公开（Apache-2.0） |
 | 分发仓库 | <https://github.com/APImonO/AutoAtlas-releases> | 公开；GitHub Release `v0.3.0-preview` 附件（CLI / Studio zip + SHA256） |
 | 5 分钟首屏 | `README.md`：`audit` → `badge` → 分层叙事 | 已改；旧内容保留 |
 | 零配置入口 | `atlas audit [PATH] [--json]` | 已测：demo BLOCKED exit1 / clean PASS exit0 |
@@ -54,7 +54,7 @@
 - **B 站动态 / 小红书**（短版；只发一次，不刷链接；平台不允许外链时用仓库名引导）。本会话可用 bili 工具时按其权限/主人确认规则执行；**无凭据的渠道只在方案中列为待发**。
 
 ### Day 3–7（证据驱动第二轮，不重复首帖）
-- 发布 `docs/TRUST_BENCHMARKS.md` 的数据解读：181 本地测试、strict gate 真值表、Trust Guard 篡改实测、file 409 实测；明确「非第三方 benchmark、无真实 LLM E2E」。
+- 发布 `docs/TRUST_BENCHMARKS.md` 的数据解读：226 本地测试、strict gate 真值表、Trust Guard 篡改实测、file 409 实测；明确「非第三方 benchmark、无真实 LLM E2E」。
 - 用真实 issue/反馈驱动一篇 "What we learned from trying to make AI PRs prove their diff"；只写真实发生的事。
 - 如拿到用户提供的真实 agent CLI，再做 T1-3 的真实 agent 录制（plan.md）；没有就继续标 ⚠。
 
@@ -65,7 +65,7 @@
 - **CI/Guardian 未在 GitHub 托管 runner 实测**；源码公开后示例已指向 `APImonO/AutoAtlas@v0.3.0-preview`（若 fork/改名改自己的 `owner/repo@ref`；首次使用先在测试 PR 验证）。
 - **MCP 未在真实客户端实测**（仅 raw stdio）。
 - **无强沙箱、无 git/PR 自动化、无 token/成本预算、无 coverage/mutation**；strict 默认 false（兼容旧行为，需显式开启）。
-- **许可证 GPL-3.0-or-later**；第三方依赖各自许可；不是法律意见。
+- **许可证 Apache-2.0**；第三方依赖各自许可；不是法律意见。
 - **不发假数据、不买 star、不伪造“某某公司采用”**；只引用 `docs/TRUST_BENCHMARKS.md` 的本地实测与可复现命令。
 
 ## 6. 成功信号（看质量，不刷量）
@@ -86,7 +86,7 @@
 
 ### 执行状态（2026-12-31，本会话实际结果）
 
-- **GitHub 源码**：<https://github.com/APImonO/AutoAtlas> 已公开（`main` commit `0655150`，tag `v0.3.0-preview`；GPL-3.0-or-later 已提交；描述/主页/topics 已设）。
+- **GitHub 源码**：<https://github.com/APImonO/AutoAtlas> 已公开（`main`，tag `v0.3.0-preview`；许可证 **Apache-2.0**；描述/主页/topics 已设）。
 - **GitHub 分发**：<https://github.com/APImonO/AutoAtlas-releases> 已公开；Release <https://github.com/APImonO/AutoAtlas-releases/releases/tag/v0.3.0-preview> 已发布并标为 prerelease；两个 zip 附件的 GitHub digest 与本地 `SHA256SUMS.txt`/manifest 一致（CLI `cb1dbead…0bc6ec9`、Studio `56ac7931…5406f`）。
 - **已落在仓库的物料**：README 首屏/徽章/下载链接/许可证、`LICENSE`（源码+分发+zip 内 `LICENSE.txt`）、`docs/launch/*`、`docs/TRUST_BENCHMARKS.md`、`AI-PR Guardian` 指向真实 tag、分发仓库校验脚本/Release notes/manifest/latest。
 - **⚠ CI workflow 未上传**：`gh` token 缺 `workflow` scope，`.github/workflows/ci.yml` 的 push 被 GitHub 拒绝；本文件/仓库保留了本地副本，源码仓库其余内容已推送。需要 `gh auth refresh -h github.com -s workflow` 授权后补推此文件（或通过网页添加）。因此托管 runner 上的自测 CI 仍未跑。

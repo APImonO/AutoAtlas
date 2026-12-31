@@ -132,6 +132,7 @@ pub fn analyze_repo(root: &Path, config: &Config, generated_at: Option<String>) 
                 resolved: r.resolved,
                 package: r.package,
                 language: adapter.id().to_string(),
+                confidence: raw.confidence,
             });
         }
         files.push(SourceFile {

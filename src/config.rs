@@ -58,6 +58,10 @@ pub struct Gates {
     pub large_file: String,
     pub secret: String,
     pub module_without_tests: String,
+    /// How to treat `Medium` / `Low` confidence unresolved imports
+    /// (`warn` | `block` | `off`, default `warn`). High-confidence unresolved
+    /// imports always follow `unresolvedImport`. Missing in old YAML => `warn`.
+    pub unresolved_import_confidence: String,
 }
 
 impl Default for Gates {
@@ -69,6 +73,7 @@ impl Default for Gates {
             large_file: "warn".into(),
             secret: "block".into(),
             module_without_tests: "off".into(),
+            unresolved_import_confidence: "warn".into(),
         }
     }
 }
@@ -157,6 +162,7 @@ impl Config {
             "cycles" => &self.gates.cycles,
             "boundary" => &self.gates.boundary,
             "unresolvedImport" => &self.gates.unresolved_import,
+            "unresolvedImportConfidence" => &self.gates.unresolved_import_confidence,
             "largeFile" => &self.gates.large_file,
             "secret" => &self.gates.secret,
             "moduleWithoutTests" => &self.gates.module_without_tests,
@@ -203,6 +209,15 @@ gates:
   cycles: block
   boundary: block
   unresolvedImport: block
+  # Confidence tier for unresolved imports. High-confidence unresolved imports
+  # always follow `unresolvedImport` above. Medium/Low-confidence ones (dynamic
+  # `require(...)` / `import(...)` string arguments that do not resolve, etc.)
+  # are governed by this key:
+  #   warn (default) = advisory only, never block
+  #   block          = block like a High-confidence unresolved import
+  #   off            = emit no finding for Medium/Low unresolved imports
+  # If `unresolvedImport` is `off`, no unresolvedImport findings are emitted at all.
+  unresolvedImportConfidence: warn
   largeFile: warn
   secret: block
   moduleWithoutTests: off

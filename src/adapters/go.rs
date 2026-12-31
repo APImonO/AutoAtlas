@@ -6,7 +6,7 @@
 //! using the `module` line of `go.mod`.
 
 use super::*;
-use crate::model::{Capabilities, ImportKind};
+use crate::model::{Capabilities, ImportConfidence, ImportKind};
 use crate::util::{dirname, normalize_path};
 use std::fs;
 
@@ -221,6 +221,9 @@ fn parse_go_imports(text: &str) -> Vec<RawImport> {
                         specifier: toks[i].text.clone(),
                         line: toks[i].line,
                         class: ImportClass::Module,
+                        // Go imports only come from the token stream: comments and
+                        // string literals were already skipped by `lex_go`.
+                        confidence: ImportConfidence::High,
                     });
                 }
                 i += 1;
@@ -241,6 +244,7 @@ fn parse_go_imports(text: &str) -> Vec<RawImport> {
                     specifier: toks[i].text.clone(),
                     line: toks[i].line,
                     class: ImportClass::Module,
+                    confidence: ImportConfidence::High,
                 });
                 i += 1;
             }

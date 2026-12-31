@@ -9,11 +9,11 @@
 > - **T0-2** `atlas badge [PATH] [--out <file>] [--from-json <file|->]` — 确定性 shields 风格 SVG（verdict 颜色 + blocking 数；1405 bytes demo；同输入 SHA256 一致；badge 成功即 exit0 非门禁；支持 audit JSON / assessment.json / 最小 JSON、UTF-8(可BOM)/UTF-16 BOM、stdin）。
 > - **T0-3** [docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md) + [examples/workflows/ai-pr-guardian.yml](examples/workflows/ai-pr-guardian.yml)（Bot PR 额外门禁：pull_request、Bot job if、gate、passport 评论、SARIF 上传、最小权限、最终仍 fail；⚠ 未在 GitHub 托管 runner 实测）。
 > - **T0-4** README 首屏「5 分钟」重写（audit → badge → Guardian 分层叙事；保留全部旧内容/旧 CLI 表）。
-> - **T0-5** `tests/audit.rs` 10 + `tests/badge.rs` 14 + lib 单测 8；兼容护栏：旧 gate/assess 退出码/JSON/key 不变；全量 **181/181 passed**；release 重建 22:34:58。
+> - **T0-5** `tests/audit.rs` 10 + `tests/badge.rs` 14 + lib 单测 8；兼容护栏：旧 gate/assess 退出码/JSON/key 不变；全量 **226/226 passed**；release 重建 22:34:58。
 > - **按 plan.md：桌面安装包/单实例（原 R4b）属于 Phase 2，已暂停**；仅完成 release exe 实测（`desktop/target/release/autoatlas-desktop.exe` 33,378,279 B，22:23:27，窗口/健康/CDP/退出已验证，见 docs/DESKTOP_RELEASE.md；installer/single-instance 未做，bundle.active 仍 false）。plan.md Phase 1（adapter 置信度分级 / INTEGRATIONS / 真实 agent 录制）与 Phase 2 未做。
 > - 额外已落地（plan.md 未要求但保留）：MCP 工具 6→10（`atlas_compile_structure` / `atlas_get_structure_policy` / `atlas_list_plans` / `atlas_list_rewrite_runs`；tests/mcp_tools.rs 5；docs/MCP_TOOLS.md；⚠ 未真客户端实测）；Studio 当前文件查找/替换（task-27，60/60 E2E，截图 28）；文件冲突 hash/409/备份/历史/恢复（见 docs/FILE_SAFETY.md）；`atlas link` CLI；strict gate/入口一致/planHash。
 >
-> **公开发布状态（2026-12-31）：** 用户要求补 GPL、发 GitHub、按 plan.md 宣发。已做：源码/分发许可证改为 **GPL-3.0-or-later**（`LICENSE` 两仓 + zip 内 `LICENSE.txt`；Cargo.toml 同步）；公开源码 <https://github.com/APImonO/AutoAtlas>（`main` 含文档与代码；tag `v0.3.0-preview`）；公开分发 <https://github.com/APImonO/AutoAtlas-releases> + prerelease Release（两个 zip 附件 GitHub digest 与本地一致）；repo descriptions/topics；`docs/launch/`（LAUNCH_PLAN/POST_EN/POST_ZH/SHORT_POSTS/DEMO_SCRIPT）与 `docs/TRUST_BENCHMARKS.md`。**未完成/如实限制**：`.github/workflows/ci.yml` 因 gh token 缺 `workflow` scope 未推上 GitHub（本地保留副本，已写 docs/launch/LAUNCH_PLAN.md；源码仓库其余内容已推送）；B 站动态调用被工具拒绝（“写操作暂停到 00:16:30”，未发出，不重试）；Show HN/Reddit/V2EX/知乎/掘金等外部社区帖**未实际提交**（仅准备稿）。托管 runner/MCP 真客户端/真实 agent 未验证的边界不变。
+> **公开发布状态（2026-12-31）：** 用户要求补许可证（先 GPL，后定为 Apache-2.0）、发 GitHub、按 plan.md 宣发。已做：源码/分发许可证改为 **Apache-2.0**（`LICENSE` 两仓 + zip 内 `LICENSE.txt`；Cargo.toml 同步）；公开源码 <https://github.com/APImonO/AutoAtlas>（`main` 含文档与代码；tag `v0.3.0-preview`）；公开分发 <https://github.com/APImonO/AutoAtlas-releases> + prerelease Release（两个 zip 附件 GitHub digest 与本地一致）；repo descriptions/topics；`docs/launch/`（LAUNCH_PLAN/POST_EN/POST_ZH/SHORT_POSTS/DEMO_SCRIPT）与 `docs/TRUST_BENCHMARKS.md`。**未完成/如实限制**：`.github/workflows/ci.yml` 因 gh token 缺 `workflow` scope 未推上 GitHub（本地保留副本，已写 docs/launch/LAUNCH_PLAN.md；源码仓库其余内容已推送）；B 站动态调用被工具拒绝（“写操作暂停到 00:16:30”，未发出，不重试）；Show HN/Reddit/V2EX/知乎/掘金等外部社区帖**未实际提交**（仅准备稿）。托管 runner/MCP 真客户端/真实 agent 未验证的边界不变。
 
 ---
 
@@ -35,7 +35,7 @@
 
 ---
 
-## 1. 当前基线（2026-12-31，plan.md Phase 0 后 181 tests）
+## 1. 当前基线（2026-12-31，T1-1 后 226 tests）
 
 | 模块 | 状态 |
 |---|---|

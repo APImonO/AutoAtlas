@@ -3,7 +3,7 @@ name = "autoatlas"
 version = "0.3.0"
 edition = "2021"
 description = "AutoAtlas — language-agnostic AI codebase compiler (analyze / assess / prompt / gate)"
-license = "GPL-3.0-or-later"
+license = "Apache-2.0"
 
 [[bin]]
 name = "atlas"

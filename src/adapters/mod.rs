@@ -1,4 +1,4 @@
-use crate::model::{Capabilities, ImportKind};
+use crate::model::{Capabilities, ImportConfidence, ImportKind};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -6,6 +6,7 @@ pub mod clike;
 pub mod csharp;
 pub mod go;
 pub mod jvm;
+pub mod mask;
 pub mod python;
 pub mod rustlang;
 pub mod typescript;
@@ -22,6 +23,9 @@ pub struct RawImport {
     pub specifier: String,
     pub line: usize,
     pub class: ImportClass,
+    /// Confidence tier decided by the adapter's lexical mask check.
+    /// `RawImport` literals in this codebase always set it explicitly.
+    pub confidence: ImportConfidence,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -3,7 +3,7 @@ name = "autoatlas-desktop"
 version = "0.3.0"
 edition = "2021"
 description = "Native desktop shell for AutoAtlas Studio (Tauri v2 + embedded Atlas Studio server)"
-license = "GPL-3.0-or-later"
+license = "Apache-2.0"
 publish = false
 
 [[bin]]

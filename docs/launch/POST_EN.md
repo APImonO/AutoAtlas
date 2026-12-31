@@ -18,13 +18,13 @@ AutoAtlas is my attempt at that layer. It is a language-agnostic codebase compil
 - `atlas rewrite . --agent-cmd "<your agent>"` — agent-agnostic loop: gate → fix prompt → run your agent → verify. Works in an isolated copy by default; `--in-place` snapshots and rolls back on failure. Trust Guard rejects runs where the agent tampers with policy/baseline/structure policy, goes out of SCOPE, or exceeds budgets. SARIF inputs are snapshotted before the agent runs.
 - Atlas Studio — a Tauri desktop shell with a structure canvas, prompts, file editor with hash-based 409 save conflicts, backups/history/restore, and an execute-rewrite dialog.
 
-It currently has 7 language adapters (TypeScript/JavaScript, Python, Java/Kotlin, C/C++, Go, Rust, C#), 181 local tests, MCP stdio tools, an `atlas link` command for AGENTS.md/CLAUDE.md/Cursor rules, and an AI-PR Guardian workflow example.
+It currently has 7 language adapters (TypeScript/JavaScript, Python, Java/Kotlin, C/C++, Go, Rust, C#), 226 local tests, MCP stdio tools, an `atlas link` command for AGENTS.md/CLAUDE.md/Cursor rules, and an AI-PR Guardian workflow example.
 
 **What is NOT proven yet (be skeptical):**
 - No built-in LLM. The rewrite loop was tested with a Node fake agent, not a real Claude Code/Codex session.
 - The AI-PR Guardian workflow is checked locally as YAML only — not run on a GitHub-hosted runner.
 - MCP was tested over raw stdio, not in a real MCP client.
-- Windows x64 preview only; unsigned; no installer/auto-update. GPL-3.0-or-later.
+- Windows x64 preview only; unsigned; no installer/auto-update. Apache-2.0.
 - It is a static + command-gate layer, not a sandbox or a replacement for SAST.
 
 **Try it:** Windows preview (CLI + Studio zips with SHA-256): https://github.com/APImonO/AutoAtlas-releases/releases
@@ -35,7 +35,7 @@ I'd like feedback from people who actually run coding agents on multi-language r
 
 ## Reddit (short version — r/rust / r/programming; check each sub's rules first)
 
-**Title (r/rust):** I built a Rust-based trust layer/gate for AI-generated code changes (language-agnostic, 181 local tests)
+**Title (r/rust):** I built a Rust-based trust layer/gate for AI-generated code changes (language-agnostic, 226 local tests)
 
 I wanted a fast answer to “can I trust this diff from a coding agent?” without wiring together five tools.
 
@@ -43,7 +43,7 @@ AutoAtlas compiles a repo into an import graph + quality passport; `atlas audit 
 
 There are also Studio (Tauri desktop), 10 MCP tools, `atlas link`, and an AI-PR Guardian workflow example.
 
-Honest limits: 181 local tests, no real third-party benchmark; fake agent only (no real Claude/Codex E2E); CI workflow not run on a hosted runner; MCP not tested in a real client; Windows preview, unsigned; GPL-3.0-or-later.
+Honest limits: 226 local tests, no real third-party benchmark; fake agent only (no real Claude/Codex E2E); CI workflow not run on a hosted runner; MCP not tested in a real client; Windows preview, unsigned; Apache-2.0.
 
 Source: https://github.com/APImonO/AutoAtlas
 Windows preview: https://github.com/APImonO/AutoAtlas-releases/releases

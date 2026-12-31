@@ -1,5 +1,6 @@
+use super::mask::{zone_at, zone_mask, LangMask, ZONE_CODE};
 use super::*;
-use crate::model::{Capabilities, ImportKind};
+use crate::model::{Capabilities, ImportConfidence, ImportKind};
 use crate::util::{dirname, normalize_path};
 use regex::Regex;
 use std::sync::OnceLock;
@@ -32,13 +33,26 @@ impl LanguageAdapter for PythonAdapter {
     }
 
     fn analyze(&self, _path: &str, text: &str) -> ParsedFile {
+        let zones = zone_mask(LangMask::Python, text);
         let mut imports = Vec::new();
-        for (idx, line) in text.lines().enumerate() {
+        let mut offset = 0usize;
+        for (idx, raw_line) in text.split_inclusive('\n').enumerate() {
+            let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            let line_start = offset;
+            offset += raw_line.len();
+            // A statement is real only if its first byte is code. Lines inside
+            // triple-quoted docstrings/strings are ZONE_STRING and lines inside
+            // comments are ZONE_COMMENT, so fake imports there are dropped.
+            if zone_at(&zones, line_start) != ZONE_CODE {
+                continue;
+            }
             if let Some(cap) = from_re().captures(line) {
                 imports.push(RawImport {
                     specifier: cap[1].to_string(),
                     line: idx + 1,
                     class: ImportClass::Module,
+                    confidence: ImportConfidence::High,
                 });
             } else if let Some(cap) = import_re().captures(line) {
                 for part in cap[1].split(',') {
@@ -48,6 +62,7 @@ impl LanguageAdapter for PythonAdapter {
                             specifier: name.to_string(),
                             line: idx + 1,
                             class: ImportClass::Module,
+                            confidence: ImportConfidence::High,
                         });
                     }
                 }

@@ -15,7 +15,7 @@
 //! Package.
 
 use super::*;
-use crate::model::{Capabilities, ImportKind};
+use crate::model::{Capabilities, ImportConfidence, ImportKind};
 use std::collections::BTreeMap;
 
 pub struct CsharpAdapter;
@@ -336,6 +336,8 @@ fn parse_cs(text: &str) -> ParsedFile {
                     specifier: spec,
                     line: t.line,
                     class: ImportClass::Module,
+                    // Lexer-derived only: comments/literals are skipped before parsing.
+                    confidence: ImportConfidence::High,
                 });
                 i = next.max(i + 1);
                 continue;

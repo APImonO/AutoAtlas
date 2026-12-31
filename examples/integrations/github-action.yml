@@ -1,0 +1,43 @@
+# AutoAtlas Gate — consumer workflow example (GitHub Actions).
+#
+# ⚠ NOT exercised on a GitHub-hosted runner as of 2026-12-31.
+#   Validate it in a test repository before relying on it as a required check.
+#
+# Copy to <your-repo>/.github/workflows/autoatlas.yml and adjust the ref if you
+# use a fork or a renamed repository. The action builds AutoAtlas from source on
+# every run (no cache; this can take minutes).
+#
+# Docs: docs/INTEGRATIONS.md §4 ; docs/CI_AND_IDE.md §3 ; action.yml (inputs).
+
+name: AutoAtlas Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  autoatlas:
+    name: AutoAtlas Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run AutoAtlas Gate
+        uses: APImonO/AutoAtlas@v0.3.0-preview   # fork / renamed repo: use your owner/repo@ref
+        with:
+          path: .                # repository or sub-directory to analyze; appended as the last positional argument
+          args: gate --quiet     # do NOT put the path here; flags are whitespace-separated, never shell-evaluated
+        # Exit code: 0 = pass (advisory allowed), 1 = BLOCKED or UNKNOWN, 2 = usage / execution error.
+        # The composite action propagates the atlas exit code, so a non-zero gate fails this job.
+        #
+        # Strict evidence mode (optional): put a config like
+        # examples/integrations/quality.strict.yaml at <repo>/.autoatlas/quality.yaml,
+        # then change args to:
+        #   args: gate --quiet --run-commands
+        # Without --run-commands, a clean repo under strict config is UNKNOWN (exit 1).
