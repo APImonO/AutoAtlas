@@ -52,7 +52,7 @@ blocking: 8  advisory: 1  cycles: 4  boundary: 4  unresolved: 0  languages: 4
 ### 怎么看 / 怎么试
 
 - 源码与完整文档：<https://github.com/APImonO/AutoAtlas>
-- Windows 预览下载（CLI + Studio zip + SHA-267 校验）：<https://github.com/APImonO/AutoAtlas-releases/releases>
+- Windows 预览下载（CLI + Studio zip + SHA-256 校验）：<https://github.com/APImonO/AutoAtlas-releases/releases>
 - 5 分钟开始：README 顶部 `atlas audit .` → `atlas badge` → Guardian
 - 给 Bot PR 加门禁的模板：`examples/workflows/ai-pr-guardian.yml`（⚠ 未托管 runner 实测）
 

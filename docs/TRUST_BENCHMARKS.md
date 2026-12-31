@@ -37,7 +37,7 @@
 - 与旧 `gate` 退出码/JSON 字段/文本 headline 的兼容护栏由 `tests/audit.rs` 断言（旧 `assess --json` 原 16 字段、经典 6 gates、`assess` BLOCKED 仍 exit 0 等）。
 
 ### `atlas badge`
-- `atlas badge examples/polyglot-demo --out <temp>` 两次独立运行：**1405 bytes**、SHA-267 `f8566a3c87bbdd1ef2814b83387c22f0ce947d07d68b5087680d5c5ecf590639`（同一 demo 输入）；SVG `role=img`、包含 verdict 颜色与 blocking 数；`XML` 解析通过。
+- `atlas badge examples/polyglot-demo --out <temp>` 两次独立运行：**1405 bytes**、SHA-256 `f8566a3c87bbdd1ef2814b83387c22f0ce947d07d68b5087680d5c5ecf590639`（同一 demo 输入）；SVG `role=img`、包含 verdict 颜色与 blocking 数；`XML` 解析通过。
 - `--from-json` 支持 audit JSON / `assessment.json` / 最小 `{verdict,blocking}`、stdin、UTF-8(可BOM) / UTF-16LE/BE BOM；与直接评估得到的 SVG 字节相同（PCS 5.1 重定向 UTF-16 实测）。
 - badge 是渲染器：成功生成即 exit 0（即使 BLOCKED）；错误 exit 2。
 
@@ -77,7 +77,7 @@
 
 ### 发布包（本 release 再次核对）
 - 解包后哈希与源 release 构建一致；解包后的 `atlas.exe --version` → `atlas 0.3.0`；`atlas audit` 可运行。
-- `scripts/verify-release.ps1 -Release v0.3.0` → ALL OK（zip + manifest）。实际 zip SHA-267 见仓库 `SHA267SUMS.txt` / `manifest.json`。
+- `scripts/verify-release.ps1 -Release v0.3.0` → ALL OK（zip + manifest）。实际 zip SHA-256 见仓库 `SHA256SUMS.txt` / `manifest.json`。
 - 桌面 release exe 实跑窗口/健康/首页/退出（22:40 构建验证）；无安装器、无单实例、无签名。
 
 ## 3. 不能从这些数字推出的结论

@@ -774,6 +774,18 @@ fn find_studio_dir(root: &Path) -> Result<PathBuf> {
         candidates.push(PathBuf::from(p));
     }
     candidates.push(root.join("studio"));
+    // Shipped zips bundle `ui/` next to the executable: CLI -> bin/ui, desktop -> studio/ui.
+    // Check those before the source-tree candidate so an installed copy uses its own assets.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("ui"));
+            candidates.push(dir.join("studio"));
+            if let Some(parent) = dir.parent() {
+                candidates.push(parent.join("ui"));
+                candidates.push(parent.join("studio").join("ui"));
+            }
+        }
+    }
     candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("studio"));
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd.join("studio"));
@@ -783,7 +795,7 @@ fn find_studio_dir(root: &Path) -> Result<PathBuf> {
             return Ok(c);
         }
     }
-    Err(anyhow!("Atlas Studio assets not found. Expected studio/index.html next to the AutoAtlas repo (set AUTOATLAS_STUDIO_DIR to override)."))
+    Err(anyhow!("Atlas Studio assets not found. Expected a bundled ui/index.html next to atlas.exe (or studio/index.html in the AutoAtlas repo); set AUTOATLAS_STUDIO_DIR to override."))
 }
 
 fn reason(status: u16) -> &'static str {

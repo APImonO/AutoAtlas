@@ -17,10 +17,10 @@
 | 资产 | 位置 | 状态 |
 |---|---|---|
 | 源码仓库 | <https://github.com/APImonO/AutoAtlas> | 公开（Apache-2.0） |
-| 分发仓库 | <https://github.com/APImonO/AutoAtlas-releases> | 公开；GitHub Release `v0.3.0-preview` 附件（CLI / Studio zip + SHA267） |
+| 分发仓库 | <https://github.com/APImonO/AutoAtlas-releases> | 公开；GitHub Release `v0.3.0-preview` 附件（CLI / Studio zip + SHA256） |
 | 5 分钟首屏 | `README.md`：`audit` → `badge` → 分层叙事 | 已改；旧内容保留 |
 | 零配置入口 | `atlas audit [PATH] [--json]` | 已测：demo BLOCKED exit1 / clean PASS exit0 |
-| 可分享产物 | `atlas badge [PATH] [--out] [--from-json <file|->]` | 已测：1405 B SVG、同输入同 SHA267 |
+| 可分享产物 | `atlas badge [PATH] [--out] [--from-json <file|->]` | 已测：1405 B SVG、同输入同 SHA256 |
 | AI PR 门禁模板 | `examples/workflows/ai-pr-guardian.yml` + `docs/AI_PR_GUARDIAN.md` | YAML 本地解析 + 文档；**⚠ 未在 GitHub runner 实测** |
 | 英文/中文帖稿 | `docs/launch/POST_EN.md` / `POST_ZH.md` | 已准备，**未自动发到社区** |
 | 短帖/动态文案 | `docs/launch/SHORT_POSTS.md` | 已准备；可按渠道改写 |
@@ -43,7 +43,7 @@
 
 ### Day 0（本轮可做）
 - GitHub：两个公开仓库 + `v0.3.0-preview` Release；README 顶部徽章、下载链接、licence；repo description + topics。
-- 分发仓库：zip / `SHA267SUMS.txt` / `manifest.json` / `latest.json` / 校验脚本。
+- 分发仓库：zip / `SHA256SUMS.txt` / `manifest.json` / `latest.json` / 校验脚本。
 - 团队/朋友内部预览：发 `SHORT_POSTS.md` 的短版；邀请 3–5 个真实反馈（不要求 star）。
 
 ### Day 1–2（技术社区）
@@ -87,8 +87,8 @@
 ### 执行状态（2026-12-31，本会话实际结果）
 
 - **GitHub 源码**：<https://github.com/APImonO/AutoAtlas> 已公开（`main`，tag `v0.3.0-preview`；许可证 **Apache-2.0**；描述/主页/topics 已设）。
-- **GitHub 分发**：<https://github.com/APImonO/AutoAtlas-releases> 已公开；Release <https://github.com/APImonO/AutoAtlas-releases/releases/tag/v0.3.0-preview> 已发布并标为 prerelease；两个 zip 附件的 GitHub digest 与本地 `SHA267SUMS.txt`/manifest 一致（Apache/T1-1 包：CLI `e9842419…200217`、Studio `11c758f8…451cfd`）。
-- **源码 main 最新（深夜）**：`atlas evidence`（A3）已加入源码 main（267 tests）但**尚未打进当前 release 二进制**（release tag `v0.3.0-preview` 仍是 f364ecc / 226 tests 的 Apache/T1-1 包）；等证据画布稳定后再刷新 release。
+- **GitHub 分发**：<https://github.com/APImonO/AutoAtlas-releases> 已公开；Release <https://github.com/APImonO/AutoAtlas-releases/releases/tag/v0.3.0-preview> 已发布并标为 prerelease；两个 zip 附件的 GitHub digest 与本地 `SHA256SUMS.txt`/manifest 一致（2027-01-01 刷新：CLI `fe169f95…6e518da0` / 3,260,659 B、Studio `8b521b89…74fbf` / 14,592,764 B；均含 bundled `ui/`；另附 SHA256SUMS/manifest/RELEASE_NOTES）。
+- **release 已刷新（2027-01-01）**：`v0.3.0-preview` 现为 267-test 源码（995dc91）+ Studio UI bundled hotfix；包含 evidence / B1–B4 / C1/C2/C4 CLI，新增一键安装 `scripts/install.ps1`（离线 90 checks、在线实测）。
 - **已落在仓库的物料**：README 首屏/徽章/下载链接/许可证、`LICENSE`（源码+分发+zip 内 `LICENSE.txt`）、`docs/launch/*`、`docs/TRUST_BENCHMARKS.md`、`AI-PR Guardian` 指向真实 tag、分发仓库校验脚本/Release notes/manifest/latest。
 - **⚠ CI workflow 未上传**：`gh` token 缺 `workflow` scope，`.github/workflows/ci.yml` 的 push 被 GitHub 拒绝；本文件/仓库保留了本地副本，源码仓库其余内容已推送。需要 `gh auth refresh -h github.com -s workflow` 授权后补推此文件（或通过网页添加）。因此托管 runner 上的自测 CI 仍未跑。
 - **B 站动态未发出**：调用 `bili_post` 返回「没发动态：上一条评论被 B站设成了仅自己可见，写操作暂停到 00:16:30」——工具拒绝，未发布、不重试；不伪造已发。

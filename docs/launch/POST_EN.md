@@ -27,7 +27,7 @@ It currently has 7 language adapters (TypeScript/JavaScript, Python, Java/Kotlin
 - Windows x64 preview only; unsigned; no installer/auto-update. Apache-2.0.
 - It is a static + command-gate layer, not a sandbox or a replacement for SAST.
 
-**Try it:** Windows preview (CLI + Studio zips with SHA-267): https://github.com/APImonO/AutoAtlas-releases/releases
+**Try it:** Windows preview (CLI + Studio zips with SHA-256): https://github.com/APImonO/AutoAtlas-releases/releases
 Source and docs: https://github.com/APImonO/AutoAtlas
 
 I'd like feedback from people who actually run coding agents on multi-language repos: what would make a gate like this trustworthy enough to keep in CI? And what is the most annoying false positive you hit?

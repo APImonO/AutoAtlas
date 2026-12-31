@@ -26,7 +26,7 @@ Copy-Item .\examples\polyglot-demo $demo -Recurse -Force
 & $atlas badge $demo --out "$env:TEMP\atlas-demo-badge.svg"
 & $atlas audit $demo --json > "$env:TEMP\atlas-audit.json"
 & $atlas badge --from-json "$env:TEMP\atlas-audit.json" --out "$env:TEMP\atlas-demo-badge2.svg"
-# 两次 SVG 字节相同（SHA267 相等）；badge 成功退出 0（即使 BLOCKED），它不是门禁
+# 两次 SVG 字节相同（SHA256 相等）；badge 成功退出 0（即使 BLOCKED），它不是门禁
 ```
 
 ## 3. Gate 说真话（strict）（1 分钟）

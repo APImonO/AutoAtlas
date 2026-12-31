@@ -12,7 +12,7 @@
 [![Tests](https://img.shields.io/badge/tests-267%20passed-brightgreen)](#测试)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
 
-> **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-267 校验）
+> **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-256 校验）
 > 源码主页：<https://github.com/APImonO/AutoAtlas> · 分发仓库：<https://github.com/APImonO/AutoAtlas-releases>
 > 发布/宣发：[docs/launch/LAUNCH_PLAN.md](docs/launch/LAUNCH_PLAN.md) · 信任基准：[docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) · 证据链：[docs/EVIDENCE_CHAIN.md](docs/EVIDENCE_CHAIN.md) · 接入：[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) · 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · 许可证：[Apache-2.0](LICENSE)
 
@@ -21,9 +21,32 @@
 - 之前的 TypeScript v0.1 原型已归档到 `prototype/ts-v0.1/`，只作参考，不再是主线。
 - 语言评估：[LANGUAGE_EVALUATION.md](LANGUAGE_EVALUATION.md)（Rust ≈ Go 第一梯队；本项目选 Rust）
 
+## 安装（Windows x64 preview）
+
+不想从源码构建？用一键安装脚本（Windows PowerShell 5.1 / PowerShell 7，无需管理员）：下载 → 按 release 的 `SHA256SUMS.txt` 校验 SHA-256 → 校验通过才解压；默认装到 `%LOCALAPPDATA%\AutoAtlas`，并把 `bin` 追加到**用户 PATH**。**不要把远端脚本管道给 `iex`**，先存成文件再运行：
+
+```powershell
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/APImonO/AutoAtlas/main/scripts/install.ps1" -OutFile "$env:TEMP\install-autoatlas.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1"
+```
+
+安装完成后开一个**新终端**（让 User PATH 生效）：
+
+```powershell
+atlas --version        # atlas 0.3.0
+atlas audit .          # 当前仓库 → 质量结论（退出码 0 通过 / 1 阻断 / 2 错误）
+atlas studio .         # 浏览器打开 http://127.0.0.1:4317/
+```
+
+- 布局：`%LOCALAPPDATA%\AutoAtlas\bin\atlas.exe`、`...\studio\autoatlas-desktop.exe`（+ `WebView2Loader.dll`）与 `install.json`；脚本参数 `-Tag`、`-InstallDir`、`-NoPath`、`-FromDirectory`（离线，仍强制 SHA-256）、`-SkipCli` / `-SkipStudio`。
+- 安装 / 手动 zip / 源码构建 / 升级卸载 / 故障排查：[docs/INSTALL.md](docs/INSTALL.md)
+- 3 分钟任务导向上手（audit → evidence → badge、Studio、AI 修复审批流、`link`、MCP、CI）：[docs/USAGE.md](docs/USAGE.md)
+- 结果与验证摘要：[docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md) ｜ 结构图：[docs/assets/autoatlas-architecture.svg](docs/assets/autoatlas-architecture.svg)
+- 限制：Windows x64 **preview**；二进制未签名（SmartScreen 可能提示）、暂无自动更新。安装脚本只信任同一 release 的 `SHA256SUMS.txt`；校验失败不会解压，也不会动已有安装。
+
 ---
 
-## 5 分钟快速开始：先跑出第一份质量护照
+## 从源码运行 / 5 分钟快速开始：先跑出第一份质量护照
 
 > **入口层（先看这里）**：`atlas audit .` 一条命令 → `atlas badge` 生成可分享徽章 → [AI-PR Guardian](docs/AI_PR_GUARDIAN.md) 给 Bot 开的 PR 多加一道门禁。
 > 首次编译之后，5 分钟内能跑出第一份结果；零配置、不联网。**旧命令、退出码与全部既有功能保持不变。**
@@ -82,7 +105,7 @@ blocking: N  advisory: N  cycles: N  boundary: N  unresolved: N  languages: N
 
 **计划与路线**：[plan.md](plan.md)（入口层 T0 实施计划）· [PROJECT_MASTER_PLAN.md](PROJECT_MASTER_PLAN.md)（全项目总计划）· [docs/GAP_ANALYSIS_AND_PLAN.md](docs/GAP_ANALYSIS_AND_PLAN.md)（长期全量台账）· [CORE_GAP_AND_COMPLETION_PLAN.md](CORE_GAP_AND_COMPLETION_PLAN.md)（核心空缺清单）。
 
-> **验证状态（诚实标注）**：`audit` / `badge` 是本轮新增入口（实现见 `src/audit.rs` / `src/badge.rs`，测试 `tests/audit.rs` / `tests/badge.rs`）。写作时用当前源码的隔离 debug 构建实跑：`audit examples/polyglot-demo` → `BLOCKED` / exit 1；干净临时仓库 → `PASS` / exit 0；`badge --out` 两次输出 SHA-267 一致；`--from-json`（含 stdin 管道与 PowerShell 5.1 `>` 写出的 UTF-16LE BOM 文件）可用；`cargo test --test audit --test badge` 24 项通过（10 + 14）。全量 `cargo test` 以当前实跑为准（下方「测试」节的 144 是旧文本的历史记录，本轮未改它）。本页用法按 CLI 契约与上述实跑写；**本轮未在 GitHub 托管 runner 实测**。AI-PR Guardian 只是示例 workflow，本地只做了 YAML 解析与结构断言（⚠ 详见 [docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md) §8）；徽章需要你自己生成，仓库里尚无现成 SVG。
+> **验证状态（诚实标注）**：`audit` / `badge` 是本轮新增入口（实现见 `src/audit.rs` / `src/badge.rs`，测试 `tests/audit.rs` / `tests/badge.rs`）。写作时用当前源码的隔离 debug 构建实跑：`audit examples/polyglot-demo` → `BLOCKED` / exit 1；干净临时仓库 → `PASS` / exit 0；`badge --out` 两次输出 SHA-256 一致；`--from-json`（含 stdin 管道与 PowerShell 5.1 `>` 写出的 UTF-16LE BOM 文件）可用；`cargo test --test audit --test badge` 24 项通过（10 + 14）。全量 `cargo test` 以当前实跑为准（下方「测试」节的 144 是旧文本的历史记录，本轮未改它）。本页用法按 CLI 契约与上述实跑写；**本轮未在 GitHub 托管 runner 实测**。AI-PR Guardian 只是示例 workflow，本地只做了 YAML 解析与结构断言（⚠ 详见 [docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md) §8）；徽章需要你自己生成，仓库里尚无现成 SVG。
 
 ---
 
@@ -184,14 +207,14 @@ unresolvedImport = pass
   - `moveFile`（展开模块后把文件 chip 拖到另一个模块卡片 → 任务）
   - `renameModule`（模块重命名 → 任务）
   - `extractModule`（多选文件 → 提取为新模块 → 任务）
-  - `lockContract`（**锁定模块当前文件内容 SHA-267**；文件改动/缺失 → `boundary` finding）
+  - `lockContract`（**锁定模块当前文件内容 SHA-256**；文件改动/缺失 → `boundary` finding）
 - 后端接口：`GET /api/state`（projectMap + assessment + config）、`POST /api/compile`（ops → plan+prompts+policy report）、`POST /api/rewrite`（Studio 执行改写）、`GET/POST /api/file`、`GET /api/health`；静态资源来自 `studio/`。
 - 编译预览会写入 `.autoatlas/structure-plan.json`、`.autoatlas/prompts/Txx.md`、`.autoatlas/tasks/Txx.yaml`，以及策略操作时的 `.autoatlas/structure-policy.yaml`。
 - **Studio 画布本身不直接改代码**；可由「执行改写」调用 `atlas rewrite` 驱动外部 agent（并经过 Gate 重验）。
 - **R2a 结构策略**（权威文档 [docs/STRUCTURE_POLICY.md](docs/STRUCTURE_POLICY.md)）：
   - `forbidEdge(from,to)`：任何 Internal import 从模块 from 指向模块 to → `ruleId=boundary`、`Forbidden edge violation`；无现存依赖也落规则供未来使用。
   - `allowEdge(from,to)`：模块对级别的全局例外；可放行 `quality.yaml` glob boundary 与 policy forbid（但不豁免 cycles / lock）。
-  - `lockContract(module)`：记录该模块所有源文件的 SHA-267（内容锁，不是 API 符号锁）；之后任一文件 hash 变化/缺失 → `ruleId=boundary`、`Locked contract changed`。再次 `lockContract` 可刷新锁；没有 unlock op（手删 yaml 条目）。
+  - `lockContract(module)`：记录该模块所有源文件的 SHA-256（内容锁，不是 API 符号锁）；之后任一文件 hash 变化/缺失 → `ruleId=boundary`、`Locked contract changed`。再次 `lockContract` 可刷新锁；没有 unlock op（手删 yaml 条目）。
   - `load_config` 合并 `quality.yaml` boundaries + structure policy；`assess`/`gate` 统一执行；`compile_value` 返回 `policy` report（changed / counts / warnings）。
   - 限制：lock 会阻止 `atlas rewrite` 自动改该模块；`rename/move/extract` 不迁移已有规则；被 allow 的模块对全局优先；详见文档。
 
@@ -356,14 +379,14 @@ commands:
 
 ### 计划版本化（S2-05）
 
-- `StructurePlan` 新增 **`planHash`**（64 hex SHA-267，材料 = schemaVersion + ops + tasks + warnings + summary + baseCommit；不含时间/prompt）与 **`baseCommit`**（有 git 时 full HEAD；无 git 时省略）。
+- `StructurePlan` 新增 **`planHash`**（64 hex SHA-256，材料 = schemaVersion + ops + tasks + warnings + summary + baseCommit；不含时间/prompt）与 **`baseCommit`**（有 git 时 full HEAD；无 git 时省略）。
 - Studio compile 归档：`.autoatlas/structure-plans/<hash>.json` + `<hash>/prompts/Txx.md` + `<hash>/tasks/Txx.yaml`（不可变、旧 hash 不覆盖）；latest `.autoatlas/structure-plan.json` / `.autoatlas/prompts` 仍保留兼容（旧的 latest 会被新编译覆盖）；`.autoatlas/structure-plans/index.json` 去重索引。
 - 同一 ops 重复编译 hash 相同、归档与 index 不重复；不同 ops 或新 commit → 新 hash、旧档保留。`dependsOn` 现显式排序去重；DAG 语义仍仅 scope 交集（module 级依赖未加）。
 - **限制**：无 `--plan` 选择器 / 旧归档 task 不能一键重放（rewrite 仍读 latest prompt）；无 git 不绑定 commit；ops 顺序入 hash；无 GC/签名/并发锁。详见 [docs/PLAN_VERSIONING.md](docs/PLAN_VERSIONING.md)。
 
 ### 文件保存可靠性（S3-04，2026-12-31）
 
-- `GET /api/file` 返回 `hash`（文件字节 SHA-267）；`POST /api/file` 接受 `baseHash`：磁盘 hash 不符 → **HTTP 409** `{code:"conflict", currentHash, currentContent, bytes, error}`，不写盘不备份；成功返回 `{hash, backup, unchanged}`。
+- `GET /api/file` 返回 `hash`（文件字节 SHA-256）；`POST /api/file` 接受 `baseHash`：磁盘 hash 不符 → **HTTP 409** `{code:"conflict", currentHash, currentContent, bytes, error}`，不写盘不备份；成功返回 `{hash, backup, unchanged}`。
 - Studio 保存自动带 baseHash；409 → 可拖动冲突对话框：**取消**（保留本地 dirty）/ **重新载入磁盘版本** / **用我的内容覆盖**（用 currentHash 重试；再次 409 不自动循环）；成功更新 savedHash + toast 提示上一版已备份。
 - 写前备份到 `.autoatlas/backups/files/<rel>/<timestamp>-<ns>-<NN>.bak`（每文件保留最新 20）；编辑工具栏「历史版本」→ 列表 → 恢复旧版（当前版本也先备份，恢复可逆；dirty 时先 confirm）；API：`GET /api/file/history?path=`、`POST /api/file/restore {path, backup}`。
 - 测试：`tests/file_safety.rs` 7（hash/正确 baseHash 保存+备份/过期 409 完整磁盘态/相同内容 no-op/legacy 无 baseHash/history+restore 可逆/路径校验/20 上限）；lead HTTP 手测：stale → 409 conflict/hash len 64/磁盘未变；good save 200 + backup；history 1；restore 200 restoredFrom；`atlas link` dry-run/check/写入另测。
