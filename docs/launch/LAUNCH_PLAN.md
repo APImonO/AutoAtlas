@@ -84,4 +84,11 @@
 - [ ] 不删除批评；有 bug 就修并更新 release 说明。
 - [ ] 不在多个不相关群/帖重复粘贴同一广告。
 
-> **本会话已做 vs 待做**：已做 = GitHub 仓库/Release/README/launch 物料/元数据；待做 = 外部社区账号发帖（需要相应凭据/人工操作；本会话不会伪造已发）。B 站动态若走 bili 工具，以工具返回的权限/草稿/结果为准并如实记录。
+### 执行状态（2026-12-31，本会话实际结果）
+
+- **GitHub 源码**：<https://github.com/APImonO/AutoAtlas> 已公开（`main` commit `0655150`，tag `v0.3.0-preview`；GPL-3.0-or-later 已提交；描述/主页/topics 已设）。
+- **GitHub 分发**：<https://github.com/APImonO/AutoAtlas-releases> 已公开；Release <https://github.com/APImonO/AutoAtlas-releases/releases/tag/v0.3.0-preview> 已发布并标为 prerelease；两个 zip 附件的 GitHub digest 与本地 `SHA256SUMS.txt`/manifest 一致（CLI `cb1dbead…0bc6ec9`、Studio `56ac7931…5406f`）。
+- **已落在仓库的物料**：README 首屏/徽章/下载链接/许可证、`LICENSE`（源码+分发+zip 内 `LICENSE.txt`）、`docs/launch/*`、`docs/TRUST_BENCHMARKS.md`、`AI-PR Guardian` 指向真实 tag、分发仓库校验脚本/Release notes/manifest/latest。
+- **⚠ CI workflow 未上传**：`gh` token 缺 `workflow` scope，`.github/workflows/ci.yml` 的 push 被 GitHub 拒绝；本文件/仓库保留了本地副本，源码仓库其余内容已推送。需要 `gh auth refresh -h github.com -s workflow` 授权后补推此文件（或通过网页添加）。因此托管 runner 上的自测 CI 仍未跑。
+- **B 站动态未发出**：调用 `bili_post` 返回「没发动态：上一条评论被 B站设成了仅自己可见，写操作暂停到 00:16:30」——工具拒绝，未发布、不重试；不伪造已发。
+- **未做的外部渠道**：Show HN / Reddit / Lobsters / V2EX / 掘金 / 知乎 / 公众号 / X 等均**未实际提交**（需对应账号与更细的社区规则确认）；帖稿已准备（`POST_EN.md` / `POST_ZH.md` / `SHORT_POSTS.md`）。不将“已写稿”写成“已发布”。
