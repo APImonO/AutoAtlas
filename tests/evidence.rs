@@ -976,3 +976,213 @@ fn sarif_findings_project_to_sarif_events_and_stay_linked() {
         b["gaps"]
     );
 }
+
+// ---------------------------------------------------------------------------
+// 13. --run B3: recorded before/after snapshots -> attempt_before_after comparisons,
+//     with legacy attempt_sequence fallback kept for attempts without a complete pair
+// ---------------------------------------------------------------------------
+
+#[test]
+fn run_projection_uses_recorded_before_after_snapshots_with_legacy_fallback() {
+    let (_tmp, root) = audited_demo();
+
+    let before1 = json!({
+        "verdict": "BLOCKED",
+        "blocking": 2,
+        "advisory": 0,
+        "findings": [
+            {"fingerprint": "cycle:src/a.js|src/b.js", "ruleId": "cycles", "severity": "high", "blocking": true, "file": "src/a.js"},
+            {"fingerprint": "cycle:src/c.js|src/d.js", "ruleId": "cycles", "severity": "high", "blocking": true, "file": "src/c.js"}
+        ],
+        "changedFiles": [],
+        "verificationComplete": true
+    });
+    let after1 = json!({
+        "verdict": "PASS",
+        "blocking": 0,
+        "advisory": 0,
+        "findings": [],
+        "changedFiles": ["src/a.js", "src/b.js"],
+        "verificationComplete": true
+    });
+    let before3 = json!({
+        "verdict": "PASS_WITH_ADVISORY",
+        "blocking": 0,
+        "advisory": 1,
+        "findings": [
+            {"fingerprint": "largeFile:src/big.js", "ruleId": "largeFile", "severity": "low", "blocking": false, "file": "src/big.js"}
+        ],
+        "changedFiles": ["src/a.js", "src/b.js"],
+        "verificationComplete": true
+    });
+    let after3 = json!({
+        "verdict": "PASS",
+        "blocking": 0,
+        "advisory": 0,
+        "findings": [],
+        "changedFiles": ["src/a.js", "src/c.js"],
+        "verificationComplete": true
+    });
+
+    // Mixed fixture: attempt 1 has a real before/after pair, attempt 2 is a legacy attempt
+    // without snapshots, attempt 3 has a pair again. Run-level changedFiles/fileChanges are
+    // deliberately present but must not be turned into comparisons.
+    let run = json!({
+        "schemaVersion": "1",
+        "runId": "mixed",
+        "changedFiles": ["run-level-only-should-not-be-used.js"],
+        "fileChanges": [{"path": "run-level-only-should-not-be-used.js", "status": "modified"}],
+        "finishedAt": "2027-01-01T00:00:00Z",
+        "attempts": [
+            {"attempt": 1, "verdict": "BLOCKED", "blockingCount": 2, "advisoryCount": 0, "agentExitCode": 0, "durationMs": 100,
+             "before": before1.clone(), "after": after1.clone()},
+            {"attempt": 2, "verdict": "PASS_WITH_ADVISORY", "blockingCount": 0, "advisoryCount": 1, "agentExitCode": 0, "durationMs": 100},
+            {"attempt": 3, "verdict": "PASS", "blockingCount": 0, "advisoryCount": 0, "agentExitCode": 0, "durationMs": 100,
+             "before": before3.clone(), "after": after3.clone()}
+        ]
+    });
+    write_file(&root, ".autoatlas/runs/mixed/run.json", &serde_json::to_string_pretty(&run).unwrap());
+
+    let first = atlas(&root, &["evidence", ".", "--json", "--run", "mixed"]);
+    let second = atlas(&root, &["evidence", ".", "--json", "--run", "mixed"]);
+    assert_exit(&first, 0, "evidence --run mixed");
+    assert_exit(&second, 0, "evidence --run mixed (repeat)");
+    assert_eq!(first.stdout, second.stdout, "snapshot comparisons are deterministic");
+    let raw = stdout(&first);
+    assert!(!raw.contains("run-level-only-should-not-be-used.js"), "run-level changedFiles must not leak into comparisons");
+
+    let b = parse_json(&first);
+    let comps = b["comparisons"].as_array().unwrap();
+    assert_eq!(comps.len(), 3, "snapshot(1) + legacy sequence(1->2) + snapshot(3): {comps:?}");
+    let by_id = |id: &str| {
+        comps
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap_or_else(|| panic!("missing comparison {id}: {comps:?}"))
+    };
+
+    // Attempt 1: real recorded before/after pair emitted verbatim.
+    let c1 = by_id("compare:attempt:mixed:1:before-after");
+    assert_eq!(c1["kind"], "attempt_before_after");
+    assert_eq!(c1["label"], "Attempt 1: before vs after");
+    assert_eq!(c1["before"], before1);
+    assert_eq!(c1["after"], after1);
+    assert!(c1["before"]["changedFiles"].as_array().unwrap().is_empty());
+    assert_eq!(c1["after"]["changedFiles"], json!(["src/a.js", "src/b.js"]));
+    assert_eq!(c1["after"]["findings"], json!([]));
+    let n1 = c1["notes"].as_str().unwrap();
+    assert!(n1.contains("Real before/after EvidenceSnapshot recorded by atlas rewrite"), "{n1}");
+    assert!(n1.contains("cumulative") && n1.contains("not a per-attempt patch"), "{n1}");
+    assert!(c1.get("diff").is_none(), "no patch text is invented");
+
+    // Attempt 2 is legacy (no snapshots): adjacent attempt_sequence 1->2 still works with
+    // only the attempt fields recorded on both sides; nothing is back-filled from snapshots.
+    let c2 = by_id("compare:attempt:mixed:1->2");
+    assert_eq!(c2["kind"], "attempt_sequence");
+    assert_eq!(c2["label"], "Attempt 2 vs Attempt 1");
+    let keys: BTreeSet<&str> = ["attempt", "status", "verdict", "blocking", "advisory"].into_iter().collect();
+    assert_eq!(c2["before"].as_object().unwrap().keys().map(String::as_str).collect::<BTreeSet<_>>(), keys);
+    assert_eq!(c2["after"].as_object().unwrap().keys().map(String::as_str).collect::<BTreeSet<_>>(), keys);
+    assert_eq!(c2["before"]["attempt"], 1);
+    assert_eq!(c2["after"]["attempt"], 2);
+    assert_eq!(c2["before"]["status"], "blocked");
+    assert_eq!(c2["after"]["status"], "advisory");
+    assert_eq!(c2["before"]["blocking"], 2);
+    assert_eq!(c2["after"]["advisory"], 1);
+    let n2 = c2["notes"].as_str().unwrap();
+    assert!(n2.contains("no complete before/after EvidenceSnapshot pair"), "{n2}");
+    assert!(n2.contains("no file diff is inferred"), "{n2}");
+    assert!(c2["before"].get("changedFiles").is_none(), "legacy sequence must not gain snapshot keys");
+
+    // Attempt 3: snapshot pair again; no attempt_sequence 2->3 is emitted for it.
+    let c3 = by_id("compare:attempt:mixed:3:before-after");
+    assert_eq!(c3["kind"], "attempt_before_after");
+    assert_eq!(c3["label"], "Attempt 3: before vs after");
+    assert_eq!(c3["before"], before3);
+    assert_eq!(c3["after"], after3);
+    assert_eq!(c3["before"]["findings"][0]["ruleId"], "largeFile");
+    assert_eq!(c3["before"]["findings"][0]["blocking"], false);
+    assert_eq!(c3["after"]["blocking"], 0);
+    assert_eq!(c3["after"]["findings"], json!([]));
+    assert!(
+        !comps.iter().any(|c| c["id"] == "compare:attempt:mixed:2->3"),
+        "a snapshot pair supersedes attempt_sequence for that attempt"
+    );
+
+    // Attempt nodes still carry no before/after: snapshot comparisons live in comparisons[].
+    for a in nodes_of(&b, "attempt") {
+        assert!(a.get("before").is_none(), "attempt node before stays unset: {a}");
+        assert!(a.get("after").is_none(), "attempt node after stays unset: {a}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 14. --run B3: partial / incomplete snapshot pairs fall back, never fabricated
+// ---------------------------------------------------------------------------
+
+#[test]
+fn incomplete_snapshot_pairs_fall_back_to_attempt_sequence_without_fabrication() {
+    let (_tmp, root) = audited_demo();
+    let good_before = json!({
+        "verdict": "BLOCKED",
+        "blocking": 4,
+        "advisory": 0,
+        "findings": [],
+        "changedFiles": ["snapshot-secret-file.js"],
+        "verificationComplete": true
+    });
+    let good_after = json!({
+        "verdict": "PASS",
+        "blocking": 0,
+        "advisory": 0,
+        "findings": [],
+        "changedFiles": ["snapshot-secret-file.js"],
+        "verificationComplete": true
+    });
+    let mut verification_incomplete_after = good_after.clone();
+    verification_incomplete_after["verificationComplete"] = json!(false);
+    let mut missing_changed_files = good_before.clone();
+    missing_changed_files.as_object_mut().unwrap().remove("changedFiles");
+
+    // 1: legacy (no snapshots). 2: before only. 3: after says verificationComplete=false.
+    // 4: before is missing the required changedFiles field. None has a complete pair.
+    let run = json!({
+        "finishedAt": "2027-01-01T00:00:00Z",
+        "attempts": [
+            {"attempt": 1, "verdict": "BLOCKED", "blockingCount": 4, "advisoryCount": 0},
+            {"attempt": 2, "verdict": "PASS", "blockingCount": 0, "advisoryCount": 0, "before": good_before.clone()},
+            {"attempt": 3, "verdict": "PASS", "blockingCount": 0, "advisoryCount": 0,
+             "before": good_before.clone(), "after": verification_incomplete_after},
+            {"attempt": 4, "verdict": "PASS", "blockingCount": 0, "advisoryCount": 0,
+             "before": missing_changed_files, "after": good_after.clone()}
+        ]
+    });
+    write_file(&root, ".autoatlas/runs/partial/run.json", &serde_json::to_string_pretty(&run).unwrap());
+
+    let out = atlas(&root, &["evidence", ".", "--json", "--run", "partial"]);
+    assert_exit(&out, 0, "evidence --run partial snapshots");
+    let raw = stdout(&out);
+    assert!(
+        !raw.contains("snapshot-secret-file.js"),
+        "incomplete snapshot values must not be emitted as if they were evidence"
+    );
+    let b = parse_json(&out);
+    let comps = b["comparisons"].as_array().unwrap();
+    assert_eq!(comps.len(), 3, "three adjacent legacy comparisons, zero snapshot comparisons: {comps:?}");
+    let keys: BTreeSet<&str> = ["attempt", "status", "verdict", "blocking", "advisory"].into_iter().collect();
+    for (i, c) in comps.iter().enumerate() {
+        let prev = i + 1;
+        let cur = i + 2;
+        assert_eq!(c["kind"], "attempt_sequence", "attempt {cur} has no complete snapshot pair");
+        assert_eq!(c["id"], format!("compare:attempt:partial:{prev}->{cur}"));
+        assert_eq!(c["before"].as_object().unwrap().keys().map(String::as_str).collect::<BTreeSet<_>>(), keys);
+        assert_eq!(c["after"].as_object().unwrap().keys().map(String::as_str).collect::<BTreeSet<_>>(), keys);
+        let notes = c["notes"].as_str().unwrap();
+        assert!(notes.contains("No before/after workspace snapshot"), "no complete pair anywhere -> legacy note: {notes}");
+        assert!(notes.contains("no file diff is inferred"), "{notes}");
+    }
+    assert!(
+        !comps.iter().any(|c| c["kind"] == "attempt_before_after"),
+        "incomplete snapshots must never be promoted to before/after evidence"
+    );
+}

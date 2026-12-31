@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::analyze::{analyze_repo, write_artifacts};
 use crate::assess::{assess_repo_with_options, load_baseline, write_assessment_artifacts, AssessOptions};
 use crate::config::load_config;
+use crate::evidence::build_evidence;
 use crate::policy::apply_studio_ops;
 use crate::prompt::{generate_prompt, write_prompt_artifacts, PromptOptions};
 use crate::rewrite::{run_rewrite, RewriteOptions};
@@ -527,6 +528,14 @@ pub fn state_value_with_options(root: &Path, options: &AssessOptions) -> Result<
     }))
 }
 
+/// Evidence-chain projection for Studio (same `autoatlas.evidence` v1 schema as `atlas evidence`).
+/// Read-only: it only reads existing `.autoatlas` artifacts; `run` is an optional run id under
+/// `.autoatlas/runs/<id>/run.json`. No commands or agents are executed.
+pub fn evidence_value(root: &Path, run: Option<&str>) -> Result<Value> {
+    let bundle = build_evidence(root, run)?;
+    Ok(serde_json::to_value(bundle)?)
+}
+
 /// Parse the opt-in `GET /api/state` quality query:
 ///   * `runCommands=1|true` (any other value means false)
 ///   * repeated `sarif=<path>` (URL-decoded; relative paths resolve against the repo root)
@@ -863,6 +872,17 @@ fn handle_connection(mut stream: TcpStream, root: &Path, studio_dir: &Path) -> R
             match state_value_with_options(root, &options) {
                 Ok(v) => respond_json(&mut stream, 200, &v)?,
                 Err(e) => respond_json(&mut stream, 500, &json!({"error": format!("{:#}", e)}))?,
+            }
+        }
+        ("GET", "/api/evidence") => {
+            // Read-only evidence-chain projection. Optional `?run=<id>` selects one rewrite run.
+            let run = query_param(&query, "run")
+                .map(|v| percent_decode(&v))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            match evidence_value(root, run.as_deref()) {
+                Ok(v) => respond_json(&mut stream, 200, &v)?,
+                Err(e) => respond_json(&mut stream, 400, &json!({"error": format!("{:#}", e)}))?,
             }
         }
         ("POST", "/api/compile") => {

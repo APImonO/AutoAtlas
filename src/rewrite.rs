@@ -127,6 +127,85 @@ pub struct FileChange {
     pub status: String,
 }
 
+/// One finding summary inside an [`EvidenceSnapshot`].
+///
+/// Deliberately minimal: fingerprint / ruleId / severity / blocking flag / optional file.
+/// No `message`, `evidence` or source text is copied, so snapshots never duplicate
+/// potentially sensitive finding details or large payloads.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotFinding {
+    pub fingerprint: String,
+    pub rule_id: String,
+    pub severity: String,
+    pub blocking: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+/// A real evidence snapshot captured around one rewrite attempt
+/// (`run.json` -> `attempts[].before` / `attempts[].after`, B3).
+///
+/// * `before` = state at the START of the attempt: attempt 1 is the initial read-only
+///   preflight assessment with zero cumulative changes; attempt N>1 is the previous
+///   attempt's verified state (same `verdict` / counts / findings as the previous
+///   attempt's `after`) with cumulative changes relative to the run base at that point.
+/// * `after` = state after THIS attempt's verification (trusted-policy assessment when
+///   policy/baseline was tampered with) with cumulative changes after the attempt.
+///
+/// `changedFiles` is cumulative relative to the comparison base (isolated: source
+/// project; in-place: pre-run backup), exactly the existing `changedFiles` diff domain
+/// (policy files included; run artifacts / skipped heavy dirs / symlinks excluded).
+/// Snapshots contain no timestamps and no patch text; they are not a full diff.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceSnapshot {
+    pub verdict: String,
+    pub blocking: usize,
+    pub advisory: usize,
+    /// Deterministic order: (fingerprint, ruleId, severity, blocking, file).
+    pub findings: Vec<SnapshotFinding>,
+    /// Deterministic (sorted, de-duplicated) cumulative changed paths relative to base.
+    pub changed_files: Vec<String>,
+    /// Always true for snapshots written by this runner: a snapshot is only recorded
+    /// after a complete assessment. (Kept explicit for consumers/forward compatibility.)
+    #[serde(default)]
+    pub verification_complete: bool,
+}
+
+impl EvidenceSnapshot {
+    /// Build a snapshot from a completed [`Assessment`] plus the cumulative changed paths.
+    /// Findings and paths are sorted deterministically so repeated runs are byte-stable.
+    pub fn from_assessment(assessment: &Assessment, changed_files: Vec<String>) -> Self {
+        let mut changed_files = changed_files;
+        changed_files.sort();
+        changed_files.dedup();
+        let mut findings: Vec<SnapshotFinding> = assessment
+            .findings
+            .iter()
+            .map(|f| SnapshotFinding {
+                fingerprint: f.fingerprint.clone(),
+                rule_id: f.rule_id.clone(),
+                severity: f.severity.clone(),
+                blocking: f.blocking,
+                file: f.file.clone(),
+            })
+            .collect();
+        findings.sort_by(|a, b| {
+            (a.fingerprint.as_str(), a.rule_id.as_str(), a.severity.as_str(), a.blocking, a.file.as_deref().unwrap_or(""))
+                .cmp(&(b.fingerprint.as_str(), b.rule_id.as_str(), b.severity.as_str(), b.blocking, b.file.as_deref().unwrap_or("")))
+        });
+        Self {
+            verdict: assessment.verdict.clone(),
+            blocking: assessment.blocking_count,
+            advisory: assessment.advisory_count,
+            findings,
+            changed_files,
+            verification_complete: true,
+        }
+    }
+}
+
 /// One agent attempt as recorded in `run.json` -> `attempts[]`.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -172,6 +251,14 @@ pub struct AttemptRecord {
     /// Spawn / wait error of the agent process itself, when one was observed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_error: Option<String>,
+    /// Real evidence state at the START of this attempt (B3). Optional for backward
+    /// compatibility: old `run.json` records have no such field and deserialize as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<EvidenceSnapshot>,
+    /// Real evidence state AFTER this attempt's verification (B3). Optional for backward
+    /// compatibility; only recorded attempts (never early-returned/erroring ones) carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<EvidenceSnapshot>,
 }
 
 /// Wall-clock and changed-files budget accounting (`run.json` -> `budget`).
@@ -650,6 +737,24 @@ pub fn run_rewrite(root: &Path, options: &RewriteOptions) -> Result<i32> {
                 }
             }
 
+            // ---- 0b. Capture the real "before" evidence snapshot BEFORE consuming the
+            //          previous verification state for prompt generation.
+            //          Attempt 1 = initial preflight + zero cumulative changes.
+            //          Attempt N>1 = previous verified state + cumulative changes so far
+            //          (this is exactly the previous attempt's `after` snapshot).
+            let before_snapshot: Option<EvidenceSnapshot> = {
+                let pre_attempt: Option<&Assessment> = if attempt == 1 {
+                    initial_state.as_ref().map(|(_, s, _)| s)
+                } else {
+                    latest_state.as_ref().map(|(_, s, _)| s)
+                };
+                pre_attempt.map(|s| {
+                    let changed_before: Vec<String> =
+                        diff_state_maps(&base_state, &prev_state).into_iter().map(|c| c.path).collect();
+                    EvidenceSnapshot::from_assessment(s, changed_before)
+                })
+            };
+
             // ---- 1. Build this attempt's prompt AND its allowed SCOPE ----
             let (prompt_source, prompt_text, scope): (&str, String, Vec<String>) = if attempt == 1 && first_task_prompt.is_some() {
                 let body = first_task_prompt.take().unwrap_or_default();
@@ -837,6 +942,12 @@ pub fn run_rewrite(root: &Path, options: &RewriteOptions) -> Result<i32> {
                     list.join(", ")
                 ));
             }
+            // Real "after" evidence snapshot: verified state + cumulative changes after
+            // this attempt (same diff domain as `cumulative` / final `changedFiles`).
+            let after_snapshot = EvidenceSnapshot::from_assessment(
+                &ws,
+                cumulative.iter().map(|c| c.path.clone()).collect(),
+            );
             rec.budget.observed_changed_files = rec.budget.observed_changed_files.max(cumulative.len());
             if options.max_changed_files > 0 && cumulative.len() > options.max_changed_files {
                 mark_budget_exceeded(&mut rec, "changedFiles");
@@ -866,6 +977,8 @@ pub fn run_rewrite(root: &Path, options: &RewriteOptions) -> Result<i32> {
                 output_truncated: agent.output_truncated,
                 prompt_source: Some(prompt_source.to_string()),
                 agent_error: agent.agent_error,
+                before: before_snapshot,
+                after: Some(after_snapshot),
             });
             rec.final_verdict = Some(verdict);
             rec.final_blocking = Some(blocking);

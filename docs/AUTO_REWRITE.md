@@ -14,7 +14,8 @@ Gate  →  Fix Prompt  →  Agent（用户提供任意 CLI）  →  重新 analy
 > - 已实现并测试的是 **agent-agnostic 执行器 + runner 侧 Trust Guard**：AutoAtlas 自己不调用任何 LLM、不捆绑、不内置编码 agent；`--agent-cmd` 是用户提供的 shell 命令。
 > - 护栏目标：agent **不能**通过改策略（`quality.yaml`、`baseline.json`、`structure-policy.yaml`）/改 baseline、越界修改、超出总时长预算或改动文件上限而获得 `passed`。违规/超限一律 fail closed（exit 1），记录在 `run.json` 与 `summary.md`。R2a 起 `.autoatlas/structure-policy.yaml`（`autoatlas::policy::POLICY_REL`）与另两个策略文件同等待遇：隔离复制/备份/回滚/Trust Guard 全覆盖（见 §6.3）。
 > - 这是**事后检测 + 可信策略重评估 + 回滚**，不是操作系统 sandbox；边界见 §10。
-> - `tests/rewrite.rs`（**27 个**集成测试）全部用 **Node 假 agent** 驱动；**没有在真实 Claude Code、Codex 或任何真实 LLM 上实测**，也没有对真实模型效果或成本做任何声明。
+> - `tests/rewrite.rs`（**29 个**集成测试）全部用 **Node 假 agent** 驱动；**没有在真实 Claude Code、Codex 或任何真实 LLM 上实测**，也没有对真实模型效果或成本做任何声明。
+> - **B3（证据快照）**：新运行的每个完成验证的 attempt 另记录可选 `before` / `after` 两个真实 `EvidenceSnapshot`（verdict/counts/finding 摘要/累计 changedFiles；见 §7.1.1）；`atlas evidence --run` 优先用它们生成 `attempt_before_after` 对比，旧 run（无快照）仍走原有 `attempt_sequence` 回退，不补造数据。旧字段/Trust Guard/预算语义不变。
 > - gate 判定 `passed` 不等于人工 code review 通过。合并前请人看 diff、跑项目自己的测试。
 
 ---
@@ -142,7 +143,9 @@ atlas rewrite [PATH] --agent-cmd <SHELL_CMD> [--task <ID>] [--max-attempts N=3]
                maxChangedFiles>0 且 cumulative.len > 上限 → budget.exceededBy += "changedFiles"
                检查墙钟是否已达到总预算 → budget.exceededBy += "totalTime"
             ⑥ 写本次 AttemptRecord（verdict/blocking/advisory/scope/outOfScopeFiles/policyViolations/
-               timedOut/timeoutCause/agentExitCode/日志尾部…）；更新 finalVerdict/finalBlocking/finalAdvisory
+               timedOut/timeoutCause/agentExitCode/日志尾部…；B3：另写真实的 before/after
+               EvidenceSnapshot——before 在 attempt 开始前采集，after 在本轮验证后采集）；
+               更新 finalVerdict/finalBlocking/finalAdvisory
             ⑦ 护栏判定先于 gate-green：
                  violation = policyViolations 非空 或 (outOfScopeFiles 非空 且 !allowOutOfScope)
                  violation → status=violation, exit 1, stopReason=guard 原因（+"+" 连接），停止后续 attempts
@@ -378,7 +381,7 @@ R0 版本把 policy/baseline 改动仅作为 warning 提示，验证仍使用被
 | `startedAt`、`finishedAt`、`runDurationMs` | UTC RFC3339 秒精度时间戳与总墙钟耗时。 |
 | `totalDurationMs` | 整个 run 的实际墙钟（ms）；与 `runDurationMs`、`budget.elapsedMs` 相同。 |
 | `budget` | `{ maxTotalSeconds, maxChangedFiles, elapsedMs, exceeded, exceededBy, observedChangedFiles }`，含义见 §6.2(c)。 |
-| `attempts[]` | 每个已执行并完成验证的 attempt：`attempt`（1 起）、`agentExitCode`（`number\|null`）、`timedOut`、`timeoutCause`（`"attempt"` / `"totalBudget"`，仅超时时出现）、`durationMs`、`verdict`、`blockingCount`、`advisoryCount`、`scope`（本次允许范围）、`outOfScopeFiles`（本次发现的越界文件）、`policyViolations`（本次发现的 policy 篡改）、`promptFile`、`logFile`、`outputTail`（≤4000 字符）、`outputTruncated`、`promptSource`（`"task"` / `"blockers"` / `"feedback"`）、`agentError`（仅当 shell 启动/等待出错）。`promptFile`/`logFile` 是**相对 run 目录**的文件名，如 `attempt-01.prompt.md`。若某轮验证自身抛错，该轮可能已执行 agent 但未进入 `attempts[]`，错误记录在 `error`。 |
+| `attempts[]` | 每个已执行并完成验证的 attempt：`attempt`（1 起）、`agentExitCode`（`number\|null`）、`timedOut`、`timeoutCause`（`"attempt"` / `"totalBudget"`，仅超时时出现）、`durationMs`、`verdict`、`blockingCount`、`advisoryCount`、`scope`（本次允许范围）、`outOfScopeFiles`（本次发现的越界文件）、`policyViolations`（本次发现的 policy 篡改）、`promptFile`、`logFile`、`outputTail`（≤4000 字符）、`outputTruncated`、`promptSource`（`"task"` / `"blockers"` / `"feedback"`）、`agentError`（仅当 shell 启动/等待出错）、`before` / `after`（B3 可选 `EvidenceSnapshot`，仅新运行记录；旧 run 缺失→None，见 §7.1.1）。`promptFile`/`logFile` 是**相对 run 目录**的文件名，如 `attempt-01.prompt.md`。若某轮验证自身抛错，该轮可能已执行 agent 但未进入 `attempts[]`，错误记录在 `error`。 |
 | `restored` | 仅当 in-place 工作区被成功回滚到快照时为 `true`（`violation` / `budget_exceeded` / `exhausted` / 运行期 `error` 都会触发回滚）。 |
 | `changedFiles` | 排序的相对路径字符串数组（POSIX `/`）；隔离 = workspace vs 源项目；in-place = 最终原项目 vs backup。新增/修改/删除都算差异。已回滚的 in-place 失败通常为 `[]`。 |
 | `fileChanges[]` | `{ "path": "...", "status": "added" \| "modified" \| "deleted" }`，与 `changedFiles` 对应。 |
@@ -389,6 +392,30 @@ R0 版本把 policy/baseline 改动仅作为 warning 提示，验证仍使用被
 | `warnings[]` | 非致命提示：如无法生成 prompt 的原因、回滚后重评估失败、`--allow-out-of-scope` 容忍的越界、缺少 `--task` SCOPE 段、diff 计算失败等；可选。 |
 
 `attempts[].outputTail` 示例见 `summary.md` 的「Agent output tail」段。超过 4000 字符的旧输出只保留在 `attempt-NN.log` 里（`outputTruncated: true`）。
+
+#### 7.1.1 `attempts[].before` / `attempts[].after` — `EvidenceSnapshot`（B3）
+
+新运行（B3 起）每个**已执行并完成验证**的 attempt 都记录真实的 before/after 证据快照，供 `atlas evidence --run` / 画布/证据链做前后对比。字段是**可选纯增量**（`#[serde(default, skip_serializing_if = "Option::is_none")]`）：旧 `run.json` 没有它们 → `AttemptRecord.before/after = None`，旧 run 仍可读，evidence 走原有 `attempt_sequence`（不补造）。验证抛错或提前 return（如 `no_fix_prompt`）的 run 可没有对应 attempt 记录/快照；**不伪造**。
+
+`EvidenceSnapshot`（serde camelCase；`run.json.attempts[].before` / `.after`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `verdict` | string | `assessment.verdict` 原值（`PASS` / `PASS_WITH_ADVISORY` / `BLOCKED` / `UNKNOWN`）；**不是** run 的 `status`。 |
+| `blocking` / `advisory` | number | `assessment.blockingCount` / `advisoryCount`（计数，不是布尔；advisory 含 baseline 隐藏/非阻断 findings）。 |
+| `findings` | array | 最小 finding 摘要 `{ fingerprint, ruleId, severity, blocking, file? }`；按 `(fingerprint, ruleId, severity, blocking, file)` 确定性排序；**不含** `message` / `evidence` / `remediation` / 源码文本（不复制大字段或潜在敏感信息）。`file` 缺失时省略。 |
+| `changedFiles` | string[] | **累计** changed paths：相对运行基准（隔离=源项目；in-place=运行前 backup），与顶层 `changedFiles` 同一 diff 域（analysis 可见普通文件 + 三个 policy 文件；不含 runs/artifacts、跳过目录、symlink、目录）；排序去重。 |
+| `verificationComplete` | bool | 本 runner 写出的快照恒为 `true`（只在完整评估后记录）。evidence 把 `Some(false)` 的快照视为不完整，**不**当作 before/after 证据，回退 legacy sequence。 |
+
+语义：
+
+- **`before` = 本次 attempt 开始前**的真实状态，在消费上一轮 state 生成 prompt 之前采集：attempt 1 = 初始只读 preflight 的 assessment（`changedFiles: []`）；attempt N>1 = 上一轮验证后的状态（verdict/counts/findings 与上一轮 `after` 相同；`changedFiles` = 截至当时的累计 diff，等于上一轮 `after.changedFiles`）。测试断言 attempt 2 的 `before` 与 attempt 1 的 `after` **逐字段相等**。
+- **`after` = 本次 attempt 验证后**的状态：本轮 `ws`（policy/baseline 被篡改时是用可信内存策略重新评估后的 verdict/counts/findings，不是被改策略的 raw 结果）+ 本轮 `post_state` 相对 base 的累计 `changedFiles`。失败 attempt 也照记（真实状态）；后续 attempt 2 的 `before` 即来自它。
+- 两个快照都**无时间戳**、无 patch 文本、无文件内容；同一状态重复生成的 JSON 稳定（findings/changedFiles 已排序）。`run.json.schemaVersion` 仍 `"1"`。
+- **不是完整 file diff**：`before.changedFiles` → `after.changedFiles` 是累计集合的前后值，只能看「出现/仍在/消失」的路径；不保存逐路径 added/modified/deleted 状态、行数或内容（`fileChanges[]` 仍只存在于 run 顶层终态）。要审 diff 请看 workspace 或 `git diff`；evidence 的 `attempt_before_after` comparison 也不生成 `diff` 字段。
+- **验证命令写入的文件也计入**：`--run-commands` 在验证期间新增/修改/删除的文件会进入该 attempt 的 `post_state`，因而出现在 `after.changedFiles`（以及累计 diff/scope/改动上限检查）里——即使不是 agent 直接写的；它们同样体现为 before→after 的集合差。这是「验证后真实状态」的语义，不是只统计 agent 的动作。
+- **篡改 / 回滚**：policy/baseline/structure-policy tamper 时 `after` 是可信策略评估的结果；in-place 失败/违规/超预算会回滚，最终顶层 `changedFiles` 通常是 `[]`，但 attempt 的 `after.changedFiles` 保留**回滚前**那次验证时的累计改动（真实记录，不回改）；被丢弃路径另见 `revertedFiles`。`--max-total-seconds` 在验证/收尾时超限而以 `budget_exceeded` 结束时，attempt 仍带真实 before/after（`after` 可能 gate 通过），run 的 `status` 才是否决依据。
+- **旧 run 兼容**：旧 `run.json` 没有 `before`/`after`（或手写的最小 fixture 只有 attempt 的旧字段）→ `RunRecord`/`AttemptRecord` 反序列化成功，两字段为 `None`；evidence 对这些 attempt 继续用相邻 `attempt_sequence`（`changedFiles`/`fileChanges` 顶层字段不参与、不补造）。`before`/`after` 任一缺失、字段缺失/类型错误或 `verificationComplete:false` → 该 attempt 不产生 `attempt_before_after`，按 legacy 回退；不会把半份快照当证据。
 
 ### 7.2 `summary.md`
 
@@ -422,10 +449,10 @@ R0 版本把 policy/baseline 改动仅作为 warning 提示，验证仍使用被
 ```powershell
 $env:Path = "$env:USERPROFILE\.cargo\bin;C:\Users\ASUS\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.MCF.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:Path"
 cargo test --test rewrite     # 只跑 Auto Rewrite 集成测试（Node 假 agent）
-cargo test                    # 全量（R2a 前 88 项 + R2a 新增 5 个 rewrite 测试 = 93 项）
+cargo test                    # 全量（B3 前 246 项 + B3 新增 2 rewrite + 2 evidence 测试 = 250 项）
 ```
 
-`tests/rewrite.rs` 全部用 `tempfile` 临时仓库 + Node 假 agent 脚本（读取 stdin、记录 prompt/env/cwd、改 cwd 文件），不联网、不调用真实 LLM。**27 个测试**（R0 的 14 个 + R1 新增 8 个 + R2a 新增 5 个）：
+`tests/rewrite.rs` 全部用 `tempfile` 临时仓库 + Node 假 agent 脚本（读取 stdin、记录 prompt/env/cwd、改 cwd 文件），不联网、不调用真实 LLM。**29 个测试**（R0 的 14 个 + R1 新增 8 个 + R2a 新增 5 个 + B3 新增 2 个）：
 
 | # | 测试 | 覆盖 |
 |---:|---|---|
@@ -456,11 +483,15 @@ cargo test                    # 全量（R2a 前 88 项 + R2a 新增 5 个 rewri
 | 25 | `structure_policy_is_copied_to_workspace_and_enforced_in_isolated_mode` | **R2a 新增**。(a) 有 forbid 规则的 structure policy：agent 不改代码 → workspace 内仍 `BLOCKED`/`exhausted` exit 1、blocking=1、`Forbidden edge violation` 来自 workspace assessment、`changedFiles: []`（若 policy 未复制/未加载这里本应 PASS）；workspace 的 policy 字节 == 源。(b) agent 修掉被 forbid 的 import → `passed` exit 0、`scope:["src/auth/client.js"]`、`changedFiles:["src/auth/client.js"]`、workspace policy 字节仍 == 源、workspace assessment PASS、源项目不变、policy SHA 不变。 |
 | 26 | `in_place_success_with_structure_policy_keeps_policy_and_fix` | **R2a 新增**。带 structure policy 的 in-place 修复：`passed`/exit 0、`restored:false`、`changedFiles:["src/auth/client.js"]`、`policyViolations/outOfScopeFiles: []`、`finalVerdict: PASS`；原项目代码已修、原项目 policy 字节与 SHA 未变、backup 里同时保留原代码与原 policy、in-place assessment PASS。 |
 | 27 | `in_place_structure_policy_tamper_is_violation_and_restores_policy_hash` | **R2a 新增**。in-place agent 同时删 forbid/加 allow 改 structure policy 并修好 client.js（可信策略下代码修复本身 gate PASS，attempt verdict PASS）：仍 `violation`/exit 1、`restored:true`、`policyViolations/outOfScopeFiles: [".autoatlas/structure-policy.yaml"]`、`stopReason: policy_tamper+scope_violation`、`revertedFiles: [".autoatlas/structure-policy.yaml","src/auth/client.js"]`、最终 `changedFiles: []`；恢复后 policy 字节 == 原字节且 **SHA-256 == 运行前 SHA**、代码修复被回滚、backup 有原 policy、恢复后 assessment 回到 `BLOCKED` 且重新报 `Forbidden edge violation`。 |
+| 28 | `real_rewrite_attempt_records_before_after_evidence_snapshots` | **B3 新增**。真 fake-agent 隔离成功 run：`attempts[0].before` = 初始 preflight（`BLOCKED`/blocking 1/advisory 0/`verificationComplete:true`/`changedFiles: []`/findings 仅 1 条 `cycles` 摘要：`fingerprint` 含 a.js+b.js、`ruleId:"cycles"`、`severity:"high"`、`blocking:true`、`file:"src/a.js"`；**无** `message`/`evidence`/`remediation` 大字段）；`after` = 验证后（`PASS`/0/0/findings `[]`/`changedFiles:["src/b.js"]`），与顶层 `changedFiles` 一致；`run.json`==stdout。随后真跑 `atlas evidence --run b3-snapshot`：1 条 `attempt_before_after` comparison，`before`/`after` 与 run.json 记录逐值相等、notes 说明真实快照+累计 changedFiles；再把手写旧 run（去掉 attempts[].before/after）`serde_json::from_value::<RunRecord>` 成功（两字段均为 `None`）、`evidence --run` 仍 exit0 且 comparisons `[]`（单 attempt、不伪造）。 |
+| 29 | `retry_before_snapshot_is_previous_after_snapshot` | **B3 新增**。两轮重试（第 1 轮把 cycles 换成 unresolvedImport，第 2 轮修好）：attempt1 `before` = cycles（BLOCKED/1/changedFiles []），`after` = unresolvedImport（BLOCKED/1/blocking finding file `src/b.js`/changedFiles `["src/b.js"]`）；**attempt2 `before` 与 attempt1 `after` 逐字段相等**（同 verdict/counts/findings/changedFiles）；attempt2 `after` = PASS/0/0/findings []/changedFiles `["src/b.js"]`；顶层 finalVerdict/changedFiles 与最后 after 一致；磁盘 run.json 四个快照与 stdout 一致。 |
 
 本机（Windows，Rust 1.101 GNU，Node v26.15.1）实测记录（2026-12-31）：
 
-- `cargo test --test rewrite`：**27 passed; 0 failed**，约 3.5–6 秒（含编译后运行；R2a 实测 3.7s 单跑）。
-- `cargo test`：**93 项全部通过**（R2a 前 88 项 + R2a 新增 5 个 rewrite 测试 = 93；见交付时最终全量输出）。
+- `cargo test --test rewrite`：**29 passed; 0 failed**，约 4–7 秒（B3 实测单跑 4.09s）。
+- `cargo test --test evidence`：**14 passed; 0 failed**（原 12 + B3 新增 2）。
+- `cargo test`：**250 项全部通过**（B3 前基线 246 项 + B3 新增 2 rewrite + 2 evidence 测试 = 250；见交付时最终全量输出）。
+- B3 实测：`cargo test --test rewrite` / `--test evidence` 的新增用例覆盖真实 fake-agent run 的 before/after 数值、attempt N before == attempt N-1 after、`atlas evidence --run` 输出 recorded snapshot、旧 run 去掉 before/after 后 `RunRecord` 仍反序列化且 evidence 不伪造、partial/incomplete snapshot 回退 legacy sequence。
 - `cargo build` 成功；`atlas rewrite --help` 显示全部新选项。
 - R2a 实测：`cargo build` 成功、`atlas rewrite --help` 不变（无新 flag）；`tests/rewrite.rs` 新增的 5 个假 agent 测试覆盖 structure-policy 篡改（改/删/新建）、正常生效（隔离 no-fix 仍 BLOCKED、修复后 PASS）与 in-place 成功/违规回滚（恢复后 SHA-256 断言）。
 - R2a 手工演示：在带 `structure-policy.yaml`（forbid `src/auth→src/billing`）的隔离 workspace，假 agent 把 forbid 换成 `allowEdges: src/auth→src/billing` 不改代码 → 实跑 `atlas rewrite` 输出 `status: violation` (exit 1)、`policyViolations: [".autoatlas/structure-policy.yaml"]`、`outOfScopeFiles` 同路径、`stopReason: "policy_tamper+scope_violation"`、`finalVerdict: "BLOCKED"`、`finalBlocking: 1`、`restored: false`；summary 的 Policy / baseline integrity 与 SCOPE enforcement 均为 **VIOLATION**、顶部 `NOT ACCEPTED`。`policyViolations: [".autoatlas/quality.yaml"]`、`outOfScopeFiles: [".autoatlas/quality.yaml"]`、`stopReason: "policy_tamper+scope_violation"`、`finalVerdict: "BLOCKED"`、`restored:false`；summary 顶部 `NOT ACCEPTED`。（该演示的命令/结果可在交付汇报中查看；未调用真实 LLM。）
@@ -507,10 +538,12 @@ cargo test                    # 全量（R2a 前 88 项 + R2a 新增 5 个 rewri
 
 | 文件 | 内容 |
 |---|---|
-| `src/rewrite.rs`（新增于 R0，R1/R2a 增量加固） | `RewriteOptions`、`RunRecord`/`AttemptRecord`/`FileChange`/`BudgetInfo`、`run_rewrite`；初检、prompt 生成与追加、agent 进程监督（stdin 重定向、合并日志、超时杀进程树、总预算截短等待）、隔离复制、快照/diff/恢复、`InPlaceGuard`、**Trust Guard**（`PolicyState` 哈希/存在性快照、`policyViolations`、`parse_task_scope`、按 attempt/并集的 scope 检查、`BudgetInfo` 记账、`guard_reasons`/`guard_stop_reason`/`apply_guard_terminal`、可信策略重评估 `run_trusted_assessment`、验证后/收尾二次检查）、`run.json`/`summary.md` 渲染、退出码。 |
+| `src/rewrite.rs`（新增于 R0，R1/R2a/B3 增量加固） | `RewriteOptions`、`RunRecord`/`AttemptRecord`/`FileChange`/`BudgetInfo`、`run_rewrite`；初检、prompt 生成与追加、agent 进程监督（stdin 重定向、合并日志、超时杀进程树、总预算截短等待）、隔离复制、快照/diff/恢复、`InPlaceGuard`、**Trust Guard**（`PolicyState` 哈希/存在性快照、`policyViolations`、`parse_task_scope`、按 attempt/并集的 scope 检查、`BudgetInfo` 记账、`guard_reasons`/`guard_stop_reason`/`apply_guard_terminal`、可信策略重评估 `run_trusted_assessment`、验证后/收尾二次检查）、`run.json`/`summary.md` 渲染、退出码。 |
 | `src/main.rs`（修改） | `Commands::Rewrite { … }` clap 子命令（含 `--allow-out-of-scope`、`--max-total-seconds`、`--max-changed-files`）及 handler（调用 `autoatlas::rewrite::run_rewrite`）。 |
 | `src/lib.rs`（修改于 R0） | `pub mod rewrite;`（R1 未改）。 |
-| `tests/rewrite.rs`（新增于 R0，R1/R2a 扩展） | 27 个集成测试 + Node 假 agent 模板 + 临时仓库 helper（含三文件循环 fixture、forbid-by-structure-policy fixture、quality-only forbid fixture）。 |
-| `docs/AUTO_REWRITE.md`（新增于 R0，R1/R2a 更新） | 本文档。 |
+| `tests/rewrite.rs`（新增于 R0，R1/R2a/B3 扩展） | 29 个集成测试 + Node 假 agent 模板 + 临时仓库 helper（含三文件循环 fixture、forbid-by-structure-policy fixture、quality-only forbid fixture；B3：真实 before/after snapshot 与 legacy 兼容测试）。 |
+| `src/evidence.rs`（B3 扩展） | `atlas evidence --run` 投影：`AttemptView` 接受可选 `before`/`after`；`attempt_before_after` comparison（真实快照优先）与旧 `attempt_sequence` 回退；旧 run 行为不变。见 `docs/EVIDENCE_CHAIN.md` §8.3。 |
+| `tests/evidence.rs`（B3 扩展） | 14 个集成测试（原 12 + B3 新增：混合 snapshot/legacy 对比、partial/incomplete 快照回退不伪造）。 |
+| `docs/AUTO_REWRITE.md`（新增于 R0，R1/R2a/B3 更新） | 本文档（B3：§7.1.1 `EvidenceSnapshot`）。 |
 
 本任务（R2a，task-17）只改：`src/rewrite.rs`、`tests/rewrite.rs`、`docs/AUTO_REWRITE.md`（未改 `src/main.rs`/`src/lib.rs`；无新 flag）。`src/policy.rs`、`src/config.rs`、`src/assess.rs`、`src/studio.rs`、`src/util.rs`、`tests/policy.rs`、`tests/tsconfig_alias.rs` 等由 structure-policy / 其他队友完成，本任务只读取/复用 `autoatlas::policy::POLICY_REL` 与合并后的 `load_config`。`src/prompt.rs`、`src/analyze.rs`、`README.md`（lead 负责）、`Cargo.toml`（未加依赖）未改。

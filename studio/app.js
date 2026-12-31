@@ -80,6 +80,14 @@
     compileError: null,
     planScrollReset: false,
 
+    // task-33: read-only evidence chain projection (GET /api/evidence; null when unavailable — never fabricated)
+    evidence: null,
+    evidenceError: '',
+    evidenceLoading: false,
+    evidenceAt: 0,
+    _evIndex: null,
+    _evIndexFor: null,
+
     problemFilter: 'all',
     focusFinding: null,
     filter: '',
@@ -96,6 +104,8 @@
   var D = null;        // derived data for the loaded state
   var geomByKey = new Map(); // edge geometry for the last canvas draw
   var hoverEdgeKey = null;
+  var evidenceSeq = 0; // task-33: invalidates in-flight /api/evidence when state reloads
+  var evidenceUi = { expanded: new Set() }; // task-33: session-only collapsed/expanded evidence chain state
 
   // ── derivation ─────────────────────────────────────────────────────────────
   function derive(raw) {
@@ -891,6 +901,7 @@
     renderAll();
     var tc = (result.plan.tasks || []).length, wc = (Array.isArray(result.plan.warnings) ? result.plan.warnings.length : 0);
     showToast('编译完成：' + tc + ' 个任务 · ' + wc + ' 条提示' + (source === 'mock' ? '（离线模拟）' : ''), 'success');
+    if (source !== 'mock') loadEvidence({ silent: true }); // task-33: best-effort refresh after compile
   }
   function openPromptByTab() {
     var active = document.activeElement;
@@ -2026,6 +2037,227 @@
     var all = $('#find-replace-all'); if (all) all.addEventListener('click', function () { findReplaceAll(); });
     var closeBtn = $('#find-close'); if (closeBtn) closeBtn.addEventListener('click', function () { closeFindBar({ focusEditor: true }); });
   }
+  // ── task-33: evidence chain (GET /api/evidence; read-only projection, never fabricated) ──
+  var EV_FIELD_ORDER = ['kind', 'status', 'summary', 'ruleId', 'severity', 'message', 'evidence', 'fingerprint', 'line', 'dimension', 'sourcePath', 'provenance', 'recorded', 'timestamp', 'commandId', 'command', 'exitCode', 'durationMs', 'required', 'verdict', 'blockingCount', 'advisoryCount', 'blocking', 'advisory', 'agentExitCode', 'promptFile', 'logFile', 'timedOut', 'attempt', 'hash'];
+
+  function getEvidenceIndex() {
+    var ev = state.evidence;
+    if (!ev || !Array.isArray(ev.nodes)) return null;
+    if (state._evIndexFor === ev && state._evIndex) return state._evIndex;
+    var byId = new Map(), byEvId = new Map(), modulesById = new Map(), modulesByPath = new Map(), modulesByLabel = new Map();
+    ev.nodes.forEach(function (n) {
+      if (!n || typeof n.id !== 'string') return;
+      byId.set(n.id, n);
+      if (n.kind === 'module') {
+        modulesById.set(n.id, n);
+        if (n.path) modulesByPath.set(n.path, n);
+        if (n.label) modulesByLabel.set(n.label, n);
+      }
+    });
+    (Array.isArray(ev.evidence) ? ev.evidence : []).forEach(function (e) { if (e && typeof e.id === 'string') byEvId.set(e.id, e); });
+    var idx = { byId: byId, byEvId: byEvId, modulesById: modulesById, modulesByPath: modulesByPath, modulesByLabel: modulesByLabel };
+    state._evIndex = idx; state._evIndexFor = ev;
+    return idx;
+  }
+  function matchEvidenceModule(m) {
+    var idx = getEvidenceIndex();
+    if (!idx || !m) return { node: null, findings: [] };
+    var n = idx.modulesById.get(m.id || ('mod:' + m.path)) || idx.modulesByPath.get(m.path) || idx.modulesByLabel.get(m.path) || null;
+    if (!n) return { node: null, findings: [] };
+    var findings = (Array.isArray(n.childIds) ? n.childIds : []).map(function (id) { return idx.byId.get(id); }).filter(function (x) { return x && x.kind === 'finding'; });
+    return { node: n, findings: findings };
+  }
+  function evStatusIcon(status) {
+    if (status === 'blocked') return 'error-fill';
+    if (status === 'advisory') return 'warning-fill';
+    if (status === 'pass') return 'check';
+    return 'info';
+  }
+  function evStatusClass(status) { var s = String(status || 'unknown'); return /^(blocked|advisory|pass|unknown|not_run|unmatched)$/.test(s) ? s : 'unknown'; }
+  function evCounts(findings) {
+    var blocked = 0, advisory = 0;
+    findings.forEach(function (f) { if (f.status === 'blocked') blocked += 1; else if (f.status === 'advisory') advisory += 1; });
+    return { blocked: blocked, advisory: advisory, total: findings.length };
+  }
+  function evidenceBadgeInfo(m) {
+    if (state.connection !== 'api' || !state.evidence) return null;
+    var idx = getEvidenceIndex(); if (!idx) return null;
+    var mt = matchEvidenceModule(m);
+    if (!mt.node) {
+      return { present: true, unmatched: true, status: 'unmatched', count: 0, aria: '审计证据未匹配：证据链中没有此模块的节点',
+        html: '<span class="mc-ev-badge is-unmatched" data-ev-status="unmatched" role="img" aria-label="审计证据未匹配：证据链中没有此模块的节点" title="证据链未匹配：没有与 id / path / label 对应的 module 节点（不贴状态）">' + icon('warning') + '<span class="mc-ev-text">未匹配</span></span>' };
+    }
+    var node = mt.node; var c = evCounts(mt.findings); var st = String(node.status || 'unknown'); var cls = evStatusClass(st);
+    var aria = '审计证据：' + st + '，' + c.total + ' 个 finding（' + c.blocked + ' blocked，' + c.advisory + ' advisory）';
+    var title = '证据审计（/api/evidence）：' + st + ' · ' + c.total + ' 个 finding（' + c.blocked + ' blocked，' + c.advisory + ' advisory）。' + (st === 'pass' ? '静态投影无 finding ≠ 行为已被测试。' : '');
+    var countTxt = c.total > 0 ? '<span class="mc-ev-count">' + c.total + '</span>' : '';
+    var html = '<span class="mc-ev-badge is-' + cls + '" data-ev-status="' + esc(st) + '" role="img" aria-label="' + esc(aria) + '" title="' + esc(title) + '">' + icon(evStatusIcon(st)) + '<span class="mc-ev-text">' + esc(st) + '</span>' + countTxt + '</span>';
+    return { present: true, unmatched: false, status: st, count: c.total, aria: aria, html: html };
+  }
+  function evJson(value) {
+    try { return JSON.stringify(value, null, 2); } catch (e) { return String(value); }
+  }
+  function evidenceSnapshotHtml(node) {
+    if (!node) return '<div class="ev-notrecorded" data-ev-notrecorded="before-after-review">before / after / review：未匹配到节点 — 未记录（not recorded）</div>';
+    var html = '';
+    var hasBefore = node.before !== undefined && node.before !== null;
+    var hasAfter = node.after !== undefined && node.after !== null;
+    if (!hasBefore && !hasAfter) {
+      html += '<div class="ev-notrecorded" data-ev-notrecorded="before-after">before / after：未记录（not recorded）· 暂无可对比快照</div>';
+    } else {
+      html += '<div class="ev-snap"><div class="ev-snap-label">before / after（节点记录）</div><pre class="ev-json">' + esc(evJson({ before: hasBefore ? node.before : null, after: hasAfter ? node.after : null })) + '</pre></div>';
+    }
+    if (node.review !== undefined && node.review !== null) html += '<div class="ev-snap"><div class="ev-snap-label">review（人工审阅记录）</div><pre class="ev-json">' + esc(evJson(node.review)) + '</pre></div>';
+    else html += '<div class="ev-notrecorded" data-ev-notrecorded="review">review：未记录（not recorded）</div>';
+    return html;
+  }
+  function evidenceCompareHtml(node) {
+    var ev = state.evidence || {};
+    var comps = Array.isArray(ev.comparisons) ? ev.comparisons : [];
+    var html = '<div class="ev-subhead"><span>前后对比 / 人审</span><span class="sec-hint">B3 后续 · 不伪造 diff</span></div>';
+    if (!comps.length) html += '<div class="ev-notrecorded" data-ev-notrecorded="comparisons">comparisons：未记录（not recorded）· 0 条 —— 暂无可对比快照（未捕获 before / after 快照，不推断 file diff）</div>';
+    else {
+      comps.forEach(function (c) {
+        html += '<div class="ev-comparison"><div class="ev-comp-label">' + esc(c.label || c.id || 'comparison') + '</div>' +
+          '<pre class="ev-json">' + esc(evJson({ before: c.before, after: c.after })) + '</pre>' + (c.notes ? '<div class="ev-note">' + esc(c.notes) + '</div>' : '') + '</div>';
+      });
+    }
+    html += evidenceSnapshotHtml(node);
+    return html;
+  }
+  function evidenceGapsHtml(node) {
+    var ev = state.evidence || {};
+    var gaps = Array.isArray(ev.gaps) ? ev.gaps : [];
+    var relIds = new Set();
+    if (node) { relIds.add(node.id); (Array.isArray(node.childIds) ? node.childIds : []).forEach(function (x) { relIds.add(x); }); }
+    var html = '<div class="ev-subhead"><span>证据缺口 gaps</span><span class="sec-count">' + gaps.length + '</span></div>';
+    if (!gaps.length) { html += '<div class="ev-done">' + icon('check') + '<span>此投影的 gaps[] 为空（是否充分以实际上游证据为准）。</span></div>'; return html; }
+    html += '<div class="ev-gap-list">' + gaps.map(function (g) {
+      var kind = String(g.kind || 'gap'); var relation = 'other'; var relLabel = '其它';
+      if (!g.nodeId) { relation = 'global'; relLabel = '全局'; }
+      else if (node && relIds.has(g.nodeId)) { relation = 'related'; relLabel = '相关'; }
+      return '<div class="ev-gap is-' + relation + '" data-ev-gap="' + esc(g.id || '') + '" data-gap-kind="' + esc(kind) + '">' +
+        '<div class="ev-gap-head"><span class="ev-gap-kind">' + esc(kind) + '</span><span class="ev-gap-rel">' + relLabel + '</span>' + (g.nodeId ? '<code class="ev-gap-node">' + esc(g.nodeId) + '</code>' : '') + '</div>' +
+        '<div class="ev-gap-msg">' + esc(g.message || '') + '</div><div class="ev-gap-id">' + esc(g.id || '') + '</div></div>';
+    }).join('') + '</div>';
+    return html;
+  }
+  function evidenceEventHtml(e) {
+    var st = String(e.status || 'unknown'); var cls = evStatusClass(st);
+    var html = '<div class="ev-event is-' + cls + '" data-ev-id="' + esc(e.id || '') + '">';
+    html += '<div class="ev-event-head"><span class="ev-kind-chip">' + esc(e.kind || 'evidence') + '</span><span class="ev-mini-status is-' + cls + '">' + icon(evStatusIcon(st)) + '<span>' + esc(st) + '</span></span></div>';
+    if (e.id) html += '<code class="ev-event-id" title="' + esc(e.id) + '">' + esc(e.id) + '</code>';
+    var rows = []; var seen = {};
+    EV_FIELD_ORDER.forEach(function (k) { if (k === 'id' || !Object.prototype.hasOwnProperty.call(e, k) || seen[k]) return; var v = e[k]; if (v === undefined || v === null) return; seen[k] = 1; rows.push([k, v]); });
+    Object.keys(e).sort().forEach(function (k) { if (k === 'id' || seen[k]) return; var v = e[k]; if (v === undefined) return; rows.push([k, v]); });
+    html += '<dl class="ev-fields">' + rows.map(function (pair) {
+      var v = pair[1]; var s = (v !== null && typeof v === 'object') ? evJson(v) : String(v);
+      return '<dt>' + esc(pair[0]) + '</dt><dd>' + (pair[0] === 'summary' || pair[0] === 'message' || pair[0] === 'evidence' ? esc(s) : '<code>' + esc(s) + '</code>') + '</dd>';
+    }).join('') + '</dl></div>';
+    return html;
+  }
+  function evidenceInspectorHtml(m) {
+    if (state.connection !== 'api') return ''; // offline demo: no evidence API -> no fabricated audit, old demo untouched
+    var html = '<div class="insp-section ev-section" id="evidence-section" data-ev-section="' + esc(m.path) + '">';
+    html += '<div class="sec-head"><span class="sec-ico">' + icon('shield') + '</span><span>审计证据链</span><span class="sep"></span><span class="sec-hint">只读 · /api/evidence</span><button type="button" class="mini-icon-btn ev-refresh" data-action="evidence-reload" data-focus-key="ev:refresh" title="重新读取 /api/evidence（只读 artifacts，不运行 agent / commands）" aria-label="刷新证据链">' + icon('refresh') + '</button></div>';
+    if (state.evidenceLoading && !state.evidence) {
+      html += '<div class="ev-pending" role="status"><span class="fs-spinner" aria-hidden="true"></span><span>正在读取证据链…</span></div></div>';
+      return html;
+    }
+    if (!state.evidence) {
+      html += '<div class="ev-unavailable" role="status">' + icon('warning') + '<div class="ev-unavailable-text"><b>证据链未加载</b>' + (state.evidenceError ? '<span class="ev-error">' + esc(state.evidenceError) + '</span>' : '<span>尚未读取 /api/evidence。</span>') + '<span class="ev-note">旧功能不受影响；不显示审计徽标，不编造证据。</span></div><button type="button" class="btn btn-sm" data-action="evidence-reload">' + icon('refresh') + '<span>重试</span></button></div></div>';
+      return html;
+    }
+    var idx = getEvidenceIndex();
+    if (!idx) { html += '<div class="ev-unavailable">' + icon('warning') + '<span>证据数据格式无法建立索引（未显示徽标）。</span></div></div>'; return html; }
+    var mt = matchEvidenceModule(m);
+    if (!mt.node) {
+      html += '<div class="ev-unmatched" role="status">' + icon('warning') + '<div><b>证据链未匹配到此模块</b><span>没有 id / path / label 对应的 <code>kind=module</code> 节点（<code>' + esc(m.id || ('mod:' + m.path)) + '</code>）；不贴审计状态，避免错误归属。</span></div></div>';
+      html += evidenceGapsHtml(null);
+      html += evidenceCompareHtml(null);
+      html += '</div>';
+      return html;
+    }
+    var node = mt.node; var findings = mt.findings; var st = String(node.status || 'unknown'); var cls = evStatusClass(st); var c = evCounts(findings);
+    var evIdSet = {}; findings.forEach(function (f) { (Array.isArray(f.evidenceIds) ? f.evidenceIds : []).forEach(function (id) { if (idx.byEvId.has(id)) evIdSet[id] = 1; }); });
+    var evCount = Object.keys(evIdSet).length;
+    var gaps = Array.isArray(state.evidence.gaps) ? state.evidence.gaps : [];
+    var relIds = new Set([node.id].concat(Array.isArray(node.childIds) ? node.childIds : []));
+    var relGaps = gaps.filter(function (g) { return g && g.nodeId && relIds.has(g.nodeId); }).length;
+
+    html += '<div class="ev-summary ev-st-' + cls + '">' +
+      '<div class="ev-sum-row"><span class="ev-status-badge is-' + cls + '" data-ev-status="' + esc(st) + '" role="status">' + icon(evStatusIcon(st)) + '<span>' + esc(st) + '</span></span>' +
+      '<span class="ev-sum-name" title="' + esc(node.label || m.path) + '">' + esc(node.label || m.path) + '</span></div>' +
+      '<div class="ev-sum-meta"><span class="ev-meta-item">' + findings.length + ' 个 finding</span><span class="ev-meta-item">' + evCount + ' 条证据</span>' +
+      (node.confidence !== undefined && node.confidence !== null ? '<span class="ev-meta-item">confidence ' + esc(String(node.confidence)) + '</span>' : '') +
+      '<span class="ev-meta-item' + (gaps.length ? ' is-warn' : '') + '">' + gaps.length + ' 个 gap' + (relGaps ? '（相关 ' + relGaps + '）' : '') + '</span></div>' +
+      '<div class="ev-kv"><span>node</span><code>' + esc(node.id) + '</code></div>' +
+      '<div class="ev-gap-hint">' + (gaps.length ? icon('warning') + '<span>' + (relGaps ? relGaps + ' 个 gap 与此模块相关' : '有 ' + gaps.length + ' 个证据缺口（全局）') + ' —— 见下方 gaps。</span>' : icon('check') + '<span>gaps[] 为空。</span>') + '</div>' +
+      '</div>';
+
+    html += '<div class="ev-subhead"><span>审计链</span><span class="ev-chain-flow">module → finding → evidence</span>' +
+      (findings.length ? '<span class="ev-chain-actions"><button type="button" class="link-btn" data-action="evidence-expand-all" data-focus-key="ev:expand-all">全部展开</button><button type="button" class="link-btn" data-action="evidence-collapse-all" data-focus-key="ev:collapse-all">全部收起</button></span>' : '') + '</div>';
+    if (!findings.length) {
+      html += '<div class="ev-no-findings">' + icon('check') + '<span>无 finding 节点 · status <b>' + esc(st) + '</b>。静态投影没有 finding 不等于行为已被测试；请查看 gaps / unknowns。</span></div>';
+    } else {
+      html += '<div class="ev-chain">' + findings.map(function (fn) {
+        var fst = String(fn.status || 'unknown'); var fcls = evStatusClass(fst);
+        var key = 'finding:' + fn.id; var open = evidenceUi.expanded.has(key);
+        var bodyId = 'ev-body-' + String(fn.id).replace(/[^A-Za-z0-9_-]/g, '-');
+        var evIds = Array.isArray(fn.evidenceIds) ? fn.evidenceIds : [];
+        var out = '<div class="ev-finding is-' + fcls + '">' +
+          '<button type="button" class="ev-finding-row" data-action="evidence-toggle" data-ev-key="' + esc(key) + '" data-focus-key="ev:' + esc(key) + '" aria-expanded="' + open + '" aria-controls="' + esc(bodyId) + '" title="' + esc(fn.label || fn.id) + '">' +
+          '<span class="ev-chev" aria-hidden="true">' + icon('chevron-right') + '</span>' + icon(evStatusIcon(fst)) + '<span class="ev-finding-title">' + esc(fn.label || fn.id) + '</span><span class="ev-finding-state">' + esc(fst) + '</span></button>';
+        out += '<div class="ev-finding-body" id="' + esc(bodyId) + '"' + (open ? '' : ' hidden') + '>' +
+          '<div class="ev-kv"><span>node</span><code>' + esc(fn.id) + '</code></div>' +
+          (fn.path ? '<div class="ev-kv"><span>path</span><code>' + esc(fn.path) + '</code></div>' : '') +
+          (fn.module ? '<div class="ev-kv"><span>module</span><code>' + esc(fn.module) + '</code></div>' : '') +
+          '<div class="ev-evidence-list">' + (evIds.length
+            ? evIds.map(function (id) { var e = idx.byEvId.get(id); return e ? evidenceEventHtml(e) : '<div class="ev-missing">证据事件 <code>' + esc(id) + '</code> 未在 evidence[] 中找到（未编造）。</div>'; }).join('')
+            : '<div class="ev-missing">此 finding 没有 evidenceIds（未记录任何证据事件；未编造）。</div>') + '</div>' +
+          '</div>';
+        out += '</div>'; return out;
+      }).join('') + '</div>';
+    }
+    html += evidenceGapsHtml(node);
+    html += evidenceCompareHtml(node);
+    html += '<div class="ev-footnote">只读投影 · 不运行 agent / commands · 不重算 verdict。module pass 仅表示该静态投影没有 finding，不代表行为已被测试。</div>';
+    html += '</div>';
+    return html;
+  }
+  async function loadEvidence(opts) {
+    opts = opts || {};
+    if (state.connection !== 'api') { state.evidence = null; state.evidenceError = ''; state.evidenceLoading = false; return false; }
+    var seq = ++evidenceSeq;
+    state.evidenceLoading = true;
+    try {
+      var res = await fetch('/api/evidence', { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store' });
+      var data = null; try { data = await res.json(); } catch (e) { data = null; }
+      if (seq !== evidenceSeq) return false;
+      if (!res.ok) throw new Error((data && data.error) ? String(data.error) : ('HTTP ' + res.status + (res.statusText ? ' ' + res.statusText : '')));
+      if (!data || data.kind !== 'autoatlas.evidence' || !Array.isArray(data.nodes) || !Array.isArray(data.evidence) || !Array.isArray(data.gaps) || !Array.isArray(data.comparisons)) throw new Error('响应不符合 autoatlas.evidence v1（需要 kind=autoatlas.evidence 与 nodes/evidence/gaps/comparisons 数组）');
+      state.evidence = data; state.evidenceError = ''; state.evidenceLoading = false; state.evidenceAt = Date.now();
+      state._evIndex = null; state._evIndexFor = null;
+      refreshEvidenceUI();
+      if (opts.successToast) showToast('证据链已更新：' + data.nodes.length + ' 节点 · ' + data.evidence.length + ' 证据 · ' + data.gaps.length + ' gaps', 'info');
+      return true;
+    } catch (err) {
+      if (seq !== evidenceSeq) return false;
+      state.evidenceLoading = false; state.evidence = null; state._evIndex = null; state._evIndexFor = null; state.evidenceAt = 0;
+      state.evidenceError = (err && err.message) ? err.message : String(err);
+      refreshEvidenceUI();
+      if (!opts.silent) showToast('证据链未加载：' + state.evidenceError + '（旧功能不受影响，未显示审计徽标）', 'warn');
+      return false;
+    }
+  }
+  function refreshEvidenceUI() {
+    if (!D || !state.ready) return;
+    renderCanvas();
+    renderInspector();
+    drawEdges();
+    scheduleEdges();
+  }
+  function toggleEvidenceKey(key) { if (!key) return; if (evidenceUi.expanded.has(key)) evidenceUi.expanded.delete(key); else evidenceUi.expanded.add(key); }
   function revealModuleForFile(path) {
     var f = D && D.fileByPath.get(path);
     if (!f) return;
@@ -2841,6 +3073,7 @@
       renderRewriteResult();
       syncRewriteControls();
       try { var rv = $('#rewrite-result-view'); if (rv && dlg.open) rv.focus({ preventScroll: true }); } catch (e) {}
+      loadEvidence({ silent: true }); // task-33: best-effort refresh after a rewrite run
       if (inPlace) reloadAfterRewrite();
     } catch (err) {
       stopRewriteTimer(); rewriteState.busy = false; rewriteState.phase = 'form';
@@ -3175,13 +3408,15 @@
     if (ctx.armingSource === m.path) cls += ' is-arming-source';
     if (ctx.query && !ctx.matches.has(m.path)) cls += ' is-filtered-out';
     var lockOp = ops.locks.has(m.path);
+    var evBadge = evidenceBadgeInfo(m);
     var titleBits = m.path + (rename ? ' · 待重命名 → ' + rename : '') + (lockOp ? ' · 契约待锁定' : '');
-    var html = '<div class="' + cls + '" tabindex="0" role="group" aria-label="模块 ' + esc(m.path) + '：' + m.loc + ' LOC，' + m.files.length + ' 个文件，fanIn ' + m.fanIn + '，fanOut ' + m.fanOut + (flags ? '，' + flags.count + ' 项发现' : '') + '" data-module="' + esc(m.path) + '" data-focus-key="card:' + esc(m.path) + '">';
+    var html = '<div class="' + cls + '" tabindex="0" role="group" aria-label="模块 ' + esc(m.path) + '：' + m.loc + ' LOC，' + m.files.length + ' 个文件，fanIn ' + m.fanIn + '，fanOut ' + m.fanOut + (flags ? '，' + flags.count + ' 项发现' : '') + (evBadge ? '，' + evBadge.aria : '') + '" data-module="' + esc(m.path) + '" data-focus-key="card:' + esc(m.path) + '">';
     html += '<div class="mc-head">' +
       '<button type="button" class="mc-expand" data-module="' + esc(m.path) + '" aria-expanded="' + expanded + '" aria-label="' + (expanded ? '收起' : '展开') + ' ' + esc(m.path) + ' 的文件" title="' + (expanded ? '收起文件' : '展开文件（双击卡片也可）') + '">' + icon('chevron-right') + '</button>' +
       '<span class="mc-name" title="' + esc(titleBits) + '">' + esc(name) + '</span>' +
       (rename ? '<span class="mc-pend-ico" title="待重命名：' + esc(m.path) + ' → ' + esc(rename) + '">' + icon('pencil') + '</span>' : '') +
       (lockOp ? '<span class="mc-lock" title="契约已锁定（待编译生效）">' + icon('lock') + '</span>' : '') +
+      (evBadge ? evBadge.html : '') +
       (flags ? '<span class="flag-badge ' + (flags.level === 'error' ? 'is-error' : 'is-warn') + '" title="' + esc(flagsTitle(m)) + '" aria-label="' + flags.count + ' 项发现">' + icon('warning-fill') + '<span>' + flags.count + '</span></span>' : '') +
       '</div>';
     html += '<div class="mc-path" title="' + esc(pathText) + '">' + esc(pathText) + '</div>';
@@ -3431,6 +3666,8 @@
       '<div class="metric" title="fanIn：有多少模块依赖它"><span class="metric-val">' + m.fanIn + '</span><span class="metric-label">fanIn</span></div>' +
       '<div class="metric" title="fanOut：它依赖了多少模块"><span class="metric-val">' + m.fanOut + '</span><span class="metric-label">fanOut</span></div>' +
       '</div></div>';
+
+    html += evidenceInspectorHtml(m);
 
     html += '<div class="insp-section"><div class="sec-head">Findings<span class="sep"></span><span class="sec-count" title="涉及此模块的 findings 数">' + findings.length + '</span></div>';
     if (!findings.length) {
@@ -4477,6 +4714,15 @@
       case 'copy-run-dir': copyText(el.dataset.path || '', '已复制运行目录路径'); break;
       case 'file-history': openHistoryDialog(el.dataset.path || (state.tab.indexOf('file:') === 0 ? state.tab.slice(5) : '')); break;
       case 'file-find': openFindBar('find'); break;
+      case 'evidence-toggle': if (el && el.dataset.evKey) { toggleEvidenceKey(el.dataset.evKey); renderInspector(); } break;
+      case 'evidence-expand-all': {
+        var evIdxAll = getEvidenceIndex();
+        var evMod = state.selected && D ? D.moduleByPath.get(state.selected) : null;
+        if (evIdxAll && evMod) matchEvidenceModule(evMod).findings.forEach(function (fn) { evidenceUi.expanded.add('finding:' + fn.id); });
+        renderInspector(); break;
+      }
+      case 'evidence-collapse-all': evidenceUi.expanded.clear(); renderInspector(); break;
+      case 'evidence-reload': loadEvidence({ successToast: true }); break;
       default: break;
     }
   }
@@ -4612,6 +4858,9 @@
     state.promptTabs = [];
     state.fileTabs = [];
     state.fileDocs = new Map();
+    evidenceSeq += 1;
+    state.evidence = null; state.evidenceError = ''; state.evidenceLoading = false; state.evidenceAt = 0;
+    state._evIndex = null; state._evIndexFor = null;
     state._mountedFile = null;
     state.focusFileOnMount = null;
     pendingClosePath = null;
@@ -4667,6 +4916,7 @@
     resetSession();
     state.ready = true;
     state.loading = false;
+    state.evidenceLoading = loaded.connection === 'api';
     var app = $('#app');
     if (app) { app.dataset.ready = 'true'; app.dataset.conn = state.connection; }
     bootHide();
@@ -4675,6 +4925,10 @@
       showToast(loaded.connection === 'api' ? '已从 /api/state 重新载入项目状态。' : '已重新载入离线演示数据' + (loaded.detail ? '（' + loaded.detail + '）' : '') + '。', 'success');
     } else if (loaded.connection === 'demo' && loaded.detail) {
       showToast('未连接到 /api/state（' + loaded.detail + '），已回退到离线演示数据。', 'warn');
+    }
+    // task-33: /api/state has just written the artifacts; now read the evidence projection. Failure is non-fatal.
+    if (loaded.connection === 'api') {
+      try { await loadEvidence({ silent: false }); } catch (e) { state.evidenceLoading = false; state.evidence = null; state.evidenceError = (e && e.message) ? e.message : String(e); }
     }
     return true;
   }

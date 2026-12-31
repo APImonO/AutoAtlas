@@ -9,7 +9,7 @@
 **当前版本：v0.3.0（Rust 核心 · 7 语言 adapter · Atlas Studio 桌面画布 · 质量深度 · Auto Rewrite 闭环 · SARIF / MCP / CI 模板）**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-243%20passed-brightgreen)](#测试)
+[![Tests](https://img.shields.io/badge/tests-250%20passed-brightgreen)](#测试)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
 
 > **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-256 校验）
@@ -316,7 +316,7 @@ trait LanguageAdapter {
 
 ---
 
-## R3：Gate truth + 入口一致 + 计划版本 + 文件保存可靠性（2026-12-31；当前全量 243 tests）
+## R3：Gate truth + 入口一致 + 计划版本 + 文件保存可靠性（2026-12-31；当前全量 250 tests）
 
 ### Gate 说真话：`verification.strict`
 
@@ -373,7 +373,7 @@ commands:
 - `atlas link [PATH] [--dry-run | --check] [--root DIR] [--json]`：写/更新 `AGENTS.md`、`CLAUDE.md`、`.cursor/rules/autoatlas.mdc` 的 managed block（`<!-- BEGIN AutoAtlas managed block -->` / END）。
 - 状态 `created / appended / replaced / unchanged`（预览 `would-*`）；块外逐字节保留；保留 UTF-8 BOM、UTF-16 LE/BE BOM、CRLF/LF；新文件 UTF-8 no BOM + LF；幂等；all-or-nothing（任何目标 marker 重复/半截/编码错误 → exit 2 不写任何目标）；`--check` would-change exit 1；`--dry-run` exit 0；`--json` 输出数组。
 - canonical 块 = `examples/harness/AGENTS.atlas.md`（`include_str!` 同一份）；旧的 `scripts/atlas-link.ps1/.sh` 保留；`docs/CI_AND_IDE.md` 已指新 CLI。
-- 测试 `tests/link.rs` 19；当前全量 243；lead 手测：dry-run 3 would-create / no files；写 created 3；check exit0；第二遍 unchanged。文档：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md)。
+- 测试 `tests/link.rs` 19；当前全量 250；lead 手测：dry-run 3 would-create / no files；写 created 3；check exit0；第二遍 unchanged。文档：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md)。
 - **限制**：只写三个固定文件；不支持纯 CR/UTF-32/无 BOM UTF-16/GBK；无锁/并发检测；不装 pre-commit、不改 workflow、不动示例块；未在 Linux/macOS 实机跑。
 
 ---
@@ -436,9 +436,10 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 cargo test
 ```
 
-`cargo test` 共 **243 个测试**全部通过（lib 45 + `tests/adapters_extra.rs` 7 + `tests/audit.rs` 10 + `tests/badge.rs` 14 + `tests/entry_consistency.rs` 10 + `tests/evidence.rs` 12 + `tests/file_safety.rs` 7 + `tests/gate_truth.rs` 10 + `tests/import_confidence.rs` 17 + `tests/link.rs` 19 + `tests/loops.rs` 3 + `tests/mcp_tools.rs` 5 + `tests/pipeline.rs` 4 + `tests/plan_version.rs` 5 + `tests/policy.rs` 15 + `tests/quality.rs` 13 + `tests/rewrite.rs` 27 + `tests/structure.rs` 4 + `tests/studio.rs` 5 + `tests/studio_file.rs` 4 + `tests/tsconfig_alias.rs` 7）：
+`cargo test` 共 **250 个测试**全部通过（lib 45 + `tests/adapters_extra.rs` 7 + `tests/audit.rs` 10 + `tests/badge.rs` 14 + `tests/entry_consistency.rs` 10 + `tests/evidence.rs` 14 + `tests/file_safety.rs` 7 + `tests/gate_truth.rs` 10 + `tests/import_confidence.rs` 17 + `tests/link.rs` 19 + `tests/loops.rs` 3 + `tests/mcp_tools.rs` 5 + `tests/pipeline.rs` 4 + `tests/plan_version.rs` 5 + `tests/policy.rs` 15 + `tests/quality.rs` 13 + `tests/rewrite.rs` 29 + `tests/structure.rs` 4 + `tests/studio.rs` 5 + `tests/studio_evidence.rs` 3 + `tests/studio_file.rs` 4 + `tests/tsconfig_alias.rs` 7）：
 
-- **证据链投影（A3，2026-12-31）**：`atlas evidence` 只读生成 EvidenceBundle（`schemaVersion:"1"`, `kind:"autoatlas.evidence"`；root → module → finding；`evidence[]`/`gaps[]`/`unknowns[]`）；demo → 25 nodes / 10 evidence / 1 gap；`--run <id>` 支持 attempt 节点与相邻 attempt 序列比较（旧 run 无 before 快照 → 不伪造 diff）；`--out`/`--json`/人读；成功 exit0，坏 artifacts exit2；不修改 artifacts。新 `tests/evidence.rs` 12 + lib 5；全量 243。
+- **证据链投影（A3，2026-12-31）**：`atlas evidence` 只读生成 EvidenceBundle（`schemaVersion:"1"`, `kind:"autoatlas.evidence"`；root → module → finding；`evidence[]`/`gaps[]`/`unknowns[]`）；demo → 25 nodes / 10 evidence / 1 gap；`--run <id>` 支持 attempt 节点与相邻 attempt 序列比较（旧 run 无 before 快照 → 不伪造 diff）；`--out`/`--json`/人读；成功 exit0，坏 artifacts exit2；不修改 artifacts。新 `tests/evidence.rs` 14 + lib 5；全量 250。
+- **证据链画布（B1/B2 + B3 后端，2026-12-31 深夜）**：`GET /api/evidence[?run=]`（same `autoatlas.evidence` v1；Studio 只读加载）；模块节点审计徽标（blocked/advisory/pass/unknown/not_run + finding 数；a11y text/aria）；检查器 **模块 → finding → 证据事件** 原生 button 折叠/展开、全部展开/收起、gaps、空态/错误重试、未记录对比显式提示；新 rewrite run 在 `attempts[].before/after` 记录真实 EvidenceSnapshot（verdict/blocking/advisory/findings 摘要/累计 changedFiles/verificationComplete；旧 run 兼容缺省 None）；`atlas evidence --run` 用真实 before/after → `attempt_before_after` comparison，旧 run 回退 attempt_sequence；不存 patch 文本、不伪造 diff。新 `tests/rewrite.rs` 29、`tests/evidence.rs` 14、`tests/studio_evidence.rs` 3；全量 **250**。截图 `studio/screenshots/29-node-audit.png`、`30-evidence-chain.png`。限制：UI 暂无 run 选择器/真实对比展示分支未 E2E；B3 快照仅摘要、无 patch/diff。
 
 - **导入置信度（T1-1，2026-12-31）**：`src/adapters/mask.rs` 词法掩码（注释/字符串内假 import 不再产生依赖；TS 动态 import/require 为 Medium；代码区 High）；`ImportConfidence` serde 默认 High；`gates.unresolvedImportConfidence: warn|block|off`（默认 warn；仅 High unresolved 走原 block 逻辑）；旧 181 tests 全绿，demo audit 数值不变；限制见 [docs/IMPORT_CONFIDENCE.md](docs/IMPORT_CONFIDENCE.md)。新增 `tests/import_confidence.rs` 17 + mask 单测 28（lib 40）。
 

@@ -2094,3 +2094,181 @@ fn in_place_structure_policy_tamper_is_violation_and_restores_policy_hash() {
     assert!(summary.contains("`.autoatlas/structure-policy.yaml`"));
     assert!(summary.contains("src/auth/client.js"));
 }
+
+// ===========================================================================
+// B3: real before/after EvidenceSnapshot recorded on each attempt
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// 28. a real fake-agent rewrite records before/after snapshots; evidence uses them
+// ---------------------------------------------------------------------------
+
+#[test]
+fn real_rewrite_attempt_records_before_after_evidence_snapshots() {
+    let repo = cycle_fixture();
+    let scripts = tempfile::tempdir().unwrap();
+    let evidence = scripts.path().join("evidence");
+    let script = agent_script(
+        scripts.path(),
+        r#"
+    fs.writeFileSync(path.join(process.cwd(), 'src', 'b.js'), "export function b() { return 42; }\n");
+    console.log('B3_SNAPSHOT_AGENT_FIXED_CYCLE');
+"#,
+    );
+    let cmd = agent_cmd(&script, &evidence);
+    let out = atlas(repo.path(), &["rewrite", ".", "--agent-cmd", &cmd, "--id", "b3-snapshot", "--max-attempts", "1", "--json"]);
+    assert_exit(&out, 0, "B3 snapshot rewrite");
+    let rec = parse_json(&out);
+    assert_eq!(rec["status"], "passed");
+    assert_eq!(rec["changedFiles"], json!(["src/b.js"]));
+    // stdout == run.json on disk, including the new optional snapshot fields.
+    let dir = run_dir(repo.path(), "b3-snapshot");
+    let on_disk = read_json(&dir.join("run.json"));
+    assert_eq!(on_disk, rec);
+    let a = &rec["attempts"][0];
+    assert!(a["before"].is_object(), "attempts[0].before missing: {a}");
+    assert!(a["after"].is_object(), "attempts[0].after missing: {a}");
+
+    // before = initial read-only preflight: the two-file cycle blocks, no cumulative changes yet.
+    let before = &a["before"];
+    assert_eq!(before["verdict"], "BLOCKED");
+    assert_eq!(before["blocking"], 1);
+    assert_eq!(before["advisory"], 0);
+    assert_eq!(before["verificationComplete"], true);
+    assert_eq!(before["changedFiles"], json!([]));
+    let bf = before["findings"].as_array().unwrap();
+    assert_eq!(bf.len(), 1, "initial preflight has exactly the cycle finding: {bf:?}");
+    assert_eq!(bf[0]["ruleId"], "cycles");
+    assert_eq!(bf[0]["severity"], "high");
+    assert_eq!(bf[0]["blocking"], true);
+    assert_eq!(bf[0]["file"], "src/a.js");
+    let fp = bf[0]["fingerprint"].as_str().unwrap();
+    assert!(fp.starts_with("cycle:") && fp.contains("src/a.js") && fp.contains("src/b.js"), "fingerprint: {fp}");
+    // Snapshot findings are summaries only: no message/evidence/source text is copied.
+    assert!(bf[0].get("message").is_none(), "snapshot must not copy finding messages: {bf:?}");
+    assert!(bf[0].get("evidence").is_none(), "snapshot must not copy finding evidence: {bf:?}");
+    assert!(bf[0].get("remediation").is_none());
+
+    // after = state after this attempt's verification: cycle fixed, changedFiles = cumulative diff.
+    let after = &a["after"];
+    assert_eq!(after["verdict"], "PASS");
+    assert_eq!(after["blocking"], 0);
+    assert_eq!(after["advisory"], 0);
+    assert_eq!(after["verificationComplete"], true);
+    assert_eq!(after["changedFiles"], json!(["src/b.js"]));
+    assert_eq!(rec["changedFiles"], after["changedFiles"], "run-level changedFiles matches the last after snapshot");
+    assert_eq!(after["findings"], json!([]));
+
+    // `atlas evidence --run` uses the recorded pair directly (end-to-end: real rewrite -> evidence).
+    let assess = atlas(repo.path(), &["assess", "."]);
+    assert_exit(&assess, 0, "assess artifacts for evidence");
+    let ev_new = atlas(repo.path(), &["evidence", ".", "--json", "--run", "b3-snapshot"]);
+    assert_exit(&ev_new, 0, "evidence on a snapshot run");
+    let bundle_new = parse_json(&ev_new);
+    let comps = bundle_new["comparisons"].as_array().unwrap();
+    assert_eq!(comps.len(), 1, "one attempt -> one real before/after comparison: {comps:?}");
+    assert_eq!(comps[0]["kind"], "attempt_before_after");
+    assert_eq!(comps[0]["id"], "compare:attempt:b3-snapshot:1:before-after");
+    assert_eq!(comps[0]["label"], "Attempt 1: before vs after");
+    assert_eq!(comps[0]["before"], before.clone(), "comparison.before must be the recorded snapshot verbatim");
+    assert_eq!(comps[0]["after"], after.clone(), "comparison.after must be the recorded snapshot verbatim");
+    let notes = comps[0]["notes"].as_str().unwrap();
+    assert!(notes.contains("Real before/after EvidenceSnapshot recorded by atlas rewrite"), "{notes}");
+    assert!(notes.contains("cumulative") && notes.contains("no patch text"), "{notes}");
+    assert!(comps[0].get("diff").is_none(), "no patch/diff text is invented");
+
+    // Legacy compatibility: an old run.json without before/after still deserializes into the
+    // current RunRecord (the two new fields default to None) and evidence still projects it,
+    // without inventing snapshots for the missing pair.
+    let mut legacy = rec.clone();
+    for attempt in legacy["attempts"].as_array_mut().unwrap() {
+        let obj = attempt.as_object_mut().unwrap();
+        obj.remove("before");
+        obj.remove("after");
+    }
+    let parsed: autoatlas::rewrite::RunRecord =
+        serde_json::from_value(legacy.clone()).expect("old run.json without before/after must still deserialize");
+    assert_eq!(parsed.status, "passed");
+    assert!(parsed.attempts[0].before.is_none(), "missing before defaults to None");
+    assert!(parsed.attempts[0].after.is_none(), "missing after defaults to None");
+    let legacy_dir = repo.path().join(".autoatlas/runs/b3-legacy");
+    fs::create_dir_all(&legacy_dir).unwrap();
+    fs::write(legacy_dir.join("run.json"), serde_json::to_string_pretty(&legacy).unwrap()).unwrap();
+    let ev_legacy = atlas(repo.path(), &["evidence", ".", "--json", "--run", "b3-legacy"]);
+    assert_exit(&ev_legacy, 0, "evidence on a legacy run without snapshots");
+    let bundle_legacy = parse_json(&ev_legacy);
+    let legacy_comps = bundle_legacy["comparisons"].as_array().unwrap();
+    assert_eq!(legacy_comps.len(), 0, "a single legacy attempt has no pair to compare; nothing is fabricated");
+    let legacy_text = serde_json::to_string(&bundle_legacy).unwrap();
+    assert!(!legacy_text.contains("attempt_before_after"));
+    assert!(!legacy_text.contains("EvidenceSnapshot"));
+}
+
+// ---------------------------------------------------------------------------
+// 29. retry: attempt 2's `before` is exactly attempt 1's `after`
+// ---------------------------------------------------------------------------
+
+#[test]
+fn retry_before_snapshot_is_previous_after_snapshot() {
+    let repo = cycle_fixture();
+    let scripts = tempfile::tempdir().unwrap();
+    let evidence = scripts.path().join("evidence");
+    let body = r#"
+    const b = path.join(process.cwd(), 'src', 'b.js');
+    if (attempt === '1') {
+      // Break the cycle but leave an unresolved import blocker for attempt 2.
+      fs.writeFileSync(b, "import { missing } from './missing.js';\nexport function b() { return missing(); }\n");
+    } else {
+      fs.writeFileSync(b, "export function b() { return 42; }\n");
+    }
+"#;
+    let script = agent_script(scripts.path(), body);
+    let cmd = agent_cmd(&script, &evidence);
+    let out = atlas(repo.path(), &["rewrite", ".", "--agent-cmd", &cmd, "--id", "b3-retry", "--max-attempts", "2", "--json"]);
+    assert_exit(&out, 0, "two-attempt retry with snapshots");
+    let rec = parse_json(&out);
+    assert_eq!(rec["status"], "passed");
+    let attempts = rec["attempts"].as_array().unwrap();
+    assert_eq!(attempts.len(), 2);
+    let a1 = &attempts[0];
+    let a2 = &attempts[1];
+
+    // Attempt 1: before = original cycle; after = the unresolved import introduced by the agent.
+    assert_eq!(a1["before"]["verdict"], "BLOCKED");
+    assert_eq!(a1["before"]["blocking"], 1);
+    assert_eq!(a1["before"]["changedFiles"], json!([]));
+    assert_eq!(a1["before"]["findings"][0]["ruleId"], "cycles", "before is the initial preflight: {}", a1["before"]);
+    assert_eq!(a1["after"]["verdict"], "BLOCKED");
+    assert_eq!(a1["after"]["blocking"], 1);
+    assert_eq!(a1["after"]["advisory"], 0);
+    assert_eq!(a1["after"]["changedFiles"], json!(["src/b.js"]));
+    let after1_findings = a1["after"]["findings"].as_array().unwrap();
+    assert_eq!(after1_findings.len(), 1, "attempt 1 after has only the new blocker: {after1_findings:?}");
+    assert_eq!(after1_findings[0]["ruleId"], "unresolvedImport");
+    assert_eq!(after1_findings[0]["blocking"], true);
+    assert_eq!(after1_findings[0]["file"], "src/b.js");
+    assert!(after1_findings[0]["fingerprint"].as_str().unwrap().contains("src/b.js"));
+
+    // Attempt 2: before is exactly the previous attempt's verified after state, with the
+    // same cumulative changedFiles; after is the fixed verified state.
+    assert_eq!(a2["before"], a1["after"], "attempt N's before snapshot must equal attempt N-1's after snapshot");
+    assert_eq!(a2["before"]["blocking"], 1);
+    assert_eq!(a2["before"]["findings"][0]["ruleId"], "unresolvedImport");
+    assert_eq!(a2["before"]["changedFiles"], a1["after"]["changedFiles"]);
+    assert_eq!(a2["after"]["verdict"], "PASS");
+    assert_eq!(a2["after"]["blocking"], 0);
+    assert_eq!(a2["after"]["advisory"], 0);
+    assert_eq!(a2["after"]["findings"], json!([]));
+    assert_eq!(a2["after"]["changedFiles"], json!(["src/b.js"]));
+    assert_eq!(a2["after"]["verificationComplete"], true);
+    assert_eq!(rec["finalVerdict"], a2["after"]["verdict"]);
+    assert_eq!(rec["changedFiles"], a2["after"]["changedFiles"]);
+
+    // No fabricated file diff and no trust regressions: the two attempts still pass all
+    // existing scope/policy checks (covered elsewhere) and snapshots are in run.json.
+    let on_disk = read_json(&run_dir(repo.path(), "b3-retry").join("run.json"));
+    assert_eq!(on_disk["attempts"][0]["before"], a1["before"]);
+    assert_eq!(on_disk["attempts"][0]["after"], a1["after"]);
+    assert_eq!(on_disk["attempts"][1]["before"], a2["before"]);
+    assert_eq!(on_disk["attempts"][1]["after"], a2["after"]);
+}

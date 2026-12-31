@@ -276,6 +276,74 @@ struct AttemptView {
     prompt_file: Option<String>,
     log_file: Option<String>,
     timed_out: Option<bool>,
+    /// B3: real before/after `EvidenceSnapshot` objects recorded by `atlas rewrite`.
+    /// Kept as raw `Value` here; they are validated field-by-field by
+    /// [`complete_snapshot`] and only then emitted verbatim as comparison `before` /
+    /// `after`. Missing on legacy run records -> `None` (no fabrication).
+    before: Option<Value>,
+    after: Option<Value>,
+}
+
+/// Typed validation view of one recorded `EvidenceSnapshot`. Every field is optional
+/// so a partial/hand-written snapshot can be detected without failing the whole run
+/// projection; the original `Value` is what gets emitted, never this view.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct SnapshotView {
+    verdict: Option<String>,
+    blocking: Option<usize>,
+    advisory: Option<usize>,
+    findings: Option<Vec<SnapshotFindingView>>,
+    changed_files: Option<Vec<String>>,
+    verification_complete: Option<bool>,
+}
+
+/// Typed validation view of `EvidenceSnapshot.findings[]` entries.
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct SnapshotFindingView {
+    fingerprint: Option<String>,
+    rule_id: Option<String>,
+    severity: Option<String>,
+    blocking: Option<bool>,
+    file: Option<String>,
+}
+
+/// A recorded snapshot is usable as BEFORE/AFTER evidence only when all required
+/// fields are present with the right types and it does not say verification was
+/// incomplete. Absent optional fields are tolerated; anything missing required data
+/// makes the snapshot *not recorded* — the caller falls back, it never fills gaps.
+fn complete_snapshot(value: &Value) -> Option<SnapshotView> {
+    let snapshot: SnapshotView = serde_json::from_value(value.clone()).ok()?;
+    if snapshot.verdict.is_none()
+        || snapshot.blocking.is_none()
+        || snapshot.advisory.is_none()
+        || snapshot.changed_files.is_none()
+    {
+        return None;
+    }
+    if snapshot.verification_complete == Some(false) {
+        return None;
+    }
+    for finding in snapshot.findings.as_ref()? {
+        if finding.fingerprint.is_none()
+            || finding.rule_id.is_none()
+            || finding.severity.is_none()
+            || finding.blocking.is_none()
+        {
+            return None;
+        }
+    }
+    Some(snapshot)
+}
+
+/// The recorded `(before, after)` snapshot pair for one attempt, if BOTH are complete.
+fn snapshot_pair(attempt: &AttemptView) -> Option<(&Value, &Value)> {
+    let before = attempt.before.as_ref()?;
+    let after = attempt.after.as_ref()?;
+    complete_snapshot(before)?;
+    complete_snapshot(after)?;
+    Some((before, after))
 }
 
 // ---------------------------------------------------------------------------
@@ -707,6 +775,9 @@ pub fn build_evidence(root: &Path, run_id: Option<&str>) -> Result<EvidenceBundl
         })?;
 
         let raw_attempts = run.attempts.unwrap_or_default();
+        // Whether this run contains at least one complete recorded before/after pair.
+        // Only used to word the legacy fallback note precisely in mixed runs.
+        let run_has_snapshot = raw_attempts.iter().any(|a| snapshot_pair(a).is_some());
         let mut prev_snapshot: Option<Value> = None;
         let mut prev_number: Option<usize> = None;
 
@@ -800,33 +871,65 @@ pub fn build_evidence(root: &Path, run_id: Option<&str>) -> Result<EvidenceBundl
                 }
             }
 
-            // Comparison with the previous attempt: only the fields recorded
-            // on both attempts (status / verdict / blocking / advisory counts).
-            // No before/after workspace snapshot is manufactured; file diffs
-            // are explicitly out of scope for legacy run records.
-            let snapshot = json!({
-                "attempt": number,
-                "status": status,
-                "verdict": a.verdict.as_deref(),
-                "blocking": a.blocking_count,
-                "advisory": a.advisory_count,
-            });
-            if let (Some(prev), Some(pn)) = (prev_snapshot.take(), prev_number.take()) {
+            // ---- comparisons -----------------------------------------------------
+            // B3 snapshot-first rule:
+            //   * attempt has a complete recorded `before` + `after` EvidenceSnapshot pair
+            //     -> one `attempt_before_after` comparison carrying those recorded values
+            //        verbatim (before = state at start of attempt, after = after its
+            //        verification). No attempt_sequence is emitted for this attempt.
+            //   * otherwise (legacy run, or an incomplete/missing snapshot pair) -> the
+            //     existing adjacent-attempt `attempt_sequence` comparison of the fields
+            //     recorded on both attempts. Nothing is inferred or back-filled.
+            let before_after = snapshot_pair(a);
+            if let Some((before_value, after_value)) = before_after {
+                let cmp_base = format!("compare:attempt:{req_id}:{number}:before-after");
+                let cmp_id = unique_id(&cmp_base, &mut used_cmp_ids);
+                comparisons.push(Comparison {
+                    id: cmp_id,
+                    kind: "attempt_before_after".to_string(),
+                    label: format!("Attempt {}: before vs after", number),
+                    before: Some(before_value.clone()),
+                    after: Some(after_value.clone()),
+                    notes: Some(
+                        "Real before/after EvidenceSnapshot recorded by atlas rewrite for this attempt (not inferred). before = state at the start of the attempt (attempt 1: initial preflight; later attempts: the previous verification); after = state after this attempt's verification. verdict/blocking/advisory/finding summaries/changedFiles are recorded values. changedFiles is cumulative relative to the run base (isolated: source project; in-place: pre-run backup), not a per-attempt patch; no patch text or file content is reconstructed."
+                            .to_string(),
+                    ),
+                });
+            } else if let (Some(prev), Some(pn)) = (prev_snapshot.take(), prev_number.take()) {
+                let snapshot = json!({
+                    "attempt": number,
+                    "status": status,
+                    "verdict": a.verdict.as_deref(),
+                    "blocking": a.blocking_count,
+                    "advisory": a.advisory_count,
+                });
                 let cmp_base = format!("compare:attempt:{req_id}:{pn}->{number}");
                 let cmp_id = unique_id(&cmp_base, &mut used_cmp_ids);
+                let notes = if run_has_snapshot {
+                    "Compares only fields recorded on both attempts in run.json (status, verdict, blocking/advisory counts). This attempt has no complete before/after EvidenceSnapshot pair, so no file diff is inferred."
+                } else {
+                    // Legacy run note kept verbatim for backward-compatible output.
+                    "Compares only fields recorded on both attempts in run.json (status, verdict, blocking/advisory counts). No before/after workspace snapshot exists for this legacy run, so no file diff is inferred."
+                };
                 comparisons.push(Comparison {
                     id: cmp_id,
                     kind: "attempt_sequence".to_string(),
                     label: format!("Attempt {} vs Attempt {}", number, pn),
                     before: Some(prev),
-                    after: Some(snapshot.clone()),
-                    notes: Some(
-                        "Compares only fields recorded on both attempts in run.json (status, verdict, blocking/advisory counts). No before/after workspace snapshot exists for this legacy run, so no file diff is inferred."
-                            .to_string(),
-                    ),
+                    after: Some(snapshot),
+                    notes: Some(notes.to_string()),
                 });
             }
-            prev_snapshot = Some(snapshot);
+            // Keep the legacy "current attempt fields" cursor up to date even when this
+            // attempt emitted a snapshot comparison: a later legacy attempt can still
+            // compare its recorded fields against the previous attempt.
+            prev_snapshot = Some(json!({
+                "attempt": number,
+                "status": status,
+                "verdict": a.verdict.as_deref(),
+                "blocking": a.blocking_count,
+                "advisory": a.advisory_count,
+            }));
             prev_number = Some(number);
 
             attempt_nodes.push(NodeAudit {
