@@ -73,6 +73,20 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Read-only evidence-chain projection from existing assessment artifacts
+    Evidence {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Emit the EvidenceBundle as JSON on stdout
+        #[arg(long)]
+        json: bool,
+        /// Write the pretty-printed EvidenceBundle JSON to this file (parent directories are created)
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+        /// Also project the recorded attempts of this run id from .autoatlas/runs/<ID>/run.json
+        #[arg(long, value_name = "ID")]
+        run: Option<String>,
+    },
     /// Render a deterministic shields-style SVG verdict badge
     Badge {
         /// Repository to audit (default: current directory); not allowed with --from-json
@@ -284,6 +298,30 @@ fn run(cli: Cli) -> Result<i32> {
                 print!("{}", summary.render_text());
             }
             Ok(summary.exit_code())
+        }
+        Commands::Evidence { path, json, out, run } => {
+            let root = resolved(&path);
+            // Read-only projection: reads existing artifacts only; never runs an
+            // agent or configured commands and never writes assessment artifacts.
+            let bundle = autoatlas::evidence::build_evidence(&root, run.as_deref())?;
+            let pretty = autoatlas::evidence::to_pretty_json(&bundle)?;
+            // --out is the only write this command can perform (explicit user target).
+            if let Some(file) = out.as_ref() {
+                if let Some(parent) = file.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+                    }
+                }
+                fs::write(file, format!("{pretty}\n").as_bytes()).with_context(|| format!("writing {}", file.display()))?;
+            }
+            if json {
+                println!("{pretty}");
+            } else {
+                print!("{}", autoatlas::evidence::render_text(&bundle));
+            }
+            // A reporter, not a gate: producing evidence is success (exit 0)
+            // regardless of verdict. Input/IO problems bubble up as exit 2.
+            Ok(0)
         }
         Commands::Badge { path, out, from_json } => {
             let input = match from_json {

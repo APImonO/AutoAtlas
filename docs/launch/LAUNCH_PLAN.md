@@ -54,7 +54,7 @@
 - **B 站动态 / 小红书**（短版；只发一次，不刷链接；平台不允许外链时用仓库名引导）。本会话可用 bili 工具时按其权限/主人确认规则执行；**无凭据的渠道只在方案中列为待发**。
 
 ### Day 3–7（证据驱动第二轮，不重复首帖）
-- 发布 `docs/TRUST_BENCHMARKS.md` 的数据解读：226 本地测试、strict gate 真值表、Trust Guard 篡改实测、file 409 实测；明确「非第三方 benchmark、无真实 LLM E2E」。
+- 发布 `docs/TRUST_BENCHMARKS.md` 的数据解读：243 本地测试、strict gate 真值表、Trust Guard 篡改实测、file 409 实测；明确「非第三方 benchmark、无真实 LLM E2E」。
 - 用真实 issue/反馈驱动一篇 "What we learned from trying to make AI PRs prove their diff"；只写真实发生的事。
 - 如拿到用户提供的真实 agent CLI，再做 T1-3 的真实 agent 录制（plan.md）；没有就继续标 ⚠。
 

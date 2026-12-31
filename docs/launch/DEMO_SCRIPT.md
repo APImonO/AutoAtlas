@@ -71,5 +71,5 @@ commands:
 
 ## 6. 收尾（30 秒）
 - 链接：源 <https://github.com/APImonO/AutoAtlas> · 下载 <https://github.com/APImonO/AutoAtlas-releases/releases>
-- 诚实边界：226 本地测试；无真实 LLM E2E；Guardian runner / MCP 客户端未实测；Apache-2.0。
+- 诚实边界：243 本地测试；无真实 LLM E2E；Guardian runner / MCP 客户端未实测；Apache-2.0。
 - 行动：`atlas audit <你的仓库>`，把最烦的误报/最缺的证据发 issue。

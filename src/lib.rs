@@ -4,6 +4,7 @@ pub mod assess;
 pub mod audit;
 pub mod badge;
 pub mod config;
+pub mod evidence;
 pub mod graph;
 pub mod link;
 pub mod mcp;

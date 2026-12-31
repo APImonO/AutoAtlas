@@ -7,8 +7,9 @@
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| 全量 `cargo test` | **226 passed / 0 failed** | 22 个 result 行（lib + 集成 + doc-tests）；见下 |
+| 全量 `cargo test` | **243 passed / 0 failed** | 23 个 result 行（lib + 集成 + doc-tests）；见下 |
 | `tests/import_confidence.rs` + `src/adapters/mask.rs` 单测 | 17 + 28 | T1-1：注释/字符串假 import、High/Medium 置信度、warn/block/off、旧 JSON 兼容、每语言真 import 反向测试 |
+| `tests/evidence.rs` + evidence lib 单测 | 12 + 5 | A3：EvidenceBundle root→module→finding、gaps、unknowns、--run attempts/comparisons、--out/--json、坏 artifacts exit2 |
 | `tests/rewrite.rs` | 27 | Auto Rewrite：隔离/in-place/重试/预算/Trust Guard/SARIF 快照等 |
 | `tests/gate_truth.rs` | 10 | strict 真值表、evidence coverage、entry parity 兼容 |
 | `tests/entry_consistency.rs` | 10 | CLI/MCP/Studio/rewrite 的 runCommands/SARIF 一致性 |
@@ -20,7 +21,7 @@
 | `tests/mcp_tools.rs` | 5 | raw stdio 10 工具、compile_structure/policy/plans/runs |
 | `tests/tsconfig_alias.rs` / `adapters_extra.rs` / 其它 | 7 / 7 / … | TS paths/baseUrl；Go/Rust/C# fixtures；loops/structure/pipeline |
 
-**构成**：`cargo test` 全量 226（lib 40 + 各集成测试；其中 T1-1 新增 45 = mask 单测 28 + `tests/import_confidence.rs` 17）。该数字是本地测试数，不代表覆盖了真实仓库的所有边角，也不代表第三方安全审计。
+**构成**：`cargo test` 全量 243（lib 45 + 各集成测试；其中 T1-1 新增 45 = mask 单测 28 + `tests/import_confidence.rs` 17；A3 evidence 新增 17 = 12 集成 + 5 单测）。该数字是本地测试数，不代表覆盖了真实仓库的所有边角，也不代表第三方安全审计。
 
 ## 2. 可复现的手测（lead 实跑）
 
