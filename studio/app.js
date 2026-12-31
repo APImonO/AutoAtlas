@@ -111,6 +111,10 @@
   var evidenceSeq = 0; // task-33: invalidates in-flight /api/evidence when state reloads
   var runsSeq = 0; // task-35: invalidates in-flight /api/runs
   var evidenceUi = { expanded: new Set() }; // task-33: session-only collapsed/expanded evidence chain state
+  var reviewDrafts = new Map(); // task-36: nodeId -> { state, note } in-memory draft (kept across module/run switches; cleared on success / state reload)
+  var reviewErrors = new Map(); // task-36: nodeId -> last inline POST /api/review error (draft is kept for retry)
+  var reviewSaving = null; // task-36: nodeId whose review POST is in flight (controls disabled meanwhile)
+  var reviewSeq = 0; // task-36: invalidates an in-flight review completion after a full state reload
 
   // ── derivation ─────────────────────────────────────────────────────────────
   function derive(raw) {
@@ -2113,7 +2117,7 @@
       html += '<div class="ev-snap"><div class="ev-snap-label">node.before / node.after（节点记录）</div><pre class="ev-json">' + esc(evJson({ before: hasBefore ? node.before : null, after: hasAfter ? node.after : null })) + '</pre></div>';
     }
     if (node.review !== undefined && node.review !== null) html += '<div class="ev-snap"><div class="ev-snap-label">review（人工审阅记录）</div><pre class="ev-json">' + esc(evJson(node.review)) + '</pre></div>';
-    else html += '<div class="ev-notrecorded" data-ev-notrecorded="review">review：未记录（not recorded）· B4 人审仍待接入</div>';
+    else html += '<div class="ev-notrecorded" data-ev-notrecorded="review">review：未记录（not recorded）</div>';
     return html;
   }
   // ── task-35: real before/after comparisons (B3 attempt_before_after + legacy attempt_sequence) ──
@@ -2296,6 +2300,141 @@
     }).join('') + '</dl></div>';
     return html;
   }
+  // ── task-36: B4 human review annotations (POST /api/review; local human input, never changes gate verdict) ──
+  function currentReviewOf(node) { return node && node.review && typeof node.review === 'object' && !Array.isArray(node.review) ? node.review : null; }
+  function reviewDraftFor(node) {
+    var id = node && node.id;
+    if (!id) return { state: '', note: '' };
+    if (reviewDrafts.has(id)) return reviewDrafts.get(id);
+    var r = currentReviewOf(node);
+    var st = r && (r.state === 'approved' || r.state === 'rejected' || r.state === 'needs_work') ? r.state : '';
+    var nt = r && typeof r.note === 'string' ? r.note : '';
+    return { state: st, note: nt };
+  }
+  function selectedEvidenceNodeForReview() {
+    if (!D || !state.selected) return null;
+    var mod = D.moduleByPath.get(state.selected);
+    if (!mod) return null;
+    var mt = matchEvidenceModule(mod);
+    return mt && mt.node ? mt.node : null;
+  }
+  function evidenceReviewStateBadgeHtml(review) {
+    if (!review) return '<span class="ev-review-state-badge is-unreviewed" data-review-current="unreviewed">未审阅 <span class="ev-rv-en">unreviewed</span></span>';
+    var st = typeof review.state === 'string' && review.state ? review.state : 'unknown';
+    var cls = /^(approved|rejected|needs_work)$/.test(st) ? st : 'unknown';
+    return '<span class="ev-review-state-badge is-' + cls + '" data-review-current="' + esc(st) + '">' + esc(st) + '</span>';
+  }
+  function evidenceReviewDetailHtml(review) {
+    if (!review) return '<div class="ev-rv-empty">尚无人工审阅记录（未审阅）。</div>';
+    var h = '';
+    if (typeof review.note === 'string' && review.note.length) h += '<div class="ev-rv-line"><span class="ev-rv-k">note</span><span class="ev-rv-note-text">' + esc(review.note) + '</span></div>';
+    else h += '<div class="ev-rv-line"><span class="ev-rv-k">note</span><span class="ev-rv-missing">未记录（not recorded）</span></div>';
+    if (typeof review.at === 'string' && review.at.length) h += '<div class="ev-rv-line"><span class="ev-rv-k">at</span><code class="ev-rv-at">' + esc(review.at) + '</code></div>';
+    else h += '<div class="ev-rv-line"><span class="ev-rv-k">at</span><span class="ev-rv-missing">未记录（not recorded）</span></div>';
+    var known = { state: 1, note: 1, at: 1 };
+    Object.keys(review).sort().forEach(function (k) { if (known[k]) return; var v = review[k]; if (v === undefined) return; h += '<div class="ev-rv-line"><span class="ev-rv-k">' + esc(k) + '</span><code>' + esc(typeof v === 'object' ? evJson(v) : String(v)) + '</code></div>'; });
+    return h;
+  }
+  function evidenceReviewHtml(node) {
+    if (!node || !node.id) return '';
+    var review = currentReviewOf(node);
+    var draft = reviewDraftFor(node);
+    var curState = review ? (typeof review.state === 'string' && review.state ? review.state : 'unknown') : 'unreviewed';
+    var saving = reviewSaving !== null;
+    var thisSaving = reviewSaving === node.id;
+    var err = reviewErrors.get(node.id) || '';
+    var gaps = state.evidence && Array.isArray(state.evidence.gaps) ? state.evidence.gaps : [];
+    var unreadable = gaps.some(function (g) { return g && g.kind === 'reviews_unreadable'; });
+    var h = '<section class="ev-review" id="ev-review" data-ev-review-node="' + esc(node.id) + '" data-review-current="' + esc(curState) + '" data-review-draft="' + esc(draft.state || '') + '" aria-label="人工审阅（只记录，不改变 gate verdict）">';
+    h += '<div class="ev-subhead"><span>人工审阅</span><span class="sec-hint">B4 · 只记录</span></div>';
+    h += '<div class="ev-review-disclaimer">' + icon('info') + '<span>人工审阅：只记录，不改变 gate verdict（仍以评估/门禁为准）。</span></div>';
+    h += '<div class="ev-review-current"><div class="ev-rv-current-top"><span class="ev-rv-k">当前审阅</span>' + evidenceReviewStateBadgeHtml(review) + '</div>' + evidenceReviewDetailHtml(review) + '</div>';
+    if (unreadable) h += '<div class="ev-rv-unreadable">' + icon('warning') + '<span>reviews_unreadable：人审存储无法读取，当前审阅显示可能不完整（见 gaps）。</span></div>';
+    h += '<div class="ev-rv-form" role="group" aria-labelledby="ev-rv-form-label">';
+    h += '<div class="ev-rv-form-label" id="ev-rv-form-label">选择审阅状态 <span class="ev-rv-form-hint">（点击选择；显式保存后生效，不会自动提交）</span></div>';
+    h += '<div class="ev-rv-states" role="group" aria-label="审阅状态（草稿）">';
+    [['approved', '通过'], ['rejected', '拒绝'], ['needs_work', '需修改'], ['unreviewed', '清除']].forEach(function (pair) {
+      var k = pair[0];
+      h += '<button type="button" class="ev-rv-state-btn is-' + k + '" data-action="review-pick-state" data-review-state="' + k + '" data-focus-key="review:state:' + k + '" aria-pressed="' + (draft.state === k) + '"' + (saving ? ' disabled' : '') + ' title="选择 ' + k + '（草稿；点击保存后才生效）"><span>' + pair[1] + '</span><span class="ev-rv-en">' + k + '</span></button>';
+    });
+    h += '</div>';
+    var noteDisabled = saving || draft.state === 'unreviewed';
+    h += '<label class="ev-rv-note-label" for="review-note">备注 note（可选，最多 4000 字）</label>';
+    h += '<textarea id="review-note" class="ev-rv-note" rows="3" maxlength="4000" aria-describedby="ev-rv-count ev-rv-note-hint" placeholder="人审备注（可为空；随审阅记录保存）"' + (noteDisabled ? ' disabled' : '') + '>' + esc(draft.note || '') + '</textarea>';
+    var cnt = Array.from(draft.note || '').length;
+    h += '<div class="ev-rv-meta"><span id="ev-rv-count" class="ev-rv-count">' + cnt + ' / 4000</span><span id="ev-rv-note-hint" class="ev-rv-note-hint">' + (draft.state === 'unreviewed' ? '清除会移除该节点的 state/note/at；note 不提交。' : (draft.state ? '空 note 合法；不会自动保存。' : '先选择审阅状态；不会自动保存。')) + '</span></div>';
+    h += '<div class="ev-rv-actions"><button type="button" id="review-save" class="btn btn-sm ev-rv-save' + (draft.state === 'unreviewed' ? ' is-clear' : '') + '" data-action="review-save" data-focus-key="review:save" aria-label="' + (draft.state === 'unreviewed' ? '清除审阅记录' : '保存人审') + '"' + ((!draft.state || saving) ? ' disabled' : '') + '>' + (thisSaving ? '保存中…' : (draft.state === 'unreviewed' ? '清除审阅' : '保存人审')) + '</button>';
+    if (thisSaving) h += '<span class="ev-rv-saving" role="status" aria-live="polite">保存中…（不改变 verdict）</span>';
+    h += '</div>';
+    if (err) h += '<div class="ev-rv-error" id="ev-rv-error" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>人审保存失败</b><span class="ev-rv-error-msg">' + esc(err) + '</span><span class="ev-rv-error-hint">已保留当前状态选择与 note，可修正后重试。</span></div></div>';
+    h += '</div></section>';
+    return h;
+  }
+  function pickReviewState(desired) {
+    if (reviewSaving !== null) return;
+    if (desired !== 'approved' && desired !== 'rejected' && desired !== 'needs_work' && desired !== 'unreviewed') return;
+    var node = selectedEvidenceNodeForReview();
+    if (!node) return;
+    var cur = reviewDraftFor(node);
+    reviewDrafts.set(node.id, { state: desired, note: cur.note || '' });
+    reviewErrors.delete(node.id);
+    renderInspector();
+  }
+  function handleReviewNoteInput(el) {
+    if (!el || el.id !== 'review-note') return;
+    var node = selectedEvidenceNodeForReview();
+    if (!node) return;
+    var cur = reviewDraftFor(node);
+    var text = String(el.value || '');
+    if (Array.from(text).length > 4000) { text = Array.from(text).slice(0, 4000).join(''); el.value = text; }
+    reviewDrafts.set(node.id, { state: cur.state || '', note: text });
+    if (reviewErrors.has(node.id)) reviewErrors.delete(node.id);
+    var cnt = document.getElementById('ev-rv-count');
+    if (cnt) cnt.textContent = Array.from(text).length + ' / 4000';
+  }
+  function applyReviewToEvidence(nodeId, review) {
+    var idx = getEvidenceIndex();
+    var node = idx ? idx.byId.get(nodeId) : null;
+    if (!node) return false;
+    if (review === null) { try { delete node.review; } catch (e) { node.review = undefined; } }
+    else node.review = review;
+    return true;
+  }
+  async function saveReviewForSelected() {
+    if (reviewSaving !== null) return;
+    var node = selectedEvidenceNodeForReview();
+    if (!node) return;
+    var nodeId = node.id;
+    var draft = reviewDraftFor(node);
+    if (!draft.state) return;
+    var actionState = draft.state;
+    var noteText = draft.note || '';
+    var seq = reviewSeq;
+    reviewSaving = nodeId;
+    reviewErrors.delete(nodeId);
+    renderInspector();
+    try {
+      var payload = { nodeId: nodeId, state: actionState };
+      if (actionState !== 'unreviewed') payload.note = noteText;
+      var res = await fetch('/api/review', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload) });
+      var data = null; try { data = await res.json(); } catch (e) { data = null; }
+      if (seq !== reviewSeq) { if (reviewSaving === nodeId) reviewSaving = null; return; }
+      if (!res.ok) throw new Error((data && data.error) ? String(data.error) : ('HTTP ' + res.status + (res.statusText ? ' ' + res.statusText : '')));
+      if (!data || data.ok !== true || data.nodeId !== nodeId) throw new Error('响应不符合 /api/review（需要 {ok:true, nodeId, review}）');
+      var rv = data.review;
+      if (rv !== null && (typeof rv !== 'object' || Array.isArray(rv) || typeof rv.state !== 'string')) throw new Error('响应 /api/review 的 review 字段不符合约定（应为 {state,note?,at?}|null）');
+      var applied = applyReviewToEvidence(nodeId, rv);
+      reviewDrafts.delete(nodeId); reviewErrors.delete(nodeId); reviewSaving = null;
+      if (applied) refreshEvidenceUI(); else await loadEvidence({ run: state.evidenceRun, silent: true });
+      showToast(actionState === 'unreviewed' ? '已清除人审：' + nodeId + '（只记录，不改变 verdict）' : '人审已保存：' + actionState + ' · ' + nodeId + '（只记录，不改变 verdict）', 'success');
+    } catch (err) {
+      if (seq === reviewSeq) {
+        reviewSaving = null;
+        reviewErrors.set(nodeId, (err && err.message) ? err.message : String(err));
+        renderInspector();
+      }
+    }
+  }
   function evidenceInspectorHtml(m) {
     if (state.connection !== 'api') return ''; // offline demo: no evidence API -> no fabricated audit, old demo untouched
     var html = '<div class="insp-section ev-section" id="evidence-section" data-ev-section="' + esc(m.path) + '" data-ev-run="' + esc(state.evidenceRun || '') + '">';
@@ -2340,6 +2479,10 @@
     // task-35: when a run bundle carries real comparisons, surface before/after right below the summary (before audit chain/gaps).
     if (earlyCompare) html += evidenceCompareHtml(node);
 
+    // task-36: B4 human review controls for the selected module node (only local annotation; never changes verdict/findings).
+    // For run bundles this comes right after the real before/after comparison, before the audit chain/gaps.
+    html += evidenceReviewHtml(node);
+
     html += '<div class="ev-subhead"><span>审计链</span><span class="ev-chain-flow">module → finding → evidence</span>' +
       (findings.length ? '<span class="ev-chain-actions"><button type="button" class="link-btn" data-action="evidence-expand-all" data-focus-key="ev:expand-all">全部展开</button><button type="button" class="link-btn" data-action="evidence-collapse-all" data-focus-key="ev:collapse-all">全部收起</button></span>' : '') + '</div>';
     if (!findings.length) {
@@ -2357,6 +2500,7 @@
           '<div class="ev-kv"><span>node</span><code>' + esc(fn.id) + '</code></div>' +
           (fn.path ? '<div class="ev-kv"><span>path</span><code>' + esc(fn.path) + '</code></div>' : '') +
           (fn.module ? '<div class="ev-kv"><span>module</span><code>' + esc(fn.module) + '</code></div>' : '') +
+          (currentReviewOf(fn) ? '<div class="ev-finding-review" data-ev-finding-review="' + esc(fn.id) + '"><div class="ev-fr-title">finding 人审（只读；编辑控件仅在模块级）</div><div class="ev-fr-badge">' + evidenceReviewStateBadgeHtml(currentReviewOf(fn)) + '</div>' + evidenceReviewDetailHtml(currentReviewOf(fn)) + '</div>' : '') +
           '<div class="ev-evidence-list">' + (evIds.length
             ? evIds.map(function (id) { var e = idx.byEvId.get(id); return e ? evidenceEventHtml(e) : '<div class="ev-missing">证据事件 <code>' + esc(id) + '</code> 未在 evidence[] 中找到（未编造）。</div>'; }).join('')
             : '<div class="ev-missing">此 finding 没有 evidenceIds（未记录任何证据事件；未编造）。</div>') + '</div>' +
@@ -2392,7 +2536,7 @@
     if (sel && !found) opts += '<option class="ev-run-option" value="' + esc(sel) + '" selected>run ' + esc(sel) + '（列表中未找到）</option>';
     var html = '<div class="ev-run-bar" data-ev-run-bar="' + esc(sel) + '">' +
       '<div class="ev-run-top"><label class="ev-run-label" for="ev-run-select">' + icon('history') + '<span>证据范围 / run</span></label><span class="ev-run-count">' + runs.length + ' 个 run</span></div>' +
-      '<select id="ev-run-select" class="ev-run-select" aria-label="选择审计证据范围：当前审计或某次 rewrite run" title="' + esc(sel || '当前审计（无 run）') + '">' + opts + '</select>';
+      '<select id="ev-run-select" class="ev-run-select" aria-label="选择审计证据范围：当前审计或某次 rewrite run" title="' + esc(sel || '当前审计（无 run）') + '"' + (reviewSaving !== null ? ' disabled' : '') + '>' + opts + '</select>';
     if (sel && found) {
       var bits = [];
       if (found.status !== undefined && found.status !== null) bits.push('<span>status <code>' + esc(String(found.status)) + '</code></span>');
@@ -2481,6 +2625,10 @@
       var val = String(t.value || '');
       if (val === state.evidenceRun && state.evidence && !state.evidenceError) return;
       loadEvidence({ run: val, clear: true });
+    });
+    document.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t && t.id === 'review-note') handleReviewNoteInput(t);
     });
   }
   function refreshEvidenceUI() {
@@ -4957,6 +5105,8 @@
       }
       case 'evidence-collapse-all': evidenceUi.expanded.clear(); renderInspector(); break;
       case 'evidence-reload': reloadEvidenceAndRuns({ successToast: true }); break;
+      case 'review-pick-state': pickReviewState(el && el.dataset ? el.dataset.reviewState : ''); break;
+      case 'review-save': saveReviewForSelected(); break;
       default: break;
     }
   }
@@ -5092,7 +5242,8 @@
     state.promptTabs = [];
     state.fileTabs = [];
     state.fileDocs = new Map();
-    evidenceSeq += 1; runsSeq += 1;
+    evidenceSeq += 1; runsSeq += 1; reviewSeq += 1;
+    reviewDrafts.clear(); reviewErrors.clear(); reviewSaving = null;
     state.evidence = null; state.evidenceError = ''; state.evidenceLoading = false; state.evidenceAt = 0;
     state.evidenceRun = '';
     state.runs = []; state.runsError = ''; state.runsLoading = false;

@@ -4,7 +4,7 @@
 > 取代：v2.0 的优先顺序与范围假设（v2.0 的“先修 CI → adapter 置信度 → 集成文档 → 桌面打包”已完成/调整，见 §2）
 > 原则：**可靠性与信任 > 功能数量；未实测标 ⚠；不伪造证据、不伪造发布。**
 >
-> **执行进度（2026-12-31 深夜 / 2027-01-01 凌晨）**：A1（T1-1/T1-2、Apache-2.0、226 tests、release 刷新）已交付；A3 `atlas evidence`（`src/evidence.rs`、`tests/evidence.rs` 14、单测 5、`docs/EVIDENCE_CHAIN.md`）已交付；A4 `docs/ARCHITECTURE.md` 已写、core 抽象为后续增量；**B1/B2/B3 已交付（含 UI）**：`GET /api/evidence[?run=]`、Studio 模块审计徽标 + 可折叠证据链检查器（E2E 36/36，截图 29/30）、rewrite 新 run 的 before/after EvidenceSnapshot（`attempts[].before/after`）、`atlas evidence --run` 的 `attempt_before_after` comparisons（旧 run 回退 attempt_sequence）、`GET /api/runs` run 列表 + Studio run 选择器 + 真实 before/after 对比展示（E2E runs-flow 17/17，截图 31）；全量 **251 tests**，release 重建 **00:20:06**；**尚未刷新 GitHub release 资产**（tag `v0.3.0-preview` 仍是 f364ecc / 226-test Apache 包；源码 main `e449511` 含 evidence/B1/B2/B3，与 release 二进制有差）。A2 CI 仍卡 **workflow scope 实际未生效**；A5 待用户提供 Gemini CLI 路径/命令。B4（人审持久化）/B5（app.js 证据逻辑进一步抽离）待做；下一步 C（可选自动提示词 + 审批式自动 rewrite，默认关闭）或先补 B4/B5。
+> **执行进度（2026-12-31 深夜 / 2027-01-01 凌晨）**：A1（T1-1/T1-2、Apache-2.0、226 tests、release 刷新）已交付；A3 `atlas evidence`（`src/evidence.rs`、`tests/evidence.rs` 14、单测 5、`docs/EVIDENCE_CHAIN.md`）已交付；A4 `docs/ARCHITECTURE.md` 已写、core 抽象为后续增量；**B1/B2/B3/B4 已交付（含 UI）**：`GET /api/evidence[?run=]`、Studio 模块审计徽标 + 可折叠证据链检查器（E2E 36/36，截图 29/30）、rewrite 新 run 的 before/after EvidenceSnapshot（`attempts[].before/after`）、`atlas evidence --run` 的 `attempt_before_after` comparisons（旧 run 回退 attempt_sequence）、`GET /api/runs` run 列表 + Studio run 选择器 + 真实 before/after 对比展示（E2E runs-flow 17/17，截图 31）；**B4 人审**：`POST /api/review` + `.autoatlas/reviews.json` + evidence `review` 合并 + Studio 人审控件（approved/rejected/needs_work/unreviewed + note；只记录、不改 verdict；真实 E2E review-flow 28/28、run 探针 6/6、stub 18/18，截图 32）；全量 **256 tests**，release 重建 **00:41:58**；**尚未刷新 GitHub release 资产**（tag `v0.3.0-preview` 仍是 f364ecc / 226-test Apache 包；源码 main 含 evidence/B1/B2/B3/B4，与 release 二进制有差）。A2 CI 仍卡 **workflow scope 实际未生效**；A5 待用户提供 Gemini CLI 路径/命令。B5（app.js 证据逻辑进一步抽离）待做；下一步 C（可选自动提示词 + 审批式自动 rewrite，默认关闭）或先补 B5。
 
 ---
 
@@ -52,14 +52,14 @@
 
 | 项 | 状态 |
 |---|---|
-| 测试 | **251 passed / 0 failed**（T1-1 置信度分级后；原 181 + 45 新增；lead 复核 exit 0） |
+| 测试 | **256 passed / 0 failed**（T1-1 置信度分级后；原 181 + 45 新增；lead 复核 exit 0） |
 | 已发布 | 源码 `APImonO/AutoAtlas`、分发 `APImonO/AutoAtlas-releases`、preview Release `v0.3.0-preview`；**许可证正在改为 Apache-2.0**（源码/分发/zip/Release 同步） |
 | T1-1 | ✅ adapters 置信度：`code_mask` 词法掩码、`ImportConfidence{High,Medium,Low}`、`ImportRef.confidence`、Medium/Low unresolved 默认 advisory、`gates.unresolvedImportConfidence: warn|block|off`；demo audit 数值不变（8 blocking / 4 cycles / 4 boundary / 0 unresolved / 4 languages）；限制见 `docs/IMPORT_CONFIDENCE.md` |
 | T1-2 | ✅ `docs/INTEGRATIONS.md` + `examples/integrations/{mcp.json,mcp.windows.json,github-action.yml,quality.strict.yaml}` |
 | CI | `.github/workflows/ci.yml` 仍只在本地：**最近一次复核 token 仍是 `gist, read:org, repo`，无 workflow scope**；待用户真正完成 `gh auth refresh -h github.com -s workflow` 后补推并看 runner |
 | 真实 agent | 本机 PATH 目前没有 gemini/opencode/claude/codex；用户将提供 Gemini CLI 的安装路径/调用命令；在拿到前真实 E2E 保持 ⚠ |
 | 发布/宣发 | 文档与 Release 已发；B 站 `bili_post` 被拒至 00:16:30（未发）；X 用户自己发；外部其他社区未发 |
-| WIP 处置 | 用户授权 lead 自行处理 → **保留 T1-1/T1-2 与 Apache 变更作为新基线**；不丢弃已通过 251 tests 的工作 |
+| WIP 处置 | 用户授权 lead 自行处理 → **保留 T1-1/T1-2 与 Apache 变更作为新基线**；不丢弃已通过 256 tests 的工作 |
 | 未做 | 证据链模型/画布、自动提示词、真实 runner 实测、真实 agent E2E、桌面安装包/单实例/原生选目录（不在本 4 周关键路径，后续可做） |
 
 ---
@@ -148,7 +148,7 @@ CLI 入口整理（兼容策略：先加 alias/help 分组，不直接删旧名�
 - 新增 `docs/ARCHITECTURE.md`（模块边界、依赖方向、core 抽象、证据流 data flow、哪些是稳定契约）。
 - 新增 `src/core/`（§3.1）；CLI/MCP/Studio 先接 evidence，再接 rewrite。
 - `studio/app.js`：新增证据链 UI 以独立命名空间/模块（如 `studio/evidence.js` 若构建欢迎；否则分块 + 明确边界）；本期不做全量拆包但**禁止继续把逻辑堆进一个大函数**；目标先把 app.js 的证据逻辑抽成独立文件（若 build/serve 可自动加载；否则至少明确 section）。
-- 测试：新证据 schema 单测 + 渲染/兼容测试；旧 251 tests 保持全绿。
+- 测试：新证据 schema 单测 + 渲染/兼容测试；旧 256 tests 保持全绿。
 
 ---
 
@@ -158,8 +158,8 @@ CLI 入口整理（兼容策略：先加 alias/help 分组，不直接删旧名�
 
 | ID | 任务 | 验收 |
 |---|---|---|
-| A1 | 收口 T1-1/T1-2 + Apache-2.0 全链路 + 重建 251-test 发布包 | 251 tests 绿；audit demo 数值不变；源码/分发/Release 的 LICENSE 都是 Apache-2.0；资产 hash 更新、下载校验一致 |
-| A2 | **CI 真实 runner**：用户完成 workflow 授权 → 推 `.github/workflows/ci.yml` → 看 run；失败就修并重跑 | `CI` workflow 绿；run URL + 结论写入 `docs/CI_AND_IDE.md` / `docs/TRUST_BENCHMARKS.md`；`cargo test` 在 runner 上全绿（≥251） |
+| A1 | 收口 T1-1/T1-2 + Apache-2.0 全链路 + 重建 256-test 发布包 | 256 tests 绿；audit demo 数值不变；源码/分发/Release 的 LICENSE 都是 Apache-2.0；资产 hash 更新、下载校验一致 |
+| A2 | **CI 真实 runner**：用户完成 workflow 授权 → 推 `.github/workflows/ci.yml` → 看 run；失败就修并重跑 | `CI` workflow 绿；run URL + 结论写入 `docs/CI_AND_IDE.md` / `docs/TRUST_BENCHMARKS.md`；`cargo test` 在 runner 上全绿（≥256） |
 | A3 | 证据模型 + `atlas evidence`（只读投影）：`src/core/evidence*`、稳定 JSON、缺数据 gaps；demo 与一个 run 的 fixture | `atlas evidence examples/polyglot-demo --json` 合法稳定；节点=finding/模块、证据引用存在；旧 artifacts 不变；新单测 |
 | A4 | 结构：`docs/ARCHITECTURE.md`、CLI 入口分组文档、`src/core` 先接 `audit`/`evidence`；一个调用方改用 core（另加兼容测试） | 架构图 + 实际代码调用链一致；旧 CLI 输出不变；无循环依赖 |
 | A5 | 真实 agent E2E（需用户 Gemini CLI 路径/命令）：demo 副本一次真实 rewrite 录制 | 文档记录时间/版本/命令/run.json 摘要；真实结果（成功或失败都如实写）；没有则保持 ⚠ 并说明阻塞 |
@@ -177,7 +177,7 @@ CLI 入口整理（兼容策略：先加 alias/help 分组，不直接删旧名�
 | B4 | 人工审阅控件（approved/rejected/needs_work + note，本地保存） | 审阅状态影响节点 review 展示；刷新后保留；不改 gate verdict |
 | B5 | 抽离 `studio/evidence` 逻辑（独立文件/命名空间），截图 | `node --check`；E2E 通过；截图 29+；`studio/README` 更新 |
 
-**B 阶段退出线**：B1–B3 必须；B4/B5 可并入下周但不跳；旧 251 tests + Studio 回归（flow/reliability）保持。
+**B 阶段退出线**：B1–B3 必须；B4/B5 可并入下周但不跳；旧 256 tests + Studio 回归（flow/reliability）保持。
 
 ### Phase C / Week 3 — 可选自动提示词 + 审批式自动 rewrite（should，带护栏）
 
@@ -192,7 +192,7 @@ CLI 入口整理（兼容策略：先加 alias/help 分组，不直接删旧名�
 
 ### Phase D / Week 4 — 发布、反馈、90 天目标（should；可与 B/C 并行小步）
 
-- 更新 README / TRUST_BENCHMARKS / launch posts：251+ tests、CI run URL、真实 agent 证据（如有）、证据链截图；明确未验证项。
+- 更新 README / TRUST_BENCHMARKS / launch posts：256+ tests、CI run URL、真实 agent 证据（如有）、证据链截图；明确未验证项。
 - 用户发 X；B 站到 00:16 后先试 bili 工具（若仍被拒就用户自己发）；V2EX/掘金/知乎等按用户后续授权。
 - 私聊 5–10 个真实目标用户（agent 用户/维护者/小团队），要 1 条最烦误报/最缺证据；开 issue 追踪。
 - 90 天指标：**50+ stars、5+ 外部 issue、1 个外部贡献/PR**；记录到 `docs/launch/METRICS.md`（只写真实数据，不刷）。
@@ -204,7 +204,7 @@ CLI 入口整理（兼容策略：先加 alias/help 分组，不直接删旧名�
 
 | 维度 | 当期标准 |
 |---|---|
-| 正确性 | `cargo test` 全绿且总数 ≥ 251 + 新增；`cargo build --release` exit 0；demo audit 数值不变 |
+| 正确性 | `cargo test` 全绿且总数 ≥ 256 + 新增；`cargo build --release` exit 0；demo audit 数值不变 |
 | 证据诚实 | 缺数据标 `unknown/not_recorded/gaps`；所有未验证项 ⚠ |
 | 画布 | 节点审计状态、分层可折叠、前后对比、review 状态 E2E；旧 Studio 回归通过 |
 | CI | 一旦授权：workflow 真跑绿；run URL 入档；不再让用户猜 |

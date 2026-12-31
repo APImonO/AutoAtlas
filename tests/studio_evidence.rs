@@ -166,6 +166,65 @@ fn evidence_http_route_matches_atlas_evidence_and_rejects_unknown_run() {
     }
 }
 
+fn http_post(port: u16, path: &str, body: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect studio");
+    stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let req = format!(
+        "POST {} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+        path, port, body.len(), body
+    );
+    stream.write_all(req.as_bytes()).unwrap();
+    stream.flush().unwrap();
+    let mut resp = String::new();
+    stream.read_to_string(&mut resp).unwrap();
+    let (head, body) = resp.split_once("\r\n\r\n").unwrap_or((&resp, ""));
+    let status = head.split_whitespace().nth(1).and_then(|s| s.parse::<u16>().ok()).unwrap_or(0);
+    (status, body.to_string())
+}
+
+#[test]
+fn review_http_route_persists_but_never_changes_gate_verdict() {
+    let tmp = temp_fixture();
+    let root = tmp.path();
+    let (mut child, port) = start_studio(root);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let (s, _) = http_get(port, "/api/state");
+        assert_eq!(s, 200);
+        let ev = evidence_value(root, None).unwrap();
+        let module_id = ev["nodes"].as_array().unwrap().iter()
+            .find(|n| n["kind"] == "module" && n["status"] == "blocked").unwrap()["id"].as_str().unwrap().to_string();
+        let body = serde_json::json!({"nodeId": module_id, "state": "approved", "note": "http review"}).to_string();
+        let (s, body) = http_post(port, "/api/review", &body);
+        assert_eq!(s, 200, "{}", body);
+        let r: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(r["ok"], true);
+        assert_eq!(r["review"]["state"], "approved");
+        assert_eq!(r["review"]["note"], "http review");
+        let (s, body) = http_get(port, "/api/evidence");
+        assert_eq!(s, 200);
+        let v: Value = serde_json::from_str(&body).unwrap();
+        let node = v["nodes"].as_array().unwrap().iter().find(|n| n["id"] == module_id).unwrap();
+        assert_eq!(node["review"]["state"], "approved");
+        assert_eq!(v["verdict"], "BLOCKED", "human review must not change the gate verdict");
+        assert!(root.join(".autoatlas/reviews.json").is_file());
+        // validation errors are 400 and keep the stored review
+        let (s, _) = http_post(port, "/api/review", &serde_json::json!({"nodeId": module_id, "state": "pass"}).to_string());
+        assert_eq!(s, 400);
+        // clearing removes it
+        let (s, body) = http_post(port, "/api/review", &serde_json::json!({"nodeId": module_id, "state": "unreviewed"}).to_string());
+        assert_eq!(s, 200, "{}", body);
+        let (_, body) = http_get(port, "/api/evidence");
+        let v: Value = serde_json::from_str(&body).unwrap();
+        let node = v["nodes"].as_array().unwrap().iter().find(|n| n["id"] == module_id).unwrap();
+        assert!(node.get("review").is_none(), "cleared review omitted");
+    }));
+    let _ = child.kill();
+    let _ = child.wait();
+    if let Err(p) = result {
+        std::panic::resume_unwind(p);
+    }
+}
+
 #[test]
 fn runs_summary_lists_newest_first_skips_malformed_and_reports_snapshot_counts() {
     let tmp = tempfile::tempdir().unwrap();

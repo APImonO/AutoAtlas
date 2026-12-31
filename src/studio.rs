@@ -203,6 +203,15 @@ struct FileWriteRequest {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReviewRequest {
+    node_id: String,
+    state: String,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct FileRestoreRequest {
     path: String,
     backup: String,
@@ -912,6 +921,20 @@ fn handle_connection(mut stream: TcpStream, root: &Path, studio_dir: &Path) -> R
             match state_value_with_options(root, &options) {
                 Ok(v) => respond_json(&mut stream, 200, &v)?,
                 Err(e) => respond_json(&mut stream, 500, &json!({"error": format!("{:#}", e)}))?,
+            }
+        }
+        ("POST", "/api/review") => {
+            // B4: human review annotation (does NOT change gate verdict). Stored in
+            // .autoatlas/reviews.json; the evidence projection merges it onto nodes.
+            let req: ReviewRequest = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(e) => {
+                    return respond_json(&mut stream, 400, &json!({"error": format!("bad request JSON: {}", e)}));
+                }
+            };
+            match crate::review::set_review(root, &req.node_id, &req.state, req.note.as_deref()) {
+                Ok(v) => respond_json(&mut stream, 200, &v)?,
+                Err(e) => respond_json(&mut stream, 400, &json!({"error": format!("{:#}", e)}))?,
             }
         }
         ("GET", "/api/runs") => {

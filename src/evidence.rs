@@ -1015,6 +1015,28 @@ pub fn build_evidence(root: &Path, run_id: Option<&str>) -> Result<EvidenceBundl
     nodes.extend(findings_nodes);
     nodes.extend(attempt_nodes);
 
+    // ---- Human review annotations (B4): stored separately, merged only here ----
+    // Reviews never change verdict/findings; a malformed store is surfaced as a gap and
+    // the rest of the projection remains usable.
+    match crate::review::load_reviews(root) {
+        Ok(reviews) => {
+            for node in nodes.iter_mut() {
+                if let Some(r) = reviews.get(&node.id) {
+                    node.review = Some(serde_json::to_value(r)?);
+                }
+            }
+        }
+        Err(e) => {
+            let id = unique_id("gap:reviews-unreadable", &mut used_gap_ids);
+            gaps.push(Gap {
+                id,
+                kind: "reviews_unreadable".to_string(),
+                message: format!("reviews.json could not be read: {:#}", e),
+                node_id: None,
+            });
+        }
+    }
+
     evidence.sort_by(|a, b| a.id.cmp(&b.id));
     comparisons.sort_by(|a, b| a.id.cmp(&b.id));
     gaps.sort_by(|a, b| a.id.cmp(&b.id));

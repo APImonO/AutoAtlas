@@ -12,6 +12,7 @@ pub mod model;
 pub mod policy;
 pub mod prompt;
 pub mod quality;
+pub mod review;
 pub mod rewrite;
 pub mod structure;
 pub mod studio;
