@@ -148,6 +148,55 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Evidence-driven deterministic prompt draft (read-only by default; --write only drafts; --apply --expect-hash --yes activates one)
+    AutoPrompt {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Draft id (default: auto-<first 12 hex of evidenceHash>)
+        #[arg(long, value_name = "ID")]
+        id: Option<String>,
+        /// Emit the draft (or applied record) JSON on stdout
+        #[arg(long)]
+        json: bool,
+        /// Write the draft to .autoatlas/auto/prompts/<ID>.md + <ID>.json only; active prompts are never touched and no agent runs
+        #[arg(long)]
+        write: bool,
+        /// Activate an existing reviewed draft by copying it to .autoatlas/prompts/<ID>.md (requires --expect-hash and --yes; no agent runs)
+        #[arg(long, value_name = "ID")]
+        apply: Option<String>,
+        /// Exact sha256 of the reviewed draft prompt; required with --apply
+        #[arg(long = "expect-hash", value_name = "HASH")]
+        expect_hash: Option<String>,
+        /// Explicit human confirmation for --apply (writes the active prompt)
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Approval-gated local auto rewrite: requires --approve ID:HASH matching both the current draft and its already-applied active prompt; local/isolated only
+    AutoRewrite {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Explicit approval: <ID>:<HASH> where HASH is the exact current draft / active prompt sha256
+        #[arg(long, value_name = "ID:HASH")]
+        approve: String,
+        /// Shell command for a local CLI coding agent; the prompt is written to stdin. Falls back to ATLAS_AGENT_CMD. The run is always isolated and never allowed out of SCOPE.
+        #[arg(long = "agent-cmd", value_name = "SHELL_CMD")]
+        agent_cmd: Option<String>,
+        /// Maximum agent attempts (1..=5; default 2)
+        #[arg(long = "max-attempts", default_value_t = 2)]
+        max_attempts: usize,
+        /// Whole-run wall-clock budget in seconds (must be > 0 and <= 3600; default 900)
+        #[arg(long = "max-total-seconds", default_value_t = 900.0, value_name = "SECS")]
+        max_total_seconds: f64,
+        /// Fail closed when more than this many files change (1..=200; default 20)
+        #[arg(long = "max-changed-files", default_value_t = 20, value_name = "N")]
+        max_changed_files: usize,
+        /// Also execute quality.yaml commands during preflight and every verification
+        #[arg(long = "run-commands")]
+        run_commands: bool,
+        /// Print run.json to stdout instead of the human summary
+        #[arg(long)]
+        json: bool,
+    },
     /// Auto-generate a task card and prompt
     Prompt {
         #[arg(default_value = ".")]
@@ -463,6 +512,28 @@ fn run(cli: Cli) -> Result<i32> {
                 json,
             };
             autoatlas::rewrite::run_rewrite(&root, &options)
+        }
+        Commands::AutoPrompt { path, id, json, write, apply, expect_hash, yes } => {
+            let root = resolved(&path);
+            autoatlas::auto_prompt::run_auto_prompt(
+                &root,
+                &autoatlas::auto_prompt::AutoPromptOptions { id, json, write, apply, expect_hash, yes },
+            )
+        }
+        Commands::AutoRewrite { path, approve, agent_cmd, max_attempts, max_total_seconds, max_changed_files, run_commands, json } => {
+            let root = resolved(&path);
+            autoatlas::auto_prompt::run_auto_rewrite(
+                &root,
+                &autoatlas::auto_prompt::AutoRewriteOptions {
+                    approve,
+                    agent_cmd,
+                    max_attempts,
+                    max_total_seconds,
+                    max_changed_files,
+                    run_commands,
+                    json,
+                },
+            )
         }
         Commands::Prompt { path, goal, modules, scopes, id, max_context_chars, print } => {
             let root = resolved(&path);

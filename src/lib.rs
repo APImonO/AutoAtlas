@@ -2,6 +2,7 @@ pub mod adapters;
 pub mod analyze;
 pub mod assess;
 pub mod audit;
+pub mod auto_prompt;
 pub mod badge;
 pub mod config;
 pub mod evidence;

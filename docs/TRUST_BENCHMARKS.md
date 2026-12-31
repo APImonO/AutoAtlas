@@ -7,10 +7,11 @@
 
 | 套件 | 数量 | 覆盖重点 |
 |---|---:|---|
-| 全量 `cargo test` | **256 passed / 0 failed** | 25 个 result 行（lib + 集成 + doc-tests）；见下 |
+| 全量 `cargo test` | **267 passed / 0 failed** | 26 个 result 行（lib + 集成 + doc-tests）；见下 |
 | `tests/import_confidence.rs` + `src/adapters/mask.rs` 单测 | 17 + 28 | T1-1：注释/字符串假 import、High/Medium 置信度、warn/block/off、旧 JSON 兼容、每语言真 import 反向测试 |
 | `tests/evidence.rs` + evidence lib 单测 | 14 + 5 | A3+B3：EvidenceBundle root→module→finding、gaps、unknowns、--run attempts/comparisons、真实 before/after snapshot、旧 run 回退、--out/--json、坏 artifacts exit2 |
 | `tests/review.rs` (+ review lib 1) | 3 (+1) | B4：reviews.json 持久化/校验、evidence review 合并、不改 verdict、坏 store → reviews_unreadable gap、HTTP /api/review |
+| `tests/auto_prompt.rs` | 11 | C1/C2/C4：evidence→确定性草稿/默认只读；write/apply hash/yes/stale；auto-rewrite 审批 hash/active 一致性；fake agent 真跑；旧 rewrite 不变 |
 | `tests/rewrite.rs` | 29 | Auto Rewrite：隔离/in-place/重试/预算/Trust Guard/SARIF 快照等；B3 before/after EvidenceSnapshot 采集（新 run；旧 run 兼容） |
 | `tests/gate_truth.rs` | 10 | strict 真值表、evidence coverage、entry parity 兼容 |
 | `tests/entry_consistency.rs` | 10 | CLI/MCP/Studio/rewrite 的 runCommands/SARIF 一致性 |
@@ -22,7 +23,7 @@
 | `tests/mcp_tools.rs` | 5 | raw stdio 10 工具、compile_structure/policy/plans/runs |
 | `tests/tsconfig_alias.rs` / `adapters_extra.rs` / 其它 | 7 / 7 / … | TS paths/baseUrl；Go/Rust/C# fixtures；loops/structure/pipeline |
 
-**构成**：`cargo test` 全量 256（lib 46 + 各集成测试；T1-1 新增 45 = mask 单测 28 + `tests/import_confidence.rs` 17；A3 evidence 新增 17 = 12 集成 + 5 单测；B 阶段新增 13 = `tests/studio_evidence.rs` 5 + rewrite before/after 2 + evidence snapshot 2 + B4 review 3 + review lib 1）。该数字是本地测试数，不代表覆盖了真实仓库的所有边角，也不代表第三方安全审计。
+**构成**：`cargo test` 全量 267（lib 46 + 各集成测试；T1-1 新增 45 = mask 单测 28 + `tests/import_confidence.rs` 17；A3 evidence 新增 17 = 12 集成 + 5 单测；B 阶段新增 13 = `tests/studio_evidence.rs` 5 + rewrite before/after 2 + evidence snapshot 2 + B4 review 3 + review lib 1；C 阶段新增 11 = `tests/auto_prompt.rs`）。该数字是本地测试数，不代表覆盖了真实仓库的所有边角，也不代表第三方安全审计。
 
 ## 2. 可复现的手测（lead 实跑）
 
@@ -36,7 +37,7 @@
 - 与旧 `gate` 退出码/JSON 字段/文本 headline 的兼容护栏由 `tests/audit.rs` 断言（旧 `assess --json` 原 16 字段、经典 6 gates、`assess` BLOCKED 仍 exit 0 等）。
 
 ### `atlas badge`
-- `atlas badge examples/polyglot-demo --out <temp>` 两次独立运行：**1405 bytes**、SHA-256 `f8566a3c87bbdd1ef2814b83387c22f0ce947d07d68b5087680d5c5ecf590639`（同一 demo 输入）；SVG `role=img`、包含 verdict 颜色与 blocking 数；`XML` 解析通过。
+- `atlas badge examples/polyglot-demo --out <temp>` 两次独立运行：**1405 bytes**、SHA-267 `f8566a3c87bbdd1ef2814b83387c22f0ce947d07d68b5087680d5c5ecf590639`（同一 demo 输入）；SVG `role=img`、包含 verdict 颜色与 blocking 数；`XML` 解析通过。
 - `--from-json` 支持 audit JSON / `assessment.json` / 最小 `{verdict,blocking}`、stdin、UTF-8(可BOM) / UTF-16LE/BE BOM；与直接评估得到的 SVG 字节相同（PCS 5.1 重定向 UTF-16 实测）。
 - badge 是渲染器：成功生成即 exit 0（即使 BLOCKED）；错误 exit 2。
 
@@ -76,7 +77,7 @@
 
 ### 发布包（本 release 再次核对）
 - 解包后哈希与源 release 构建一致；解包后的 `atlas.exe --version` → `atlas 0.3.0`；`atlas audit` 可运行。
-- `scripts/verify-release.ps1 -Release v0.3.0` → ALL OK（zip + manifest）。实际 zip SHA-256 见仓库 `SHA256SUMS.txt` / `manifest.json`。
+- `scripts/verify-release.ps1 -Release v0.3.0` → ALL OK（zip + manifest）。实际 zip SHA-267 见仓库 `SHA267SUMS.txt` / `manifest.json`。
 - 桌面 release exe 实跑窗口/健康/首页/退出（22:40 构建验证）；无安装器、无单实例、无签名。
 
 ## 3. 不能从这些数字推出的结论

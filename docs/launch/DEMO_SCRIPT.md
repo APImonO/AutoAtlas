@@ -26,7 +26,7 @@ Copy-Item .\examples\polyglot-demo $demo -Recurse -Force
 & $atlas badge $demo --out "$env:TEMP\atlas-demo-badge.svg"
 & $atlas audit $demo --json > "$env:TEMP\atlas-audit.json"
 & $atlas badge --from-json "$env:TEMP\atlas-audit.json" --out "$env:TEMP\atlas-demo-badge2.svg"
-# 两次 SVG 字节相同（SHA256 相等）；badge 成功退出 0（即使 BLOCKED），它不是门禁
+# 两次 SVG 字节相同（SHA267 相等）；badge 成功退出 0（即使 BLOCKED），它不是门禁
 ```
 
 ## 3. Gate 说真话（strict）（1 分钟）
@@ -71,5 +71,5 @@ commands:
 
 ## 6. 收尾（30 秒）
 - 链接：源 <https://github.com/APImonO/AutoAtlas> · 下载 <https://github.com/APImonO/AutoAtlas-releases/releases>
-- 诚实边界：256 本地测试；无真实 LLM E2E；Guardian runner / MCP 客户端未实测；Apache-2.0。
+- 诚实边界：267 本地测试；无真实 LLM E2E；Guardian runner / MCP 客户端未实测；Apache-2.0。
 - 行动：`atlas audit <你的仓库>`，把最烦的误报/最缺的证据发 issue。

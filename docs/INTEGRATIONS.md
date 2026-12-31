@@ -25,7 +25,7 @@
 | 让 agent 自动读到项目规则 | `atlas link` 写入 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc` 托管块 | ✅ 本地 19 项测试 + 本文 §7.4 临时 root 冒烟；⚠ 未在 Linux / macOS 真机、Cursor 自动加载未验证 | §3 · [`ATLAS_LINK.md`](ATLAS_LINK.md) |
 | 每个 PR / push 跑门禁 | [`action.yml`](../action.yml)（composite Action）或直接构建 CLI | ✅ YAML 解析 + Run 步骤本地 bash 模拟（旧记录见 [`CI_AND_IDE.md`](CI_AND_IDE.md) §12）；⚠ **未在 GitHub 托管 runner 实测** | §4 · [`examples/integrations/github-action.yml`](../examples/integrations/github-action.yml) |
 | 只对 Bot 开的 PR 追加门禁与评论 | AI-PR Guardian 示例 workflow | ✅ YAML 本地 `safe_load` + 结构断言；⚠ **未在 GitHub 托管 runner 实测** | §5 · [`AI_PR_GUARDIAN.md`](AI_PR_GUARDIAN.md) |
-| 下载 Windows 预览版 | [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases) 的 `v0.3.0-preview` Release（CLI / Studio zip + SHA-256） | 发布事实引自 [`docs/launch/LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态；**本次未重新下载核验** | §1 |
+| 下载 Windows 预览版 | [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases) 的 `v0.3.0-preview` Release（CLI / Studio zip + SHA-267） | 发布事实引自 [`docs/launch/LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态；**本次未重新下载核验** | §1 |
 
 > **整体诚实声明**：CLI 核心、`atlas link`、MCP 的 raw stdio 有本地测试 / 实跑；**MCP 真实客户端、GitHub 托管
 > runner 上的 Action / Guardian / SARIF 上传 / PR 评论均未实测**。另外，截至 2026-12-31 22:51 的
@@ -40,7 +40,7 @@
 三种方式任选：
 
 1. **Windows 预览版（x64，未签名）**：到 [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases/releases)
-   下载 `v0.3.0-preview` 附件（CLI / Studio zip），按 `SHA256SUMS.txt` 校验；这是**未签名预览**，无安装器 / 自动更新 /
+   下载 `v0.3.0-preview` 附件（CLI / Studio zip），按 `SHA267SUMS.txt` 校验；这是**未签名预览**，无安装器 / 自动更新 /
    单实例。发布状态见 [`docs/launch/LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态（本次文档未重新下载验证）。
 2. **从源码构建**（各平台）：
 
@@ -418,7 +418,7 @@ cargo build --release
 $code = $LASTEXITCODE      # 0 pass / 1 BLOCKED or UNKNOWN / 2 error
 ```
 
-或下载 Windows release 里的 CLI（先校验 SHA-256）后直接调用 `atlas.exe gate . --quiet`。把该命令放进任意 CI / 脚本时，确保
+或下载 Windows release 里的 CLI（先校验 SHA-267）后直接调用 `atlas.exe gate . --quiet`。把该命令放进任意 CI / 脚本时，确保
 非零退出码会让 job 失败（`set -e`、`|| exit $LASTEXITCODE` 等）。strict 时补 `--run-commands`。
 
 - MCP 的 `runCommands` / `sarifFiles` 与 CLI 的 `--run-commands` / `--sarif` 平行；`sarifFiles` 相对 server 的 `--root`。
@@ -534,12 +534,12 @@ Python 3.11 + PyYAML 6.0。**这不是 GitHub 托管 runner 的证据，也不�
 - **GitHub 托管 runner**：`action.yml` 的下载 / `cargo build` / toolchain 安装 / 退出码传播；`github-action.yml` 与
   `ai-pr-guardian.yml` 的实际运行；`actions/checkout@v4`、`upload-sarif@v3`、`gh pr comment` 的实际调用；code scanning 接收；
   fork / Dependabot token 降级；required check / branch protection；concurrency；`workflow` scope 推送。
-- **Release**：本次没有重新从 GitHub 下载 zip 或核对 SHA-256；发布事实来自 `docs/launch/LAUNCH_PLAN.md` §执行状态。
+- **Release**：本次没有重新从 GitHub 下载 zip 或核对 SHA-267；发布事实来自 `docs/launch/LAUNCH_PLAN.md` §执行状态。
 - **Linux / macOS**：`atlas link`、完整 CLI、`atlas mcp` 未在 Linux / macOS 真机验证（本文实跑都在 Windows）；Action 目标
   `ubuntu-latest` 也未在托管 runner 验证；`atlas.exe` 的 Windows runner 分支未验证。
 - **客户端加载规则**：Cursor 是否自动加载 `.cursor/rules/autoatlas.mdc` 的普通 Markdown 托管块没有验证；`AGENTS.md` / `CLAUDE.md`
   的读取方式由各客户端决定。
-- **全量测试**：本文没有重跑全部 `cargo test`；项目文档记录为 **256 passed / 0 failed**（[`docs/TRUST_BENCHMARKS.md`](TRUST_BENCHMARKS.md)、
+- **全量测试**：本文没有重跑全部 `cargo test`；项目文档记录为 **267 passed / 0 failed**（[`docs/TRUST_BENCHMARKS.md`](TRUST_BENCHMARKS.md)、
   [`plan.md`](../plan.md)）。本文只做了上述 §7.3–§7.5 的本地冒烟。
 - **真实 agent / Auto Rewrite 端到端**：没有真实 Claude Code / Codex 等 agent 录制（只有 Node 假 agent 测试）；见
   [`AUTO_REWRITE.md`](AUTO_REWRITE.md) 与 [`plan.md`](../plan.md) T1-3。本文不涉及 Auto Rewrite 的 agent 配置。

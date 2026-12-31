@@ -46,13 +46,13 @@ blocking: 8  advisory: 1  cycles: 4  boundary: 4  unresolved: 0  languages: 4
 - **无内置 LLM**：rewrite 要自带外部 agent CLI。真实 Claude Code/Codex 等**未实测**；测试用 Node 假 agent。
 - CI/Guardian workflow **未在 GitHub 托管 runner 实测**；MCP 只在原始 stdio 测试，未在真实客户端实测。
 - 无强沙箱、无 git/PR 自动化、无 token/成本预算；coverage/mutation 未内建。
-- 默认 legacy 行为仍是 `strict:false`（要显式开 strict）；256 个本地测试通过，不代表真实仓库零误报。
+- 默认 legacy 行为仍是 `strict:false`（要显式开 strict）；267 个本地测试通过，不代表真实仓库零误报。
 - **Apache-2.0**（Apache License 2.0）；第三方依赖各自许可。
 
 ### 怎么看 / 怎么试
 
 - 源码与完整文档：<https://github.com/APImonO/AutoAtlas>
-- Windows 预览下载（CLI + Studio zip + SHA-256 校验）：<https://github.com/APImonO/AutoAtlas-releases/releases>
+- Windows 预览下载（CLI + Studio zip + SHA-267 校验）：<https://github.com/APImonO/AutoAtlas-releases/releases>
 - 5 分钟开始：README 顶部 `atlas audit .` → `atlas badge` → Guardian
 - 给 Bot PR 加门禁的模板：`examples/workflows/ai-pr-guardian.yml`（⚠ 未托管 runner 实测）
 

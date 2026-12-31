@@ -9,10 +9,10 @@
 **当前版本：v0.3.0（Rust 核心 · 7 语言 adapter · Atlas Studio 桌面画布 · 质量深度 · Auto Rewrite 闭环 · SARIF / MCP / CI 模板）**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-256%20passed-brightgreen)](#测试)
+[![Tests](https://img.shields.io/badge/tests-267%20passed-brightgreen)](#测试)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
 
-> **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-256 校验）
+> **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-267 校验）
 > 源码主页：<https://github.com/APImonO/AutoAtlas> · 分发仓库：<https://github.com/APImonO/AutoAtlas-releases>
 > 发布/宣发：[docs/launch/LAUNCH_PLAN.md](docs/launch/LAUNCH_PLAN.md) · 信任基准：[docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) · 证据链：[docs/EVIDENCE_CHAIN.md](docs/EVIDENCE_CHAIN.md) · 接入：[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) · 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · 许可证：[Apache-2.0](LICENSE)
 
@@ -82,7 +82,7 @@ blocking: N  advisory: N  cycles: N  boundary: N  unresolved: N  languages: N
 
 **计划与路线**：[plan.md](plan.md)（入口层 T0 实施计划）· [PROJECT_MASTER_PLAN.md](PROJECT_MASTER_PLAN.md)（全项目总计划）· [docs/GAP_ANALYSIS_AND_PLAN.md](docs/GAP_ANALYSIS_AND_PLAN.md)（长期全量台账）· [CORE_GAP_AND_COMPLETION_PLAN.md](CORE_GAP_AND_COMPLETION_PLAN.md)（核心空缺清单）。
 
-> **验证状态（诚实标注）**：`audit` / `badge` 是本轮新增入口（实现见 `src/audit.rs` / `src/badge.rs`，测试 `tests/audit.rs` / `tests/badge.rs`）。写作时用当前源码的隔离 debug 构建实跑：`audit examples/polyglot-demo` → `BLOCKED` / exit 1；干净临时仓库 → `PASS` / exit 0；`badge --out` 两次输出 SHA-256 一致；`--from-json`（含 stdin 管道与 PowerShell 5.1 `>` 写出的 UTF-16LE BOM 文件）可用；`cargo test --test audit --test badge` 24 项通过（10 + 14）。全量 `cargo test` 以当前实跑为准（下方「测试」节的 144 是旧文本的历史记录，本轮未改它）。本页用法按 CLI 契约与上述实跑写；**本轮未在 GitHub 托管 runner 实测**。AI-PR Guardian 只是示例 workflow，本地只做了 YAML 解析与结构断言（⚠ 详见 [docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md) §8）；徽章需要你自己生成，仓库里尚无现成 SVG。
+> **验证状态（诚实标注）**：`audit` / `badge` 是本轮新增入口（实现见 `src/audit.rs` / `src/badge.rs`，测试 `tests/audit.rs` / `tests/badge.rs`）。写作时用当前源码的隔离 debug 构建实跑：`audit examples/polyglot-demo` → `BLOCKED` / exit 1；干净临时仓库 → `PASS` / exit 0；`badge --out` 两次输出 SHA-267 一致；`--from-json`（含 stdin 管道与 PowerShell 5.1 `>` 写出的 UTF-16LE BOM 文件）可用；`cargo test --test audit --test badge` 24 项通过（10 + 14）。全量 `cargo test` 以当前实跑为准（下方「测试」节的 144 是旧文本的历史记录，本轮未改它）。本页用法按 CLI 契约与上述实跑写；**本轮未在 GitHub 托管 runner 实测**。AI-PR Guardian 只是示例 workflow，本地只做了 YAML 解析与结构断言（⚠ 详见 [docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md) §8）；徽章需要你自己生成，仓库里尚无现成 SVG。
 
 ---
 
@@ -157,6 +157,8 @@ unresolvedImport = pass
 | `atlas prompt [path] --goal "..." --module <module>` | 自动生成任务卡 + 提示词；也支持 `--scope <glob>`、`--id`、`--max-context-chars`、`--print` |
 | `atlas fix-prompt [path] [--id <id>] [--print] [--run-commands] [--sarif <file>]...` | 把当前 blocking findings 自动转成带 BLOCKERS 列表的修复提示词（可 opt-in 命令/SARIF blockers；command-only 无文件仍无法生成 scope） |
 | `atlas rewrite [path] --agent-cmd <cmd> [--task <id>] [--max-attempts 3] [--timeout-secs 600] [--in-place] [--run-commands] [--sarif <file>]... [--allow-out-of-scope] [--max-total-seconds 1800] [--max-changed-files 50] [--id <id>] [--json]` | **Auto Rewrite 闭环**：Gate → Fix Prompt → Agent（stdin）→ 重验 → 反馈重试；默认隔离工作副本，`--in-place` 快照+失败回滚；**Trust Guard**：policy/baseline 防篡改、SCOPE 强制、总时间/改动数预算；`--sarif` 输入快照防 agent 篡改 |
+| `atlas auto-prompt [path] [--id <id>] [--json] [--write]` / `--apply <id> --expect-hash <hash> --yes` | **C1/C2 证据驱动 prompt 草稿**：只读证据生成确定性修复 prompt（无 LLM、不跑 agent）；默认只打印/不写；`--write` 只写 `.autoatlas/auto/prompts/<id>.{md,json}`；`--apply --expect-hash --yes` 才复制到 active `.autoatlas/prompts/<id>.md`（evidence 变更→stale 拒绝） |
+| `atlas auto-rewrite [path] --approve <id>:<hash> --agent-cmd <cmd> ...` | **C4 审批式自动 rewrite**：必须显式 `--approve ID:HASH` 匹配当前草稿与已 apply 的 active prompt；always isolated、不 in-place/out-of-scope、max-attempts 1..5（默认2）、总时长 ≤3600s（默认900）、改文件 ≤200（默认20）；`--run-commands` 才跑命令；失败/无批准 exit2 不启 agent；CI 不应调用 |
 | `atlas mcp [--root <path>]` | stdio MCP server：项目地图 / 依赖图 / 质量护照 / run gate / 生成任务与修复提示词 |
 | `atlas studio [path] [--port 4317]` | 启动本地 Atlas Studio：JetBrains 风格图形界面（http://127.0.0.1:4317/） |
 | `atlas link [path] [--dry-run] [--check] [--root DIR] [--json]` | **Auto Link CLI**：把托管块写入/更新 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc`（块外逐字节保留、BOM/UTF-16/CRLF 保留、幂等、all-or-nothing；`--check` 有变更 exit 1；`--dry-run` 不写） |
@@ -182,14 +184,14 @@ unresolvedImport = pass
   - `moveFile`（展开模块后把文件 chip 拖到另一个模块卡片 → 任务）
   - `renameModule`（模块重命名 → 任务）
   - `extractModule`（多选文件 → 提取为新模块 → 任务）
-  - `lockContract`（**锁定模块当前文件内容 SHA-256**；文件改动/缺失 → `boundary` finding）
+  - `lockContract`（**锁定模块当前文件内容 SHA-267**；文件改动/缺失 → `boundary` finding）
 - 后端接口：`GET /api/state`（projectMap + assessment + config）、`POST /api/compile`（ops → plan+prompts+policy report）、`POST /api/rewrite`（Studio 执行改写）、`GET/POST /api/file`、`GET /api/health`；静态资源来自 `studio/`。
 - 编译预览会写入 `.autoatlas/structure-plan.json`、`.autoatlas/prompts/Txx.md`、`.autoatlas/tasks/Txx.yaml`，以及策略操作时的 `.autoatlas/structure-policy.yaml`。
 - **Studio 画布本身不直接改代码**；可由「执行改写」调用 `atlas rewrite` 驱动外部 agent（并经过 Gate 重验）。
 - **R2a 结构策略**（权威文档 [docs/STRUCTURE_POLICY.md](docs/STRUCTURE_POLICY.md)）：
   - `forbidEdge(from,to)`：任何 Internal import 从模块 from 指向模块 to → `ruleId=boundary`、`Forbidden edge violation`；无现存依赖也落规则供未来使用。
   - `allowEdge(from,to)`：模块对级别的全局例外；可放行 `quality.yaml` glob boundary 与 policy forbid（但不豁免 cycles / lock）。
-  - `lockContract(module)`：记录该模块所有源文件的 SHA-256（内容锁，不是 API 符号锁）；之后任一文件 hash 变化/缺失 → `ruleId=boundary`、`Locked contract changed`。再次 `lockContract` 可刷新锁；没有 unlock op（手删 yaml 条目）。
+  - `lockContract(module)`：记录该模块所有源文件的 SHA-267（内容锁，不是 API 符号锁）；之后任一文件 hash 变化/缺失 → `ruleId=boundary`、`Locked contract changed`。再次 `lockContract` 可刷新锁；没有 unlock op（手删 yaml 条目）。
   - `load_config` 合并 `quality.yaml` boundaries + structure policy；`assess`/`gate` 统一执行；`compile_value` 返回 `policy` report（changed / counts / warnings）。
   - 限制：lock 会阻止 `atlas rewrite` 自动改该模块；`rename/move/extract` 不迁移已有规则；被 allow 的模块对全局优先；详见文档。
 
@@ -316,7 +318,7 @@ trait LanguageAdapter {
 
 ---
 
-## R3：Gate truth + 入口一致 + 计划版本 + 文件保存可靠性（2026-12-31；当前全量 256 tests）
+## R3：Gate truth + 入口一致 + 计划版本 + 文件保存可靠性（2026-12-31；当前全量 267 tests）
 
 ### Gate 说真话：`verification.strict`
 
@@ -354,14 +356,14 @@ commands:
 
 ### 计划版本化（S2-05）
 
-- `StructurePlan` 新增 **`planHash`**（64 hex SHA-256，材料 = schemaVersion + ops + tasks + warnings + summary + baseCommit；不含时间/prompt）与 **`baseCommit`**（有 git 时 full HEAD；无 git 时省略）。
+- `StructurePlan` 新增 **`planHash`**（64 hex SHA-267，材料 = schemaVersion + ops + tasks + warnings + summary + baseCommit；不含时间/prompt）与 **`baseCommit`**（有 git 时 full HEAD；无 git 时省略）。
 - Studio compile 归档：`.autoatlas/structure-plans/<hash>.json` + `<hash>/prompts/Txx.md` + `<hash>/tasks/Txx.yaml`（不可变、旧 hash 不覆盖）；latest `.autoatlas/structure-plan.json` / `.autoatlas/prompts` 仍保留兼容（旧的 latest 会被新编译覆盖）；`.autoatlas/structure-plans/index.json` 去重索引。
 - 同一 ops 重复编译 hash 相同、归档与 index 不重复；不同 ops 或新 commit → 新 hash、旧档保留。`dependsOn` 现显式排序去重；DAG 语义仍仅 scope 交集（module 级依赖未加）。
 - **限制**：无 `--plan` 选择器 / 旧归档 task 不能一键重放（rewrite 仍读 latest prompt）；无 git 不绑定 commit；ops 顺序入 hash；无 GC/签名/并发锁。详见 [docs/PLAN_VERSIONING.md](docs/PLAN_VERSIONING.md)。
 
 ### 文件保存可靠性（S3-04，2026-12-31）
 
-- `GET /api/file` 返回 `hash`（文件字节 SHA-256）；`POST /api/file` 接受 `baseHash`：磁盘 hash 不符 → **HTTP 409** `{code:"conflict", currentHash, currentContent, bytes, error}`，不写盘不备份；成功返回 `{hash, backup, unchanged}`。
+- `GET /api/file` 返回 `hash`（文件字节 SHA-267）；`POST /api/file` 接受 `baseHash`：磁盘 hash 不符 → **HTTP 409** `{code:"conflict", currentHash, currentContent, bytes, error}`，不写盘不备份；成功返回 `{hash, backup, unchanged}`。
 - Studio 保存自动带 baseHash；409 → 可拖动冲突对话框：**取消**（保留本地 dirty）/ **重新载入磁盘版本** / **用我的内容覆盖**（用 currentHash 重试；再次 409 不自动循环）；成功更新 savedHash + toast 提示上一版已备份。
 - 写前备份到 `.autoatlas/backups/files/<rel>/<timestamp>-<ns>-<NN>.bak`（每文件保留最新 20）；编辑工具栏「历史版本」→ 列表 → 恢复旧版（当前版本也先备份，恢复可逆；dirty 时先 confirm）；API：`GET /api/file/history?path=`、`POST /api/file/restore {path, backup}`。
 - 测试：`tests/file_safety.rs` 7（hash/正确 baseHash 保存+备份/过期 409 完整磁盘态/相同内容 no-op/legacy 无 baseHash/history+restore 可逆/路径校验/20 上限）；lead HTTP 手测：stale → 409 conflict/hash len 64/磁盘未变；good save 200 + backup；history 1；restore 200 restoredFrom；`atlas link` dry-run/check/写入另测。
@@ -373,7 +375,7 @@ commands:
 - `atlas link [PATH] [--dry-run | --check] [--root DIR] [--json]`：写/更新 `AGENTS.md`、`CLAUDE.md`、`.cursor/rules/autoatlas.mdc` 的 managed block（`<!-- BEGIN AutoAtlas managed block -->` / END）。
 - 状态 `created / appended / replaced / unchanged`（预览 `would-*`）；块外逐字节保留；保留 UTF-8 BOM、UTF-16 LE/BE BOM、CRLF/LF；新文件 UTF-8 no BOM + LF；幂等；all-or-nothing（任何目标 marker 重复/半截/编码错误 → exit 2 不写任何目标）；`--check` would-change exit 1；`--dry-run` exit 0；`--json` 输出数组。
 - canonical 块 = `examples/harness/AGENTS.atlas.md`（`include_str!` 同一份）；旧的 `scripts/atlas-link.ps1/.sh` 保留；`docs/CI_AND_IDE.md` 已指新 CLI。
-- 测试 `tests/link.rs` 19；当前全量 256；lead 手测：dry-run 3 would-create / no files；写 created 3；check exit0；第二遍 unchanged。文档：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md)。
+- 测试 `tests/link.rs` 19；当前全量 267；lead 手测：dry-run 3 would-create / no files；写 created 3；check exit0；第二遍 unchanged。文档：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md)。
 - **限制**：只写三个固定文件；不支持纯 CR/UTF-32/无 BOM UTF-16/GBK；无锁/并发检测；不装 pre-commit、不改 workflow、不动示例块；未在 Linux/macOS 实机跑。
 
 ---
@@ -436,11 +438,12 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 cargo test
 ```
 
-`cargo test` 共 **256 个测试**全部通过（lib 46 + `tests/adapters_extra.rs` 7 + `tests/audit.rs` 10 + `tests/badge.rs` 14 + `tests/entry_consistency.rs` 10 + `tests/evidence.rs` 14 + `tests/file_safety.rs` 7 + `tests/gate_truth.rs` 10 + `tests/import_confidence.rs` 17 + `tests/link.rs` 19 + `tests/loops.rs` 3 + `tests/mcp_tools.rs` 5 + `tests/pipeline.rs` 4 + `tests/plan_version.rs` 5 + `tests/policy.rs` 15 + `tests/quality.rs` 13 + `tests/review.rs` 3 + `tests/rewrite.rs` 29 + `tests/structure.rs` 4 + `tests/studio.rs` 5 + `tests/studio_evidence.rs` 5 + `tests/studio_file.rs` 4 + `tests/tsconfig_alias.rs` 7）：
+`cargo test` 共 **267 个测试**全部通过（lib 46 + `tests/adapters_extra.rs` 7 + `tests/audit.rs` 10 + `tests/auto_prompt.rs` 11 + `tests/badge.rs` 14 + `tests/entry_consistency.rs` 10 + `tests/evidence.rs` 14 + `tests/file_safety.rs` 7 + `tests/gate_truth.rs` 10 + `tests/import_confidence.rs` 17 + `tests/link.rs` 19 + `tests/loops.rs` 3 + `tests/mcp_tools.rs` 5 + `tests/pipeline.rs` 4 + `tests/plan_version.rs` 5 + `tests/policy.rs` 15 + `tests/quality.rs` 13 + `tests/review.rs` 3 + `tests/rewrite.rs` 29 + `tests/structure.rs` 4 + `tests/studio.rs` 5 + `tests/studio_evidence.rs` 5 + `tests/studio_file.rs` 4 + `tests/tsconfig_alias.rs` 7）：
 
-- **证据链投影（A3，2026-12-31）**：`atlas evidence` 只读生成 EvidenceBundle（`schemaVersion:"1"`, `kind:"autoatlas.evidence"`；root → module → finding；`evidence[]`/`gaps[]`/`unknowns[]`）；demo → 25 nodes / 10 evidence / 1 gap；`--run <id>` 支持 attempt 节点与相邻 attempt 序列比较（旧 run 无 before 快照 → 不伪造 diff）；`--out`/`--json`/人读；成功 exit0，坏 artifacts exit2；不修改 artifacts。新 `tests/evidence.rs` 14 + lib 5；全量 256。
-- **证据链画布（B1/B2 + B3 后端，2026-12-31 深夜）**：`GET /api/evidence[?run=]`（same `autoatlas.evidence` v1；Studio 只读加载）+ `GET /api/runs`（最新 run 列表给选择器）；模块节点审计徽标（blocked/advisory/pass/unknown/not_run + finding 数；a11y text/aria）；检查器 **模块 → finding → 证据事件** 原生 button 折叠/展开、全部展开/收起、gaps、空态/错误重试、未记录对比显式提示；新 rewrite run 在 `attempts[].before/after` 记录真实 EvidenceSnapshot（verdict/blocking/advisory/findings 摘要/累计 changedFiles/verificationComplete；旧 run 兼容缺省 None）；`atlas evidence --run` 用真实 before/after → `attempt_before_after` comparison，旧 run 回退 attempt_sequence；不存 patch 文本、不伪造 diff。**B3 UI**：`GET /api/runs` → Studio run 选择器（当前审计/各 run）→ 真实 before/after verdict/blocking/findings/changedFiles 对比（无快照仍 not recorded）；真实 E2E runs-flow 17/17。新 `tests/review.rs` 3 + `tests/rewrite.rs` 29、`tests/evidence.rs` 14、`tests/studio_evidence.rs` 5；全量 **256**。截图 `studio/screenshots/29-node-audit.png`、`30-evidence-chain.png`、`31-run-before-after.png`。
-**B4 人审**：`POST /api/review` + `.autoatlas/reviews.json`（approved/rejected/needs_work/unreviewed + note；独立于 gate artifacts）；evidence nodes 合并 `review`；模块级人审控件（草稿/保存/清除/错误重试/离线不显示）；**只记录、不改 verdict/findings**；坏 reviews.json → `reviews_unreadable` gap；真实 E2E review-flow 28/28、run probe 6/6、stub 18/18；截图 32；新增 tests/review.rs 3 + lib 1 + studio_evidence +1 → **256 tests**。限制：UI 暂无 run 选择器/真实对比展示分支未 E2E；B3 快照仅摘要、无 patch/diff。
+- **证据链投影（A3，2026-12-31）**：`atlas evidence` 只读生成 EvidenceBundle（`schemaVersion:"1"`, `kind:"autoatlas.evidence"`；root → module → finding；`evidence[]`/`gaps[]`/`unknowns[]`）；demo → 25 nodes / 10 evidence / 1 gap；`--run <id>` 支持 attempt 节点与相邻 attempt 序列比较（旧 run 无 before 快照 → 不伪造 diff）；`--out`/`--json`/人读；成功 exit0，坏 artifacts exit2；不修改 artifacts。新 `tests/evidence.rs` 14 + lib 5；全量 267。
+- **证据链画布（B1/B2 + B3 后端，2026-12-31 深夜）**：`GET /api/evidence[?run=]`（same `autoatlas.evidence` v1；Studio 只读加载）+ `GET /api/runs`（最新 run 列表给选择器）；模块节点审计徽标（blocked/advisory/pass/unknown/not_run + finding 数；a11y text/aria）；检查器 **模块 → finding → 证据事件** 原生 button 折叠/展开、全部展开/收起、gaps、空态/错误重试、未记录对比显式提示；新 rewrite run 在 `attempts[].before/after` 记录真实 EvidenceSnapshot（verdict/blocking/advisory/findings 摘要/累计 changedFiles/verificationComplete；旧 run 兼容缺省 None）；`atlas evidence --run` 用真实 before/after → `attempt_before_after` comparison，旧 run 回退 attempt_sequence；不存 patch 文本、不伪造 diff。**B3 UI**：`GET /api/runs` → Studio run 选择器（当前审计/各 run）→ 真实 before/after verdict/blocking/findings/changedFiles 对比（无快照仍 not recorded）；真实 E2E runs-flow 17/17。新 `tests/review.rs` 3 + `tests/rewrite.rs` 29、`tests/evidence.rs` 14、`tests/studio_evidence.rs` 5；全量 **267**。截图 `studio/screenshots/29-node-audit.png`、`30-evidence-chain.png`、`31-run-before-after.png`。
+**B4 人审**：`POST /api/review` + `.autoatlas/reviews.json`（approved/rejected/needs_work/unreviewed + note；独立于 gate artifacts）；evidence nodes 合并 `review`；模块级人审控件（草稿/保存/清除/错误重试/离线不显示）；**只记录、不改 verdict/findings**；坏 reviews.json → `reviews_unreadable` gap；真实 E2E review-flow 28/28、run probe 6/6、stub 18/18；截图 32；新增 tests/review.rs 3 + lib 1 + studio_evidence +1 → **267 tests**。限制：UI 暂无 run 选择器/真实对比展示分支未 E2E；B3 快照仅摘要、无 patch/diff。
+- **C1/C2/C4 证据驱动提示词与审批式 rewrite（2026-12-31 深夜 / 2027-01-01）**：`atlas auto-prompt`（默认只读预览；`--write` 仅草稿；`--apply --expect-hash --yes` 人工确认后激活）；`atlas auto-rewrite --approve ID:HASH`（草稿 hash + active hash + evidence 必须一致，stale/哈希不符/未 apply → exit2 不启 agent；isolated、无 in-place/out-of-scope、有限 attempts/时长/改文件；`--run-commands` 仅显式；CI 禁用）；确定性草稿含 SCOPE/blockers/evidence/gaps；`tests/auto_prompt.rs` 11；未做 C3 外部 LLM 改 prompt；详见 [docs/AUTO_PROMPT.md](docs/AUTO_PROMPT.md)。
 
 - **导入置信度（T1-1，2026-12-31）**：`src/adapters/mask.rs` 词法掩码（注释/字符串内假 import 不再产生依赖；TS 动态 import/require 为 Medium；代码区 High）；`ImportConfidence` serde 默认 High；`gates.unresolvedImportConfidence: warn|block|off`（默认 warn；仅 High unresolved 走原 block 逻辑）；旧 181 tests 全绿，demo audit 数值不变；限制见 [docs/IMPORT_CONFIDENCE.md](docs/IMPORT_CONFIDENCE.md)。新增 `tests/import_confidence.rs` 17 + mask 单测 28（lib 40）。
 
