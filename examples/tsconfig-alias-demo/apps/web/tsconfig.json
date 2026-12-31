@@ -1,0 +1,9 @@
+{
+  // Nearest config for files under apps/web: "@/*" now means features/*.
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["features/*"]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "autoatlas": {
+      "command": "D:/Project/repository/AutoAtlas/target/release/atlas.exe",
+      "args": [
+        "mcp",
+        "--root",
+        "D:/Project/repository/AutoAtlas/examples/polyglot-demo"
+      ]
+    }
+  }
+}

@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="AutoAtlas Studio — 在图上重做软件架构。JetBrains 风格的本地结构蓝图工作台。">
+  <meta name="theme-color" content="#1e1f22">
+  <title>AutoAtlas Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1' y='1' width='22' height='22' rx='5' fill='%233574F0'/%3E%3Cpath d='M6.3 17.4 12 5.7l5.7 11.7M8.9 13.6h6.2' fill='none' stroke='%23fff' stroke-width='2.05' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='5.7' r='1.9' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ── inline icon sprite (no external assets, no CDN) ───────────────────── -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-menu" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h11"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.8 4.1a1 1 0 0 1 1-1h3.1l1.5 1.7h5.8a1 1 0 0 1 1 1v5.9a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1Z"/></symbol>
+      <symbol id="i-folder-open" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.8 12V4.1a1 1 0 0 1 1-1h3.1l1.5 1.7h5.2a1 1 0 0 1 1 1v1.1"/><path d="M2.6 13h10.1a.9.9 0 0 0 .86-.63l1.1-3.9a.7.7 0 0 0-.68-.92H4.5a.9.9 0 0 0-.86.63L2.5 12.1a.7.7 0 0 0 .1.9Z"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.6 10.4 8 6 12.4"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+      <symbol id="i-chevron-up" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 10 8 5.6 12.4 10"/></symbol>
+      <symbol id="i-file" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M3.6 1.8h5.2l3.6 3.6v8.8H3.6Z"/><path d="M8.8 1.8v3.6h3.6"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 3.1 2.2 6.1l3 3"/><path d="M2.2 6.1h6.2a3.7 3.7 0 0 1 0 7.4H6.6"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 4.3h11.2M6 4.3V2.6h4v1.7M3.9 4.3l.7 9.3h6.8l.7-9.3M6.6 6.8v4.4M9.4 6.8v4.4"/></symbol>
+      <symbol id="i-search" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.5 3.5"/></symbol>
+      <symbol id="i-play" viewBox="0 0 16 16" fill="currentColor"><path d="M4.6 2.7 13 8l-8.4 5.3Z"/></symbol>
+      <symbol id="i-git" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="4.2" cy="3.4" r="1.7"/><circle cx="4.2" cy="12.6" r="1.7"/><circle cx="11.8" cy="5.2" r="1.7"/><path d="M4.2 5.1v5.8M11.8 6.9c0 2.3-7.6 1.7-7.6 4"/></symbol>
+      <symbol id="i-warning" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 14.3 13H1.7Z"/><path d="M8 6.1v3.3"/><circle cx="8" cy="11.2" r=".5" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-warning-fill" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.9 14.6 13.4H1.4Z"/><path d="M7.3 5.7h1.4l-.25 3.9h-.9Z" fill="#1e1f22"/><circle cx="8" cy="11.2" r=".8" fill="#1e1f22"/></symbol>
+      <symbol id="i-error-fill" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="6.4"/><path d="M5.6 5.6 10.4 10.4M10.4 5.6 5.6 10.4" stroke="#1e1f22" stroke-width="1.5" stroke-linecap="round"/></symbol>
+      <symbol id="i-info" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 7.1v3.6"/><circle cx="8" cy="4.9" r=".7" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-x" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+      <symbol id="i-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.9 8.4 3.3 3.3L13.2 4.6"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="3.2" y="7" width="9.6" height="6.7" rx="1.1"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7"/></symbol>
+      <symbol id="i-unlock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="3.2" y="7" width="9.6" height="6.7" rx="1.1"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5-1.1"/></symbol>
+      <symbol id="i-pencil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="m2.5 13.5.8-3.4 7.3-7.4 2.7 2.7-7.4 7.3Z"/><path d="m9 4.3 2.7 2.7"/></symbol>
+      <symbol id="i-ban" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M3.8 12.2 12.2 3.8"/></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 8h10.6M9.2 4l4 4-4 4"/></symbol>
+      <symbol id="i-arrow-in" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 8H3.2M6.3 4.9 3.2 8l3.1 3.1"/></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.3 9.55 6.45 14.7 8 9.55 9.55 8 14.7 6.45 9.55 1.3 8 6.45 6.45Z"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 8a5.4 5.4 0 1 1-1.6-3.8"/><path d="M13.6 1.9v3.3h-3.3"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.4" y="5.4" width="8.2" height="8.2" rx="1.1"/><path d="M3.6 10.6h-.8a1 1 0 0 1-1-1V2.9a1 1 0 0 1 1-1h6.7a1 1 0 0 1 1 1v.8"/></symbol>
+      <symbol id="i-help" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M6.1 6.2a1.95 1.95 0 1 1 2.9 1.6c-.65.4-1 .85-1 1.6"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-map" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.8 4.2 6 2.3l4 1.9 4.2-1.9v9.5L10 13.7l-4-1.9-4.2 1.9Z"/><path d="M6 2.3v9.5M10 4.2v9.5"/></symbol>
+      <symbol id="i-cube" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M8 1.9 13.6 5v6L8 14.1 2.4 11V5Z"/><path d="M2.4 5 8 8.1 13.6 5M8 8.1v6"/></symbol>
+      <symbol id="i-grip" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="4" r="1"/><circle cx="10.5" cy="4" r="1"/><circle cx="5.5" cy="8" r="1"/><circle cx="10.5" cy="8" r="1"/><circle cx="5.5" cy="12" r="1"/><circle cx="10.5" cy="12" r="1"/></symbol>
+      <symbol id="i-collapse" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.2h10M3 12.8h10M5.7 8h4.6M5.5 5.6 8 8l-2.5 2.4M10.5 5.6 8 8l2.5 2.4" opacity=".9"/></symbol>
+      <symbol id="i-chevrons-down" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="m3.8 4.5 4.2 4 4.2-4M3.8 8.7l4.2 4 4.2-4"/></symbol>
+      <symbol id="i-download" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2v7.4M4.8 6.6 8 9.8l3.2-3.2M2.6 11.3v1.7a1 1 0 0 0 1 1h8.8a1 1 0 0 0 1-1v-1.7"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 1.7 13 3.5v4c0 3.1-2 5.6-5 6.8-3-1.2-5-3.7-5-6.8v-4Z"/><path d="m5.5 7.8 1.9 1.9 3.3-3.5" stroke-linecap="round"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 8h10"/></symbol>
+      <symbol id="i-dots" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.2" cy="8" r="1.15"/><circle cx="8" cy="8" r="1.15"/><circle cx="12.8" cy="8" r="1.15"/></symbol>
+      <symbol id="i-code" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.4 4 1.8 8l3.6 4M10.6 4l3.6 4-3.6 4M9.1 2.8 6.9 13.2"/></symbol>
+      <symbol id="i-extract" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><rect x="1.8" y="2.6" width="12.4" height="4.2" rx="1"/><path d="M2.4 12.9h6.2M11.4 12.9h2.4M12.6 9.6v4.2" stroke-linecap="round"/><path d="M8 9.4v2.4" opacity=".0"/></symbol>
+      <symbol id="i-close-panel" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3.2 8h9.6M9.2 4.4 12.8 8l-3.6 3.6"/></symbol>
+      <symbol id="i-save" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M2.6 2.6h8l2.8 2.8v8H2.6Z"/><path d="M5 2.6v3.5h5V2.6M5 13.4V9.2h6v4.2"/></symbol>
+      <symbol id="i-square" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="3.2" y="3.2" width="9.6" height="9.6" rx=".8"/></symbol>
+      <symbol id="i-restore" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><rect x="5.2" y="5.2" width="8" height="8" rx=".8"/><path d="M3.2 10.8V3.2h7.6"/></symbol>
+      <symbol id="i-goto-file" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 2h5l3 3v4"/><path d="M3.8 2v12h4"/><circle cx="10.8" cy="10.8" r="2.3"/><path d="m12.5 12.5 1.5 1.5"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 16 16" fill="currentColor"><path d="M9.15 1.3 3.2 8.75h3.75L6.3 14.7l6.5-8H8.9l.25-5.4Z"/></symbol>
+      <symbol id="i-history" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3.1 4.8A5.6 5.6 0 1 1 2.5 8"/><path d="M2.4 2.3v2.7h2.7"/><path d="M8 5.1V8l2 1.2"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="app" class="app" data-ready="false" data-conn="loading">
+    <!-- ── title bar ─────────────────────────────────────────────────────── -->
+    <header class="titlebar" id="titlebar" data-tauri-drag-region>
+      <div class="tb-left">
+        <button class="icon-btn tb-menu-btn" id="btn-project-toggle" type="button" title="显示 / 隐藏 Project 工具窗" aria-label="显示或隐藏 Project 工具窗">
+          <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+        <div class="brand" aria-label="AutoAtlas Studio">
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="1" y="1" width="22" height="22" rx="5" fill="#3574F0"/>
+            <path d="M6.3 17.4 12 5.7l5.7 11.7M8.9 13.6h6.2" fill="none" stroke="#fff" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="5.7" r="1.9" fill="#fff"/>
+          </svg>
+          <span class="brand-word">AutoAtlas</span><span class="brand-tag">Studio</span>
+        </div>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <button class="project-widget" id="project-widget" type="button" aria-haspopup="menu" aria-expanded="false" title="项目操作">
+          <svg class="ico ico-folder" aria-hidden="true"><use href="#i-folder"/></svg>
+          <span id="project-name">…</span>
+          <svg class="ico ico-caret" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        </button>
+        <span class="commit-chip" id="commit-chip" title="projectMap.commit">
+          <svg class="ico" aria-hidden="true"><use href="#i-git"/></svg><span id="commit-label">working tree</span>
+        </span>
+      </div>
+      <div class="tb-center" aria-hidden="true"><span>结构蓝图工作台</span></div>
+      <div class="tb-right">
+        <span class="conn-chip" id="conn-chip" data-conn="loading" role="status" title="连接状态">
+          <span class="conn-dot" aria-hidden="true"></span><span id="conn-label">连接中…</span>
+        </span>
+        <button class="icon-btn" id="btn-help-top" type="button" title="快捷键与操作指南" aria-label="快捷键与操作指南">
+          <svg class="ico" aria-hidden="true"><use href="#i-help"/></svg>
+        </button>
+        <!-- Tauri desktop window controls: only displayed when <html> has .is-desktop -->
+        <div class="win-controls" id="win-controls" aria-label="窗口控制">
+          <button class="win-btn" id="win-min" type="button" tabindex="-1" title="最小化" aria-label="最小化窗口">
+            <svg class="ico" aria-hidden="true"><use href="#i-minus"/></svg>
+          </button>
+          <button class="win-btn" id="win-max" type="button" tabindex="-1" title="最大化" aria-label="最大化窗口">
+            <svg class="ico" aria-hidden="true"><use href="#i-square"/></svg>
+          </button>
+          <button class="win-btn win-close" id="win-close" type="button" tabindex="-1" title="关闭" aria-label="关闭窗口">
+            <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── menu bar ──────────────────────────────────────────────────────── -->
+    <nav class="menubar" id="menubar" aria-label="主菜单">
+      <button class="menu-trigger" type="button" data-menu="file" aria-haspopup="menu" aria-expanded="false">文件</button>
+      <button class="menu-trigger" type="button" data-menu="edit" aria-haspopup="menu" aria-expanded="false">编辑</button>
+      <button class="menu-trigger" type="button" data-menu="view" aria-haspopup="menu" aria-expanded="false">视图</button>
+      <button class="menu-trigger" type="button" data-menu="build" aria-haspopup="menu" aria-expanded="false">构建</button>
+      <button class="menu-trigger menu-window-trigger" type="button" data-menu="window" aria-haspopup="menu" aria-expanded="false" title="窗口操作（仅桌面版）">窗口</button>
+      <button class="menu-trigger" type="button" data-menu="help" aria-haspopup="menu" aria-expanded="false">帮助</button>
+      <span class="menubar-ver" title="AutoAtlas Studio 版本">v0.3.0</span>
+    </nav>
+
+    <!-- ── main toolbar ──────────────────────────────────────────────────── -->
+    <div class="toolbar" role="toolbar" aria-label="主工具栏">
+      <button class="icon-btn" id="btn-undo" type="button" title="撤销最后一笔待确认变更 (Ctrl+Z)" aria-label="撤销最后一笔待确认变更" disabled>
+        <svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-clear" type="button" title="清空所有待确认变更" aria-label="清空所有待确认变更" disabled>
+        <svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>
+      </button>
+      <span class="tb-sep" aria-hidden="true"></span>
+      <div class="toolbar-context" id="toolbar-context" title="当前选中的模块">未选择模块</div>
+      <div class="toolbar-fill"></div>
+      <button class="icon-btn" id="btn-quick-open" type="button" title="快速打开文件 (Ctrl+P)" aria-label="快速打开文件（Ctrl+P）">
+        <svg class="ico" aria-hidden="true"><use href="#i-goto-file"/></svg>
+      </button>
+      <label class="module-search" for="module-search">
+        <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="module-search" type="search" placeholder="筛选模块…" autocomplete="off" spellcheck="false" aria-label="筛选模块（按名称或路径）">
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      </label>
+      <button class="gate-chip" id="gate-chip" type="button" data-verdict="UNKNOWN" title="质量门禁：点击查看阻断问题">
+        <svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg>
+        <span class="gate-dot" aria-hidden="true"></span><span id="gate-label">—</span>
+      </button>
+      <button class="btn btn-primary compile-btn" id="btn-compile" type="button" title="把待确认变更编译为任务 DAG 与 Prompt (Ctrl+Enter)">
+        <span class="compile-spinner" aria-hidden="true"></span>
+        <svg class="ico compile-ico" aria-hidden="true"><use href="#i-play"/></svg>
+        <span id="btn-compile-label">编译计划</span>
+        <span class="compile-count" id="compile-count">0</span>
+      </button>
+    </div>
+
+    <!-- ── workspace ─────────────────────────────────────────────────────── -->
+    <div class="workspace">
+      <aside class="rail rail-left" aria-label="左侧工具窗栏">
+        <button class="rail-btn is-active" type="button" data-rail="project" title="Project 工具窗（Alt+1）" aria-label="切换 Project 工具窗" aria-pressed="true" aria-controls="project-panel">
+          <svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span class="rail-label">Project</span>
+        </button>
+        <button class="rail-btn" type="button" data-rail="architecture" title="Architecture.atlas — 打开结构画布" aria-label="打开 Architecture.atlas 结构画布">
+          <svg class="ico" aria-hidden="true"><use href="#i-map"/></svg><span class="rail-label">Architecture</span>
+        </button>
+        <button class="rail-btn" type="button" data-rail="problems" title="Problems 工具窗（Alt+2）" aria-label="切换 Problems 工具窗" aria-pressed="true" aria-controls="bottom-panel">
+          <svg class="ico" aria-hidden="true"><use href="#i-warning"/></svg><span class="rail-label">Problems</span><span class="rail-badge" id="rail-problems-badge" hidden></span>
+        </button>
+        <button class="icon-btn rail-help" id="btn-rail-help" type="button" title="快捷键与操作指南" aria-label="快捷键与操作指南">
+          <svg class="ico" aria-hidden="true"><use href="#i-help"/></svg>
+        </button>
+      </aside>
+
+      <aside class="project-panel" id="project-panel" aria-label="Project 工具窗">
+        <header class="tw-header">
+          <h2 class="tw-title"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span>Project</span></h2>
+          <div class="tw-actions">
+            <button class="icon-btn sm" id="btn-refresh-tree" type="button" title="重新载入项目状态（/api/state）" aria-label="重新载入项目状态">
+              <svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>
+            </button>
+            <button class="icon-btn sm" id="btn-expand-tree" type="button" title="展开全部目录" aria-label="展开全部目录">
+              <svg class="ico" aria-hidden="true"><use href="#i-chevrons-down"/></svg>
+            </button>
+            <button class="icon-btn sm" id="btn-collapse-tree" type="button" title="折叠全部目录" aria-label="折叠全部目录">
+              <svg class="ico" aria-hidden="true"><use href="#i-collapse"/></svg>
+            </button>
+            <button class="icon-btn sm" id="btn-project-close" type="button" title="隐藏 Project 工具窗" aria-label="隐藏 Project 工具窗">
+              <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="project-tree" id="project-tree" role="tree" aria-label="仓库文件树" tabindex="-1"></div>
+        <footer class="project-foot" id="project-foot"></footer>
+      </aside>
+
+      <div class="panel-resizer resizer-left" id="resizer-left" role="separator" aria-orientation="vertical" aria-label="调整 Project 边栏宽度" aria-controls="project-panel" aria-valuemin="168" aria-valuemax="430" aria-valuenow="200" tabindex="0" title="拖动调整 Project 宽度；双击重置默认"></div>
+
+      <main class="editor-region" id="editor-region">
+        <div class="editor-tabs" id="editor-tabs" role="tablist" aria-label="编辑器标签"></div>
+        <div class="breadcrumbs" id="breadcrumbs"></div>
+
+        <div class="editor-body" id="editor-body">
+          <!-- Architecture.atlas -->
+          <section class="editor-view atlas-view" id="view-architecture" role="tabpanel" aria-label="Architecture.atlas 结构画布">
+            <div class="atlas-head" id="atlas-head"></div>
+            <div class="mode-banner" id="mode-banner" role="status" hidden></div>
+            <div class="atlas-scroll" id="atlas-scroll">
+              <div class="atlas-stage" id="atlas-stage">
+                <svg class="edge-layer edge-under" id="edge-under" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+                <div class="zone-grid" id="zone-grid"></div>
+                <svg class="edge-layer edge-over" id="edge-over" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+              </div>
+              <div class="canvas-empty" id="canvas-empty" hidden></div>
+            </div>
+          </section>
+
+          <!-- quality.yaml -->
+          <section class="editor-view code-view" id="view-quality" role="tabpanel" aria-label="quality.yaml" hidden>
+            <div class="code-toolbar" id="quality-toolbar"></div>
+            <div class="code-scroll" id="quality-scroll"></div>
+          </section>
+
+          <!-- assessment.json -->
+          <section class="editor-view code-view" id="view-assessment" role="tabpanel" aria-label="assessment.json" hidden>
+            <div class="code-toolbar" id="assessment-toolbar"></div>
+            <div class="code-scroll" id="assessment-scroll"></div>
+          </section>
+
+          <!-- compiled task prompt -->
+          <section class="editor-view prompt-view" id="view-prompt" role="tabpanel" aria-label="任务 Prompt" hidden>
+            <div class="prompt-head" id="prompt-head"></div>
+            <div class="code-scroll" id="prompt-scroll"></div>
+          </section>
+
+          <!-- editable source file (GET/POST /api/file) -->
+          <section class="editor-view file-view" id="view-file" role="tabpanel" aria-label="文件编辑器" hidden>
+            <div class="file-toolbar" id="file-toolbar"></div>
+            <div class="file-banner" id="file-banner" role="alert" hidden></div>
+            <!-- task-27: in-file find / replace (non-modal IDE-style bar) -->
+            <div class="file-find" id="file-find" role="search" aria-label="在当前文件中查找和替换" hidden>
+              <div class="ff-row">
+                <span class="ff-ico" aria-hidden="true"><svg class="ico"><use href="#i-search"/></svg></span>
+                <label class="ff-label" for="find-input">查找</label>
+                <input id="find-input" class="ff-input" type="text" placeholder="查找（字面量，非正则）" autocomplete="off" spellcheck="false" aria-label="在当前文件中查找" aria-describedby="find-count">
+                <span class="ff-count" id="find-count" role="status" aria-live="polite" aria-atomic="true">0 / 0</span>
+                <button type="button" class="icon-btn sm ff-nav" id="find-prev" title="上一个匹配 (Shift+Enter)" aria-label="上一个匹配"><svg class="ico" aria-hidden="true"><use href="#i-chevron-up"/></svg></button>
+                <button type="button" class="icon-btn sm ff-nav" id="find-next" title="下一个匹配 (Enter)" aria-label="下一个匹配"><svg class="ico" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+                <button type="button" class="btn btn-sm ff-case" id="find-case" aria-pressed="false" title="区分大小写（点击切换）" aria-label="区分大小写">Aa</button>
+                <span class="ff-sep" aria-hidden="true"></span>
+                <button type="button" class="icon-btn sm ff-close" id="find-close" title="关闭查找 (Esc)" aria-label="关闭查找"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="ff-row">
+                <span class="ff-ico ff-ico-rep" aria-hidden="true"><svg class="ico"><use href="#i-arrow-in"/></svg></span>
+                <label class="ff-label" for="find-replace">替换</label>
+                <input id="find-replace" class="ff-input" type="text" placeholder="替换为…（字面量）" autocomplete="off" spellcheck="false">
+                <button type="button" class="btn btn-sm ff-act" id="find-replace-one" title="替换当前匹配（若当前不在匹配上会先选下一个）">替换当前</button>
+                <button type="button" class="btn btn-sm ff-act" id="find-replace-all" title="替换所有匹配（字面量）">全部替换</button>
+              </div>
+              <div class="ff-msg-row" id="find-msg-row" hidden><span class="ff-msg" id="find-msg" role="status" aria-live="polite"></span></div>
+            </div>
+            <div class="file-body" id="file-body"></div>
+          </section>
+        </div>
+
+        <!-- Problems bottom tool window -->
+        <section class="bottom-panel" id="bottom-panel" aria-label="Problems 工具窗">
+          <div class="bp-resizer" id="bp-resizer" title="拖动调整 Problems 面板高度"></div>
+          <div class="bp-tabs" role="tablist" aria-label="下方面板标签">
+            <button class="bp-tab is-active" id="bp-tab-problems" type="button" role="tab" aria-selected="true">
+              <svg class="ico" aria-hidden="true"><use href="#i-warning"/></svg>
+              <span>Problems</span><span class="count" id="problems-count">0</span>
+            </button>
+            <span class="bp-sub" id="bp-sub"></span>
+            <div class="bp-filters" role="group" aria-label="问题筛选">
+              <button class="bp-filter is-active" type="button" data-filter="all" title="显示全部发现">全部 <span id="filter-count-all">0</span></button>
+              <button class="bp-filter" type="button" data-filter="blocking" title="仅显示阻断问题">阻断 <span id="filter-count-blocking">0</span></button>
+              <button class="bp-filter" type="button" data-filter="advisory" title="仅显示提示问题">提示 <span id="filter-count-advisory">0</span></button>
+            </div>
+            <button class="icon-btn sm" id="btn-problems-toggle" type="button" title="折叠 / 展开 Problems 面板" aria-label="折叠或展开 Problems 面板" aria-expanded="true">
+              <svg class="ico" aria-hidden="true"><use href="#i-chevrons-down"/></svg>
+            </button>
+          </div>
+          <div class="bp-body" id="bp-body">
+            <div class="bp-head" aria-hidden="true"><span>问题</span><span>位置</span><span>规则</span></div>
+            <div class="bp-rows" id="problems-rows" role="list" aria-label="质量发现"></div>
+          </div>
+        </section>
+      </main>
+
+      <div class="panel-resizer resizer-right" id="resizer-right" role="separator" aria-orientation="vertical" aria-label="调整右侧栏宽度" aria-controls="right-panel" aria-valuemin="236" aria-valuemax="480" aria-valuenow="296" tabindex="0" title="拖动调整右侧栏宽度；双击重置默认"></div>
+
+      <aside class="rail rail-right" aria-label="右侧工具窗栏">
+        <button class="rail-btn is-active" type="button" data-rail="inspector" title="Inspector — 模块度量与结构操作" aria-label="切换 Inspector" aria-pressed="true" aria-controls="right-panel">
+          <svg class="ico" aria-hidden="true"><use href="#i-cube"/></svg><span class="rail-label">Inspector</span>
+        </button>
+        <button class="rail-btn" type="button" data-rail="plan" title="Atlas 助手 — 构建计划与 Prompt" aria-label="打开 Atlas 助手构建计划" aria-pressed="false" aria-controls="right-panel">
+          <svg class="ico" aria-hidden="true"><use href="#i-sparkle"/></svg><span class="rail-label">Atlas</span>
+        </button>
+      </aside>
+
+      <aside class="right-panel" id="right-panel" aria-label="Atlas 助手">
+        <div class="right-tabs" role="tablist" aria-label="右侧面板标签">
+          <button class="rtab is-active" type="button" role="tab" data-rtab="inspector" aria-selected="true" aria-controls="rtab-inspector" title="Inspector — 模块度量与结构操作">Inspector</button>
+          <button class="rtab" type="button" role="tab" data-rtab="plan" aria-selected="false" aria-controls="rtab-plan" title="构建计划 — 编译结果与任务 DAG">构建计划 <span class="rtab-count" id="plan-count">0</span></button>
+          <span class="rt-brand" title="Atlas 助手"><svg class="ico" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Atlas 助手</span></span>
+        </div>
+        <div class="right-body">
+          <div class="rtab-panel" id="rtab-inspector" role="tabpanel" aria-label="Inspector">
+            <div class="inspector-scroll" id="inspector-body" tabindex="-1"></div>
+            <section class="pending-dock" id="pending-dock" aria-label="待确认变更"></section>
+          </div>
+          <div class="rtab-panel" id="rtab-plan" role="tabpanel" aria-label="构建计划" hidden>
+            <div class="plan-scroll" id="plan-body" tabindex="-1"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ── status bar ────────────────────────────────────────────────────── -->
+    <footer class="statusbar" id="statusbar">
+      <div class="sb-left">
+        <button class="sb-item sb-btn" id="sb-mode" type="button" title="切换到 Architecture.atlas"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg><span>Architecture</span></button>
+        <button class="sb-item sb-btn" id="sb-repo" type="button" title="重新载入项目状态"><svg class="ico" aria-hidden="true"><use href="#i-git"/></svg><span id="sb-repo-label">—</span></button>
+        <button class="sb-item sb-btn" id="sb-conn" type="button" title="连接状态"><span class="conn-dot" aria-hidden="true"></span><span id="sb-conn-label">—</span></button>
+        <button class="sb-item sb-btn" id="sb-ops" type="button" title="查看待确认变更"><span id="sb-ops-label">待确认 0</span></button>
+      </div>
+      <div class="sb-right">
+        <button class="sb-item sb-btn" id="sb-problems" type="button" title="切换 Problems 面板"><svg class="ico" aria-hidden="true"><use href="#i-warning"/></svg><span id="sb-problems-label">Problems 0</span></button>
+        <span class="sb-item" id="sb-gate" title="质量门禁（来自 assessment.verdict）"><span class="gate-dot" aria-hidden="true"></span><span id="sb-gate-label">—</span></span>
+        <span class="sb-item sb-engine" id="sb-engine">Atlas Engine</span>
+        <span class="sb-item sb-enc">UTF-8</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ── floating layers ─────────────────────────────────────────────────── -->
+  <div id="menu-popup" class="menu-popup" role="menu" hidden></div>
+  <div id="context-menu" class="menu-popup context-menu" role="menu" hidden></div>
+  <div id="edge-tip" class="edge-tip" role="tooltip" hidden></div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- ── dialogs ─────────────────────────────────────────────────────────── -->
+  <dialog id="dlg-rename" class="dialog" aria-labelledby="dlg-rename-title">
+    <form id="rename-form" class="dlg-form" novalidate>
+      <header class="dlg-head">
+        <h2 id="dlg-rename-title">重命名模块</h2>
+        <p>只修改目标架构。编译后才会生成重命名任务，源码不会在此刻被改动。</p>
+      </header>
+      <div class="dlg-body">
+        <div class="field-label">当前模块</div>
+        <div class="field-static mono" id="rename-current"></div>
+        <label class="field-label" for="rename-input">新的模块路径</label>
+        <input id="rename-input" class="text-input mono" type="text" autocomplete="off" spellcheck="false" placeholder="例如 ts/payments" aria-describedby="rename-hint rename-error">
+        <p class="field-hint" id="rename-hint">使用 POSIX 路径（以 <code>/</code> 分隔）。新路径不能与现有模块或待提取模块冲突。</p>
+        <p class="field-error" id="rename-error" role="alert" hidden></p>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" data-dialog-close>取消</button>
+        <button type="submit" class="btn btn-primary" id="rename-submit">添加待确认操作</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-extract" class="dialog" aria-labelledby="dlg-extract-title">
+    <form id="extract-form" class="dlg-form" novalidate>
+      <header class="dlg-head">
+        <h2 id="dlg-extract-title">提取为新模块</h2>
+        <p>把所选文件抽成一个新模块；编译后生成结构任务。</p>
+      </header>
+      <div class="dlg-body">
+        <div class="field-label">所选文件 <span class="field-count" id="extract-count"></span></div>
+        <ul class="extract-files mono" id="extract-files"></ul>
+        <label class="field-label" for="extract-input">新模块路径</label>
+        <input id="extract-input" class="text-input mono" type="text" autocomplete="off" spellcheck="false" placeholder="例如 ts/payments" aria-describedby="extract-hint extract-error">
+        <p class="field-hint" id="extract-hint">仅生成目标架构操作；不会移动真实文件。新路径不能与现有模块冲突。</p>
+        <p class="field-error" id="extract-error" role="alert" hidden></p>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" data-dialog-close>取消</button>
+        <button type="submit" class="btn btn-primary" id="extract-submit">添加待确认操作</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-help" class="dialog dialog-wide" aria-labelledby="dlg-help-title">
+    <div class="dlg-form">
+      <header class="dlg-head dlg-head-row">
+        <h2 id="dlg-help-title">Atlas Studio 操作指南</h2>
+        <button type="button" class="icon-btn sm" data-dialog-close aria-label="关闭指南"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body help-body">
+        <div class="help-cols">
+          <section>
+            <h3>图形操作</h3>
+            <ul class="help-list">
+              <li><b>查看模块</b>：点击卡片，右侧 Inspector 显示路径、LOC、文件数、fanIn / fanOut 与 findings。</li>
+              <li><b>打开 / 编辑文件</b>：在 Project 树点文件名、展开模块后点文件 chip 的文件名，或按 <kbd>Ctrl</kbd>+<kbd>P</kbd> 快速打开。编辑器里直接改，<kbd>Ctrl</kbd>+<kbd>S</kbd> 保存；脏文件关闭前会询问是否保存。</li>
+              <li><b>展开文件 chips</b>：点卡片左上角的展开箭头，或双击卡片；展开后 <b>勾选框</b> 只负责提取多选，<b>点文件名</b> 才是打开文件，整行可拖拽。</li>
+              <li><b>移动文件</b>：把文件 chip 拖到另一个模块卡片；或右键文件 chip →「移入模块…」。</li>
+              <li><b>禁止 / 允许依赖</b>：在 Inspector 点「禁止依赖」或「允许依赖」，再点击目标模块；也可以右键模块或右键依赖连线。</li>
+              <li><b>提取模块</b>：勾选文件后点「提取为新模块…」，输入新的模块路径。</li>
+              <li><b>重命名 / 锁定</b>：在 Inspector 或右键菜单中操作；再次点击锁可解除待定锁定。</li>
+              <li><b>编译</b>：点右上角「编译计划」。结果在右侧「构建计划」中查看，点击任务会把 Prompt 打开成编辑器标签。</li>
+              <li><b>当前文件查找 / 替换（task-27）</b>：编辑源代码文件时按 <kbd>Ctrl</kbd>+<kbd>F</kbd>（或工具栏「查找」）打开查找条，<kbd>Ctrl</kbd>+<kbd>H</kbd> 打开并聚焦替换框。<kbd>Enter</kbd> 下一个、<kbd>Shift</kbd>+<kbd>Enter</kbd> 上一个（在查找框内）；<kbd>Esc</kbd> 关闭并回到编辑器。字面量、区分大小写可切换；「替换当前」/「全部替换」只改当前文件（dirty 保持正确，不会自动保存）；替换后可用 <kbd>Ctrl</kbd>+<kbd>S</kbd> 保存。只搜当前文件，不是全项目搜索，不支持正则。</li>
+              <li><b>保存冲突与历史版本</b>：保存会携带 <code>baseHash</code>；若磁盘文件已被外部修改，弹出「磁盘文件已被外部修改」——<b>取消</b>（保留本地未保存编辑，不写盘）、<b>重新载入磁盘版本</b>（丢弃本地编辑并清除未保存）、<b>用我的内容覆盖</b>（以当前磁盘 hash 为基准重发；再次冲突会重新提示而不会自动重试）。文件工具栏「历史版本」可查看保存前的备份并恢复（恢复前若本地有未保存编辑会先确认；当前版本也会先备份）。</li>
+              <li><b>菜单 / 面板 / 浮窗</b>：菜单栏支持 <kbd>↑</kbd>/<kbd>↓</kbd>/<kbd>Enter</kbd>/<kbd>Esc</kbd>；拖左右分隔条可调宽边栏（双击重置），<kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 开关 Project / Problems / 右侧面板；对话框与快速打开的标题栏可拖动，双击标题栏复位居中。</li>
+              <li><b>执行改写（Auto Rewrite）</b>：打开一个 Prompt 标签 → 头部「执行改写」或「构建」→「执行改写…」。需要本地引擎与外部 agent 命令；默认隔离运行，原位（--in-place）会直接改源文件（失败 / 违规 / 超预算才尝试自动回滚，成功后请人工检查）。整次运行同步阻塞、无法取消；结果面板显示 status / attempts / changedFiles / policyViolations / summary。</li>
+            </ul>
+          </section>
+          <section>
+            <h3>键盘快捷键</h3>
+            <table class="shortcut-table">
+              <tbody>
+                <tr><td><kbd>Ctrl</kbd> + <kbd>P</kbd></td><td>快速打开文件（输入过滤 / ↑↓ 选择 / Enter 打开）</td></tr>
+                <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>保存当前文件标签（POST /api/file）</td></tr>
+                <tr><td><kbd>Tab</kbd>（编辑器中）</td><td>插入两个空格；输入框内的 Ctrl+Z / Ctrl+F 保留原生行为</td></tr>
+                <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>撤销最后一笔待确认变更（文本编辑中为原生撤销）</td></tr>
+                <tr><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td>编译计划</td></tr>
+                <tr><td><kbd>Alt</kbd> + <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></td><td>显示 / 隐藏 Project · Problems · 右侧面板（Inspector / Atlas）</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>取消当前选择模式 / 关闭弹层 / 清空筛选 / 关闭快速打开 / 关闭菜单与对话框</td></tr>
+                <tr><td><kbd>F2</kbd></td><td>重命名当前模块（画布激活时）</td></tr>
+                <tr><td><kbd>/</kbd> 或 <kbd>Ctrl</kbd> + <kbd>F</kbd></td><td>聚焦模块筛选框</td></tr>
+                <tr><td>右键</td><td>模块菜单 / 文件 chip 菜单 / 依赖连线菜单</td></tr>
+                <tr><td>双击模块</td><td>展开 / 收起文件 chips</td></tr>
+                <tr><td><kbd>Enter</kbd> / <kbd>Space</kbd></td><td>对聚焦的模块卡片执行选择</td></tr>
+              </tbody>
+            </table>
+            <h3>离线演示 vs. 本地引擎</h3>
+            <p class="help-note">通过 <code>atlas studio</code> 打开时，状态来自 <code>GET /api/state</code>，编译走 <code>POST /api/compile</code>，Prompt 带真实行号的上下文切片；打开 / 保存文件走 <code>GET /api/file</code> 与 <code>POST /api/file</code>。直接用 <code>file://</code> 打开或 API 不可用时，会回退到 <code>studio/demo-state.js</code> 中的 polyglot-demo 数据与浏览器端 mock 编译，并在计划与 Prompt 中明确标注「离线演示」；离线时不会读取或写入真实源文件。</p>
+            <h3>Tauri 桌面版</h3>
+            <p class="help-note">用 <code>desktop/</code> 的无边框桌面壳启动时，标题栏右侧显示 <b>最小化 / 最大化 / 关闭</b>（浏览器中隐藏）；按住标题栏空白拖动窗口，双击空白切换最大化。桌面窗口通过 <code>window.__TAURI__.window.getCurrentWindow()</code> 控制。</p>
+          </section>
+        </div>
+        <p class="help-foot">图形操作只会进入「待确认变更」列表，编译并通过 AutoAtlas Gate 前不会改动源码；只有代码编辑器里 <kbd>Ctrl</kbd>+<kbd>S</kbd> 才会把真实文件写入磁盘（POST /api/file）。 · AutoAtlas Studio v0.3.0</p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ── about ─────────────────────────────────────────────────────────────── -->
+  <dialog id="dlg-about" class="dialog dialog-about" aria-labelledby="dlg-about-title">
+    <div class="dlg-form">
+      <header class="dlg-head dlg-head-row">
+        <h2 id="dlg-about-title">关于 AutoAtlas Studio</h2>
+        <button type="button" class="icon-btn sm" data-dialog-close aria-label="关闭关于"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body about-body">
+        <div class="about-brand">
+          <svg class="about-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="1" y="1" width="22" height="22" rx="5" fill="#3574F0"/>
+            <path d="M6.3 17.4 12 5.7l5.7 11.7M8.9 13.6h6.2" fill="none" stroke="#fff" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12" cy="5.7" r="1.9" fill="#fff"/>
+          </svg>
+          <div class="about-title"><strong>AutoAtlas Studio</strong><span class="about-ver" id="about-version">v0.3.0</span></div>
+        </div>
+        <p class="about-desc">结构蓝图工作台：在架构图上做结构重做，编译为任务 DAG 与 Prompt，或打开真实源文件手动编辑。</p>
+        <table class="about-table">
+          <tbody>
+            <tr><th>应用版本</th><td id="about-version-line">AutoAtlas Studio v0.3.0</td></tr>
+            <tr><th>引擎</th><td id="about-engine">—</td></tr>
+            <tr><th>当前项目</th><td id="about-repo">—</td></tr>
+            <tr><th>连接</th><td id="about-conn">—</td></tr>
+            <tr><th>界面</th><td>JetBrains New UI 风格 · 零外部依赖</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" id="about-open-help">打开操作指南</button>
+        <button type="button" class="btn btn-primary" data-dialog-close>关闭</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- ── Auto Rewrite (POST /api/rewrite) ─────────────────────────────────── -->
+  <dialog id="dlg-rewrite" class="dialog dialog-rewrite" aria-labelledby="dlg-rewrite-title" aria-describedby="rewrite-agent-hint">
+    <div class="dlg-form">
+      <header class="dlg-head dlg-head-row">
+        <h2 id="dlg-rewrite-title">执行 Auto Rewrite</h2>
+        <button type="button" class="icon-btn sm" id="rewrite-close-x" data-dialog-close aria-label="关闭执行改写对话框"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <div id="rewrite-form-view">
+          <p class="rw-headline">按当前任务的 Prompt 运行外部编码 agent，并逐次验证；整个运行会同步阻塞，可能持续数分钟。</p>
+          <p class="field-error rw-error" id="rewrite-error" role="alert" aria-live="assertive" hidden></p>
+          <div class="rw-task"><span class="field-label rw-task-label">当前任务</span><span class="rw-task-id" id="rewrite-task-id">—</span><span class="rw-task-title" id="rewrite-task-title"></span></div>
+          <label class="field-label" for="rewrite-agent-cmd">Agent 命令 <span class="rw-req" aria-hidden="true">*</span></label>
+          <input id="rewrite-agent-cmd" class="text-input mono" type="text" autocomplete="off" spellcheck="false" placeholder="例如：my-agent --yes（示例；填写你环境中可用的 agent CLI）" aria-describedby="rewrite-agent-hint">
+          <p class="field-hint" id="rewrite-agent-hint">必填。该命令会作为 <b>shell 字符串</b>执行；任务 Prompt 会写入其 stdin，cwd 为本次运行的工作区（隔离模式是本次 run 的 workspace；原位运行是项目根）。Studio 不内置、不自动安装任何 agent。命令只保存在本机 localStorage（<code>autoatlas-studio:agent-cmd</code>）。</p>
+          <span class="field-label" id="rewrite-mode-label">运行模式</span>
+          <div class="rw-mode-grid" role="radiogroup" aria-labelledby="rewrite-mode-label">
+            <label class="rw-mode" for="rewrite-mode-isolated">
+              <input type="radio" name="rewrite-mode" id="rewrite-mode-isolated" value="isolated" checked>
+              <span><b>隔离运行（推荐）</b><span class="rw-mode-desc">不改源项目。在本次 run 的 workspace 副本中改写并验证，结果留在 <code>.autoatlas/runs/&lt;id&gt;/</code>。</span></span>
+            </label>
+            <label class="rw-mode" for="rewrite-mode-inplace">
+              <input type="radio" name="rewrite-mode" id="rewrite-mode-inplace" value="inPlace">
+              <span><b>直接改写原项目（--in-place）</b><span class="rw-mode-desc">运行前做 snapshot；失败 / 违规 / 超预算会尝试自动回滚。成功后的改写真写进当前项目。</span></span>
+            </label>
+          </div>
+          <div class="rw-warn" id="rewrite-inplace-warning" role="alert" hidden>
+            <div class="rw-warn-title"><svg class="ico" aria-hidden="true"><use href="#i-warning-fill"/></svg><span>原位运行会直接改写当前项目源文件</span></div>
+            <div>开始前会对当前状态做 snapshot；失败、违规或超预算时 runner 会尝试自动回滚（只有 <code>restored: true</code> 才代表回滚生效）。<b>成功（passed）后的更改不会被回滚</b>——完成后请人工检查 <code>git diff</code> 与运行记录，再决定是否保留。</div>
+            <div class="rw-dirty" id="rewrite-dirty-note" hidden></div>
+          </div>
+          <div class="rw-advanced">
+            <div class="rw-row">
+              <div class="rw-num-col">
+                <label class="field-label rw-first-label" for="rewrite-max-attempts">最大尝试次数（maxAttempts）</label>
+                <input id="rewrite-max-attempts" class="text-input mono rw-num" type="number" min="1" max="20" step="1" value="3" inputmode="numeric">
+                <p class="field-hint">1–20；每次尝试后重新验证，耗尽即 <code>exhausted</code>。</p>
+              </div>
+              <div class="rw-check-col">
+                <span class="field-label rw-first-label">高级</span>
+                <label class="rw-check" for="rewrite-run-commands">
+                  <input type="checkbox" id="rewrite-run-commands">
+                  <span><b>runCommands</b>：验证通过后同时执行 <code>quality.yaml</code> 里配置的外部验证命令。<br><span class="rw-check-sub">不勾选时只跑 baseline 结构检查。其他超时 / 变更文件预算未暴露，使用后端默认（600s / 1800s / 50 files）。</span></span>
+                </label>
+              </div>
+            </div>
+          </div>
+          <p class="rw-hint-block">该请求会一直阻塞到整次改写完成（非流式、没有进度百分比）。执行期间本对话框的关闭 / 取消都会禁用——服务端无法取消。UI 不会自动重试 POST（避免重复改源）。若网络中断或刷新页面，运行可能仍在服务端继续，请查看 <code>.autoatlas/runs/</code> 与终端输出。</p>
+          <div class="rw-progress" id="rewrite-progress" role="status" aria-live="polite" hidden>
+            <span class="rw-p-spin" aria-hidden="true"></span>
+            <div><strong>正在执行 Auto Rewrite…</strong> <span class="rw-elapsed" id="rewrite-elapsed">0s</span><br><span>整次 run 会同步运行到完成，可能需要数分钟；可查看终端或稍候。期间无法取消，关闭 / 取消按钮已禁用。</span></div>
+          </div>
+        </div>
+        <div id="rewrite-result-view" hidden tabindex="-1" aria-live="polite"></div>
+      </div>
+      <footer class="dlg-foot">
+        <span class="rw-foot-note" id="rewrite-foot-note">同步执行 · 可能数分钟</span>
+        <button type="button" class="btn" id="rewrite-cancel" data-dialog-close>取消</button>
+        <button type="button" class="btn btn-primary" id="rewrite-start"><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg><span>开始改写</span></button>
+        <button type="button" class="btn btn-primary" id="rewrite-done" data-dialog-close hidden>关闭</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- ── save conflict (HTTP 409: disk changed since baseHash) ───────────── -->
+  <dialog id="dlg-conflict" class="dialog dialog-conflict" aria-labelledby="dlg-conflict-title" aria-describedby="dlg-conflict-desc">
+    <div class="dlg-form">
+      <header class="dlg-head dlg-head-row">
+        <h2 id="dlg-conflict-title">磁盘文件已被外部修改</h2>
+        <button type="button" class="icon-btn sm" id="conflict-close-x" data-dialog-close aria-label="关闭（取消保存，保留本地编辑）"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="cf-desc" id="dlg-conflict-desc">在你上次读取 / 保存之后，磁盘上的这个文件被其他程序改动了。刚才的保存<strong>没有写入磁盘</strong>；你的本地编辑仍保留在编辑器中（未保存）。请选择如何处理：</p>
+        <div class="cf-file"><span class="field-label cf-label">文件</span><code id="conflict-path">…</code></div>
+        <div class="cf-meta">
+          <div class="cf-meta-item"><span class="cf-k">本地保存所基于的 hash</span><code id="conflict-base-hash" title="">—</code></div>
+          <div class="cf-meta-item"><span class="cf-k">磁盘当前 hash</span><code id="conflict-current-hash" title="">—</code></div>
+        </div>
+        <div class="cf-options">
+          <div class="cf-opt"><span class="cf-opt-k">重新载入磁盘版本</span><span>用磁盘当前内容替换编辑器并清除「未保存」；本地未保存的编辑会丢失。</span></div>
+          <div class="cf-opt is-danger"><span class="cf-opt-k">用我的内容覆盖</span><span>以磁盘当前 hash 作为新的基准重新提交保存；磁盘上别人的改动会被你的内容覆盖（被覆盖的版本会先写入备份）。</span></div>
+        </div>
+        <p class="field-hint cf-hint">「取消」/ <kbd>Esc</kbd> / × 只是关闭对话框：本地编辑与「未保存」状态都会保留，不会写盘。覆盖时若磁盘再次变化，会显示新的冲突而不会自动重试。</p>
+        <p class="field-error rw-error cf-error" id="conflict-error" role="alert" aria-live="assertive" hidden></p>
+      </div>
+      <footer class="dlg-foot cf-foot">
+        <button type="button" class="btn" id="conflict-cancel" data-dialog-close>取消</button>
+        <button type="button" class="btn" id="conflict-reload">重新载入磁盘版本</button>
+        <button type="button" class="btn cf-overwrite" id="conflict-overwrite"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg><span>用我的内容覆盖</span></button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- ── file history / restore (GET /api/file/history, POST /api/file/restore) ── -->
+  <dialog id="dlg-history" class="dialog dialog-history" aria-labelledby="dlg-history-title" aria-describedby="dlg-history-desc">
+    <div class="dlg-form">
+      <header class="dlg-head dlg-head-row">
+        <h2 id="dlg-history-title">历史版本</h2>
+        <button type="button" class="icon-btn sm" id="history-close-x" data-dialog-close aria-label="关闭历史版本"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="hist-desc" id="dlg-history-desc">每个备份都是某次保存前被覆盖的旧版本（<code>.autoatlas/backups/files/…</code>；每文件保留最近 20 个，最新在前）。恢复会先把当前文件备份，再写回所选旧版本。</p>
+        <div class="hist-file"><span class="field-label hist-label">文件</span><code id="history-path">…</code></div>
+        <div id="history-list" class="hist-list" role="listbox" aria-label="历史备份列表"></div>
+        <p class="hist-selected" id="history-selected" hidden></p>
+        <p class="field-error rw-error cf-error" id="history-error" role="alert" aria-live="assertive" hidden></p>
+        <p class="field-hint hist-hint">备份文件名中的时间戳为服务器本地时间（<code>YYYYMMDD-HHMMSS</code>）。「恢复此版本」会调用 <code>POST /api/file/restore</code>，成功后重新 GET 该文件：编辑器内容、<code>savedHash</code> 与「已保存」状态都会更新；若当前有未保存的本地编辑，会先请求确认。</p>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" id="history-cancel" data-dialog-close>取消</button>
+        <button type="button" class="btn btn-primary" id="history-restore" disabled><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><span>恢复此版本</span></button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- ── unsaved changes (file tab close) ────────────────────────────────── -->
+  <dialog id="dlg-unsaved" class="dialog dialog-unsaved" aria-labelledby="dlg-unsaved-title">
+    <div class="dlg-form">
+      <header class="dlg-head">
+        <h2 id="dlg-unsaved-title">保存对文件的更改？</h2>
+        <p><b id="unsaved-name">…</b> 有尚未保存的更改。关闭标签前要保存吗？</p>
+      </header>
+      <div class="dlg-body">
+        <div class="field-static mono" id="unsaved-path"></div>
+        <p class="field-hint">选择「不保存」会丢弃这些更改；已经保存到磁盘的内容不受影响。</p>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" data-dialog-close id="unsaved-cancel">取消</button>
+        <button type="button" class="btn" id="unsaved-discard">不保存</button>
+        <button type="button" class="btn btn-primary" id="unsaved-save">保存</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- ── quick open (Ctrl+P) ─────────────────────────────────────────────── -->
+  <div id="quick-open" class="qo-layer" hidden>
+    <div class="qo-panel" role="dialog" aria-modal="true" aria-label="快速打开文件">
+      <div class="qo-head">
+        <span class="qo-grip" title="拖动浮窗；双击标题栏重置居中" aria-hidden="true"><svg class="ico"><use href="#i-grip"/></svg></span>
+        <svg class="ico" aria-hidden="true"><use href="#i-goto-file"/></svg>
+        <input id="quick-open-input" type="text" placeholder="输入文件名或路径筛选…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="quick-open-list" aria-autocomplete="list" aria-label="快速打开文件：输入文件名或路径筛选">
+        <span class="qo-esc" aria-hidden="true">Esc</span>
+      </div>
+      <div class="qo-list" id="quick-open-list" role="listbox" aria-label="文件列表"></div>
+      <div class="qo-foot"><span>↑↓ 选择</span><span>Enter 打开</span><span>Esc 关闭</span><span class="spacer"></span><span id="quick-open-count"></span></div>
+    </div>
+  </div>
+
+  <!-- ── boot splash ─────────────────────────────────────────────────────── -->
+  <div class="boot-screen" id="boot-screen" role="status" aria-live="polite">
+    <div class="boot-brand">
+      <svg class="boot-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="1" y="1" width="22" height="22" rx="5" fill="#3574F0"/>
+        <path d="M6.3 17.4 12 5.7l5.7 11.7M8.9 13.6h6.2" fill="none" stroke="#fff" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="12" cy="5.7" r="1.9" fill="#fff"/>
+      </svg>
+      <div class="boot-title">AutoAtlas <span>Studio</span></div>
+    </div>
+    <div class="boot-msg" id="boot-msg">正在连接 Atlas Engine…</div>
+    <div class="boot-bar" aria-hidden="true"><span></span></div>
+    <button class="btn boot-retry" id="boot-retry" type="button" hidden>重试</button>
+  </div>
+
+  <script src="demo-state.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+schemaVersion: "0.1"
+profile: web-app
+
+exclude: []
+
+thresholds:
+  maxFileLines: 400
+  maxCyclomaticComplexity: 15
+
+architecture:
+  boundaries:
+    - id: billing-no-auth-internal
+      from: "src/billing/**"
+      deny: ["src/auth/internal/**"]
+      message: "billing must use the public AuthService API, not auth internals"
+    - id: shared-no-feature-imports
+      from: "src/shared/**"
+      deny: ["src/auth/**", "src/billing/**", "src/orders/**"]
+      message: "shared must not depend on feature modules"
+
+gates:
+  cycles: block
+  boundary: block
+  missingInternalImport: block
+  undeclaredDependency: block
+  largeFile: warn
+  highComplexity: warn
+  secret: block
+  unusedDependency: warn
+  moduleWithoutTests: off

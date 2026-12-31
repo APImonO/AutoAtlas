@@ -1,0 +1,84 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "AutoAtlas: Analyze",
+      "detail": "atlas analyze . → .autoatlas/project.map.json, dependency.graph.json, report.md",
+      "type": "process",
+      "command": "${workspaceFolder}/target/release/atlas",
+      "windows": {
+        "command": "${workspaceFolder}/target/release/atlas.exe"
+      },
+      "args": ["analyze", "."],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "AutoAtlas: Assess",
+      "detail": "atlas assess . → .autoatlas/assessment.json, passport.md, assessment.sarif",
+      "type": "process",
+      "command": "${workspaceFolder}/target/release/atlas",
+      "windows": {
+        "command": "${workspaceFolder}/target/release/atlas.exe"
+      },
+      "args": ["assess", "."],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "test",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "AutoAtlas: Gate",
+      "detail": "atlas gate . — exit 0 pass, 1 BLOCKED/UNKNOWN, 2 usage/execution error",
+      "type": "process",
+      "command": "${workspaceFolder}/target/release/atlas",
+      "windows": {
+        "command": "${workspaceFolder}/target/release/atlas.exe"
+      },
+      "args": ["gate", "."],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "test",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "AutoAtlas: Fix Prompt (--print)",
+      "detail": "atlas fix-prompt . --print → blocking findings as a scoped fix prompt (fails when the gate is green)",
+      "type": "process",
+      "command": "${workspaceFolder}/target/release/atlas",
+      "windows": {
+        "command": "${workspaceFolder}/target/release/atlas.exe"
+      },
+      "args": ["fix-prompt", ".", "--print"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": false
+      }
+    }
+  ]
+}

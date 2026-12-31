@@ -1,0 +1,22 @@
+schemaVersion: "0.2"
+profile: universal
+
+exclude: []
+
+thresholds:
+  maxFileLines: 400
+
+architecture:
+  boundaries:
+    - id: billing-no-auth
+      from: "**/billing/**"
+      deny: ["**/auth/**"]
+      message: "billing must use the public auth API, not auth internals"
+
+gates:
+  cycles: block
+  boundary: block
+  unresolvedImport: block
+  largeFile: warn
+  secret: block
+  moduleWithoutTests: off

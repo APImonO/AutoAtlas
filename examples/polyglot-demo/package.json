@@ -1,0 +1,8 @@
+{
+  "name": "polyglot-demo",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "echo no tests configured"
+  }
+}

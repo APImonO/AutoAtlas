@@ -1,0 +1,92 @@
+# AutoAtlas Gate — composite GitHub Action (root action.yml).
+#
+# Builds the AutoAtlas CLI from this action's own checkout and runs a command
+# (default: `gate --quiet`) against the caller's repository.
+#
+# Status: NOT exercised on a GitHub-hosted runner yet.
+# 未在 GitHub 托管 runner 实测。The YAML was parsed locally and the underlying
+# CLI commands were run locally (see docs/CI_AND_IDE.md); GitHub-side behaviour
+# (runner image, action download, toolchain install, exit-code handling) has
+# not been verified here.
+#
+# Usage in a consumer workflow:
+#   - uses: actions/checkout@v4
+#   - uses: <owner>/AutoAtlas@<ref>     # replace with the published repo + ref
+#     with:
+#       path: .
+#       args: gate --quiet
+#
+# Notes:
+#   * Run it after actions/checkout. It targets ubuntu-latest (bash is
+#     required); a Windows `.exe` branch exists below but is untested.
+#   * Every run builds AutoAtlas from source with
+#     `cargo build --release --manifest-path ${{ github.action_path }}/Cargo.toml`
+#     into the action directory (`target/`); this action has no cache step.
+#     `--locked` is intentionally not used because Cargo.lock may need to be
+#     refreshed after a version bump.
+#   * `args` is a whitespace-separated flag list, never evaluated as shell
+#     code; the `path` input is appended as the final positional argument.
+#     Do not repeat the path inside `args`.
+#   * The exit code of atlas becomes the action's exit code: 0 pass (advisory
+#     allowed), 1 BLOCKED or UNKNOWN, 2 usage/execution error.
+name: AutoAtlas Gate
+description: Build the AutoAtlas CLI from source and run its gate (or another atlas command) on your repository.
+author: AutoAtlas
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Repository or sub-directory to analyze, relative to the job workspace. Appended as the last positional argument to atlas.
+    required: false
+    default: "."
+  args:
+    description: AutoAtlas subcommand and flags, whitespace-separated (e.g. "gate --quiet" or "assess --json"). Do not include the path; it is appended from the path input.
+    required: false
+    default: "gate --quiet"
+
+runs:
+  using: composite
+  steps:
+    - name: Install stable Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: Build AutoAtlas CLI
+      shell: bash
+      env:
+        ATLAS_ACTION_PATH: ${{ github.action_path }}
+        CARGO_TARGET_DIR: ${{ github.action_path }}/target
+        CARGO_TERM_COLOR: always
+      run: |
+        set -euo pipefail
+        echo "Building AutoAtlas from $ATLAS_ACTION_PATH"
+        cargo build --release --manifest-path "$ATLAS_ACTION_PATH/Cargo.toml"
+
+    - name: Run AutoAtlas
+      shell: bash
+      env:
+        CARGO_TARGET_DIR: ${{ github.action_path }}/target
+        ATLAS_ARGS: ${{ inputs.args }}
+        ATLAS_PATH: ${{ inputs.path }}
+      run: |
+        set -euo pipefail
+        atlas="$CARGO_TARGET_DIR/release/atlas"
+        if [ "${RUNNER_OS:-}" = "Windows" ]; then
+          atlas="$atlas.exe"
+        fi
+        if [ ! -x "$atlas" ]; then
+          echo "::error::AutoAtlas binary not found or not executable: $atlas"
+          exit 2
+        fi
+        cd "${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is not set}"
+        # `args` is a short, whitespace-separated flag list. It is word-split
+        # into argv below and is never passed to eval or to a shell.
+        read -r -a atlas_args <<< "$ATLAS_ARGS"
+        printf 'Running:'
+        printf ' %q' "$atlas" "${atlas_args[@]}" "$ATLAS_PATH"
+        printf '\n'
+        code=0
+        "$atlas" "${atlas_args[@]}" "$ATLAS_PATH" || code=$?
+        echo "AutoAtlas exit code: $code"
+        exit "$code"

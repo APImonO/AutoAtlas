@@ -1,0 +1,80 @@
+#!/bin/sh
+# AutoAtlas pre-commit hook example for v0.2.1.
+#
+# What it does
+#   Runs `atlas gate . --quiet` on the working tree at the repository root and
+#   blocks the commit when the gate cannot be satisfied:
+#     exit 0 -> pass (advisory findings are allowed)      -> commit proceeds
+#     exit 1 -> BLOCKED or UNKNOWN                        -> commit stopped
+#     other  -> usage / execution error (e.g. exit 2)      -> commit stopped
+#
+# Install (pick one):
+#   cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+#   git config core.hooksPath scripts        # scripts/pre-commit is then used directly
+#
+# Notes / limits
+#   * This is a template, not an installer: v0.2.1 has no `atlas hook install`.
+#   * v0.2.1 gate has no --staged / --fast / diff-only mode. This hook scans the
+#     whole working tree at `.` against `.autoatlas/quality.yaml` (or defaults).
+#     For a large or legacy repository review the baseline first and expect it
+#     to cover unrelated files too.
+#   * If the atlas binary cannot be found the hook fails closed (exit 2): a
+#     missing tool must not silently count as a pass.
+#   * Hooks are local and can be skipped with `git commit --no-verify`; CI
+#     (see .github/workflows/ci.yml and docs/CI_AND_IDE.md) stays authoritative.
+#   * Requires a POSIX shell. Git for Windows supplies one for hooks; native
+#     Windows PowerShell users should use the CLI commands directly.
+#
+# Override the binary (absolute path recommended):
+#   ATLAS_BIN=/path/to/atlas git commit
+#
+# Status: this sh hook was not executed on the authoring machine (no bash/sh
+# available); the commands it wraps were verified directly. See
+# docs/CI_AND_IDE.md.
+set -u
+
+ATLAS_BIN="${ATLAS_BIN:-}"
+if [ -z "$ATLAS_BIN" ]; then
+  if command -v atlas >/dev/null 2>&1; then
+    ATLAS_BIN="atlas"
+  elif [ -x "./target/release/atlas" ]; then
+    ATLAS_BIN="./target/release/atlas"
+  elif [ -x "./target/release/atlas.exe" ]; then
+    ATLAS_BIN="./target/release/atlas.exe"
+  elif [ -x "./target/debug/atlas" ]; then
+    ATLAS_BIN="./target/debug/atlas"
+  elif [ -x "./target/debug/atlas.exe" ]; then
+    ATLAS_BIN="./target/debug/atlas.exe"
+  else
+    echo "AutoAtlas pre-commit: atlas binary not found; failing closed." >&2
+    echo "  Build it with: cargo build --release" >&2
+    echo "  or set ATLAS_BIN to an absolute path: ATLAS_BIN=/path/to/atlas git commit" >&2
+    echo "  (Bypass once with: git commit --no-verify)" >&2
+    exit 2
+  fi
+fi
+
+echo "AutoAtlas pre-commit: running '$ATLAS_BIN gate . --quiet' ..."
+"$ATLAS_BIN" gate . --quiet
+code=$?
+
+case "$code" in
+  0)
+    echo "AutoAtlas pre-commit: gate passed (exit 0)."
+    exit 0
+    ;;
+  1)
+    echo "AutoAtlas pre-commit: BLOCKED or UNKNOWN (exit 1). Commit stopped." >&2
+    echo "  Inspect the passport:  atlas assess .   -> .autoatlas/passport.md" >&2
+    echo "  Build a fix prompt:    atlas fix-prompt . --print" >&2
+    echo "  UNKNOWN means evidence is missing; treat it as NOT passed." >&2
+    echo "  (Bypass once with: git commit --no-verify)" >&2
+    exit 1
+    ;;
+  *)
+    echo "AutoAtlas pre-commit: gate could not run correctly (exit $code). Commit stopped; this is NOT a pass." >&2
+    echo "  Exit 2 means usage/execution error. Run 'atlas gate .' to see the message." >&2
+    echo "  (Bypass once with: git commit --no-verify)" >&2
+    exit "$code"
+    ;;
+esac

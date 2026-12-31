@@ -1,0 +1,136 @@
+# AutoAtlas AI-PR Guardian — example workflow (plan.md T0-3).
+#
+# ⚠ 未在 GitHub 托管 runner 实测。仅做过本地 PyYAML safe_load / 结构检查；
+#   AutoAtlas Action、gh pr comment、upload-sarif 均未在 GitHub 上实际执行。
+#
+# 用法：复制为消费仓库的 .github/workflows/ai-pr-guardian.yml。
+# 示例已指向公开源码仓库 APImonO/AutoAtlas@v0.3.0-preview；
+# 若 fork/改名请改用你的 owner/repo@ref（更稳妥：固定 commit SHA）。
+# 说明与安全边界：docs/AI_PR_GUARDIAN.md ；通用 CI 接入：docs/CI_AND_IDE.md 。
+#
+# 作用：只对「PR 作者是 GitHub Bot 类型账号」的 PR 追加一道 AutoAtlas Gate：
+#   Gate 失败 → 仍尽量上传 SARIF、贴护照摘要评论 → 最后由单独一步让 job 失败。
+# 注意：Bot 类型判断不是 AI 生成来源的证明；人类用 AI CLI 推的分支仍是 User 类型。
+
+name: AI PR Guardian
+
+on:
+  pull_request:
+    # 默认事件类型：opened / synchronize / reopened。需要时可按 branches / paths 再收窄。
+
+# 顶层默认只读；写权限只授给 guardian job。
+permissions:
+  contents: read
+
+# 同一 PR 的新 push 取消旧运行，避免重复评论和浪费构建。
+concurrency:
+  group: ai-pr-guardian-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guardian:
+    name: AI PR Guardian
+    # 只看 PR 作者类型：GitHub App / bot 账号（如 dependabot[bot]、renovate[bot]）。
+    # 普通用户、PAT / 机器用户推的分支不是 Bot 类型，见 docs/AI_PR_GUARDIAN.md 的扩展判定。
+    if: github.event.pull_request.user.type == 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read           # actions/checkout 读 PR 代码
+      pull-requests: write     # gh pr comment
+      security-events: write   # upload-sarif（fork / Dependabot PR 的 token 会被 GitHub 降为只读）
+      # 私有仓库若 upload-sarif 还要求 actions: read / packages: read，请按 GitHub 当前文档补充（未实测）。
+
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Clear stale assessment artifacts
+        shell: bash
+        run: |
+          # 只删可能残留的“产物”，避免 gate 在写产物前失败时误贴旧护照 / 上传旧 SARIF。
+          # quality.yaml / baseline.json 是输入，不能删。
+          rm -f .autoatlas/passport.md .autoatlas/assessment.sarif .autoatlas/assessment.json
+
+      - name: Run AutoAtlas Gate
+        id: atlas_gate
+        # gate 退出 1 = BLOCKED/UNKNOWN，2 = 用法/执行错误。这里先让后续步骤继续，
+        # 最终由最后一步 “Enforce gate result” 让 job 失败（不要用 continue-on-error 吞掉门禁）。
+        continue-on-error: true
+        uses: APImonO/AutoAtlas@v0.3.0-preview   # 公开源码仓库 tag；若 fork/改名改这里（或固定 commit SHA）
+        with:
+          path: .
+          args: gate --quiet
+
+      - name: Prepare PR comment from Quality Passport
+        id: comment
+        if: always()
+        # 评论准备同样是 best-effort：即使脚本失败，也不改变 gate 的结论（最终步骤仍会按 gate outcome 判定）。
+        continue-on-error: true
+        shell: bash
+        env:
+          GATE_OUTCOME: ${{ steps.atlas_gate.outcome }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/autoatlas-guardian-comment.md"
+          {
+            echo "### AutoAtlas AI PR Guardian"
+            echo
+            echo "- Gate step outcome: \`${GATE_OUTCOME}\`（failure 可能是 exit 1 = BLOCKED/UNKNOWN，也可能是 exit 2 = 用法/执行错误）"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo
+            if [ -f .autoatlas/passport.md ]; then
+              echo "<details><summary>Quality Passport 摘要（前 60 行，每行最多 400 字符）</summary>"
+              echo
+              echo '```text'
+              # 只贴护照前 60 行；把每行截到 400 字符；把反引号和 ~ 换成单引号，防止提前闭合代码块 / 注入 markdown。
+              head -n 60 .autoatlas/passport.md | cut -c1-400 | tr '\140~' "''"
+              echo
+              echo '```'
+              echo
+              echo "</details>"
+            else
+              echo "Gate 没有产出 \`.autoatlas/passport.md\`：可能在构建或评估阶段就失败（exit 2）。请查看上面的 workflow run 日志。"
+            fi
+          } > "$out"
+          echo "comment_file=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Upload SARIF to code scanning (best effort)
+        # 只有产物存在时才上传（gate exit 2 / 构建失败时跳过）；上传失败不掩盖门禁结论。
+        if: always() && hashFiles('.autoatlas/assessment.sarif') != ''
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: .autoatlas/assessment.sarif
+          category: autoatlas
+
+      - name: Post PR comment (best effort)
+        if: always() && steps.comment.outputs.comment_file != ''
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMENT_FILE: ${{ steps.comment.outputs.comment_file }}
+        run: |
+          # fork / Dependabot PR 的 GITHUB_TOKEN 通常只读，这里可能 403 / 无权限；
+          # 不要改用 pull_request_target 绕过（见 docs/AI_PR_GUARDIAN.md）。
+          # 这里是 best-effort，不改变门禁结论；真正的结论由下一步决定。
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$COMMENT_FILE"
+
+      - name: Enforce gate result
+        # 无论前面哪一步失败（含 checkout / 构建 / gate / 评论 / SARIF），这一步都运行，
+        # 并且只有 gate 步骤确实 success 才放行；其余一律 exit 1，fail closed。
+        if: always()
+        shell: bash
+        env:
+          GATE_OUTCOME: ${{ steps.atlas_gate.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$GATE_OUTCOME" != "success" ]; then
+            echo "::error::AutoAtlas Gate did not pass (outcome: ${GATE_OUTCOME}); see logs above. Comment/SARIF steps were best effort."
+            exit 1
+          fi
