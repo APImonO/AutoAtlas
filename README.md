@@ -46,7 +46,7 @@ atlas studio . --open  # 自动打开默认浏览器 http://127.0.0.1:4317/（�
 
 | | **Lite（推荐，`-Lite`）** | **Full（默认，不带 `-Lite`）** |
 |---|---|---|
-| 下载量 | 约 **3.5 MB**（仅 CLI zip 3.46 MB；内含 `atlas.exe` + `ui\` 网页资源） | 约 **18.8 MB**（CLI zip 3.46 MB + Studio zip 15.3 MB） |
+| 下载量 | 约 **3.5 MB**（仅 CLI zip 3.50 MB；内含 `atlas.exe` + `ui\` 网页资源 5 个文件） | 约 **19.4 MB**（CLI zip 3.50 MB + Studio zip 15.9 MB） |
 | 安装内容 | `bin\atlas.exe`、`bin\ui\`、LICENSE/README、`install.json`（`installMode:"lite"`）；**没有** `studio\` 桌面组件 | 上述 CLI + `studio\autoatlas-desktop.exe`、`WebView2Loader.dll`、`studio\ui\`（`installMode:"full"`） |
 | Studio | 浏览器版：`atlas studio . --open`（现代浏览器；可 `--port` 换端口） | 浏览器版 **或** 原生桌面窗口（离线、无地址栏） |
 | 额外依赖 | 无（不需要 WebView2 / 桌面壳） | Microsoft Edge WebView2 Runtime |
