@@ -1,7 +1,7 @@
 # AutoAtlas 使用指南：3 分钟上手（Windows x64 preview）
 
 > 面向已经装好 `atlas` 的人；安装/卸载/离线见 [INSTALL.md](INSTALL.md)。
-> 版本：**v0.3.0-preview**（源码 main `995dc91`，267 tests）。除特别说明外，命令都在**你的项目根目录**执行；`atlas <cmd> [PATH]` 的 `PATH` 默认 `.`。
+> 版本：**v0.3.0-preview**（源码 main `636a704`，281 tests；2027-01-01 最终刷新）。除特别说明外，命令都在**你的项目根目录**执行；`atlas <cmd> [PATH]` 的 `PATH` 默认 `.`。
 > 状态：preview、二进制未签名；下文对未实现/未实测的部分明确标注。
 
 ## 0. 先确认能跑
@@ -97,6 +97,7 @@ atlas audit . --json | atlas badge --from-json - --out docs/badge.svg
   - 依赖图 / 模块卡片上的审计徽标（blocked / advisory / pass / unknown / not_run + finding 数）；Inspector 里 module → finding → 证据事件、gaps；
   - run 选择器与**真实** before/after comparisons（只显示记录值；没有快照就标 "not recorded"，不伪造 diff）；
   - 人工审阅：approved / rejected / needs_work / unreviewed + note → `.autoatlas/reviews.json`；**只记录，不改变 gate verdict / findings / badge**；
+  - **证据驱动草稿 / Auto Rewrite（`#auto-section`）**：证据加载且选中模块后，Inspector 里只读预览 `POST /api/auto/draft {write:false}`（id / hash / evidenceHash / blockers / scope / gaps / unknowns / 完整 prompt；确定性、无 LLM，不写盘不跑 agent）→ 显式「保存草稿」（只写 `.autoatlas/auto/prompts/`）→ 显式 apply（需精确 hash；才复制为 active prompt）→ **显式勾选批准**并填写 agent 命令与上限后才 `POST /api/auto/rewrite` 启动隔离 run。不勾选 / 不填命令就不会启动任何 run；详见源码 README 的 task-41 说明与 [docs/AUTO_PROMPT.md](AUTO_PROMPT.md)；
   - 文件树 / `Ctrl+P` 打开真实源文件并编辑保存（`baseHash` 冲突时 409 对话框、历史版本恢复、查找替换）；
   - 结构重做（禁止/允许依赖 → 提取/重命名/锁定 → 编译计划 → 任务 DAG / Prompt）与 Auto Rewrite 对话框。
 - 浏览器版 `atlas studio .` 与桌面版都会真实读写你的项目（Prompt/任务产物写到 `.autoatlas/`；编辑器 `Ctrl+S` 会写回源文件）。拿不准时先用 git 保护工作区，或对临时副本试用。
