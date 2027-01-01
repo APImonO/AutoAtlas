@@ -2,9 +2,9 @@
 
 # AutoAtlas Change Proof (`atlas proof`) — MVP
 
-> Status: **MVP implemented** (`src/proof.rs`, `atlas proof` / `atlas proof verify`, `tests/proof.rs`, this document).
-> The direction comes from the first step of «Proof-Carrying AI Changes» (the highest-priority direction) in `advice.md`: take the facts that one `atlas rewrite` has **already recorded**, assemble them into a standalone, reviewable, deterministic Change Proof file, then use `atlas proof verify` to check the file's own integrity.
-> This document describes the `autoatlas.change_proof` schema v1 that **the current code actually outputs**; capabilities that are not implemented are explicitly marked "not done / follow-up".
+> Scope: **Change Proof MVP** (`src/proof.rs`, `atlas proof` / `atlas proof verify`, `tests/proof.rs`, this document).
+> It assembles the facts that one `atlas rewrite` has **already recorded** into a standalone, reviewable, deterministic Change Proof file, then checks the file's own integrity with `atlas proof verify`.
+> This document describes the actual output of `autoatlas.change_proof` schema v1; capabilities that are not implemented are listed explicitly as limitations.
 >
 > **Read this sentence first**: `verify` only proves that "this JSON file was not accidentally altered after it was generated" (self-integrity / tamper-evident).
 > It is **not** a cryptographic signature, **not** proof of origin or identity, **not** re-verification, and it **does not prove** that the recorded facts are true.
@@ -247,7 +247,7 @@ Top level:
 | `runDir` | `.autoatlas/runs/<selected>` (relative path) |
 | `status` | `run.status` (`passed` / `exhausted` / `already_green` / `error` / `violation` / `budget_exceeded`) or `null` |
 | `mode` | `run.mode` (`isolated` / `in-place`) or `null` |
-| `task` | `run.task` or `null` (determines where the active prompt / applied record are looked up) |
+| `task` | `run.task` or `null` (used for locating the active prompt / applied record) |
 | `startedAt` / `finishedAt` | as recorded in run.json, or `null` |
 | `runDurationMs` | `run.runDurationMs` or `null` |
 | `attemptCount` | `changes.attempts.len()` |
@@ -498,7 +498,7 @@ The same set of limits is machine-readable in `proof.limitations` (10 fixed Engl
 
 ## 8. Tests
 
-`tests/proof.rs` adds **13** integration tests (all really run the `atlas` binary + temp fixtures + a fake Node agent; no network):
+`tests/proof.rs` has **13** integration tests (all really run the `atlas` binary + temp fixtures + a fake Node agent; no network):
 
 | # | Test | Coverage |
 |---|---|---|
@@ -516,26 +516,13 @@ The same set of limits is machine-readable in `proof.limitations` (10 fixed Engl
 | 12 | `command_checks_come_from_executed_evidence_not_from_configuration` | commands configured but no `--run-commands`: commands=[] + `verification_incomplete`; after actually executing: 1 real command_check (fields/counts/evidenceId), gaps cleared |
 | 13 | `prompt_and_approval_hashes_are_recorded_metadata_not_signatures` | activePrompt/attemptPrompt/applied record hash/bytes; approval metadata and the `not a signature` note; later editing the active prompt → mismatch gap, both hashes coexist, proofHash changes; both proofs pass verify |
 
-Results at implementation time:
+Run results:
 
 ```text
 $ cargo test --test proof            # 13 passed; 0 failed
-$ cargo test                         # 281 passed; 0 failed   (268 baseline + 13 proof tests; incl. 46 lib unit tests)
+$ cargo test                         # 281 passed; 0 failed   (incl. 46 lib unit tests; Windows local)
 ```
 
-> Note: during one full concurrent run, `tests/studio_evidence.rs::auto_routes_preview_write_apply_and_reject_bad_approval` failed momentarily;
-> it passed when re-run alone and on subsequent full runs (unrelated to this change: that file / `studio/**` was being modified in parallel at the time). The proof tests themselves pass reliably.
+Also: on the GitHub-hosted `ubuntu-latest` run 53087828484 of `.github/workflows/ci.yml`, `cargo test` reports 280 passed / 0 failed (1 `#[cfg(windows)]` test is not compiled on Linux); numbers and reproduction method follow [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese).
 
----
-
-## 9. This is an MVP: next steps (not implemented)
-
-- **Signing / public-key identity**: sign `proofHash` with a publisher key (Sigstore/cosign/Ed25519, etc.) and publish verifier identities; this does not exist today.
-- **External independent verifier**: a separate process/service recomputing and comparing against repository artifacts (`artifacts[].sha256` re-hashed against current files to detect drift); today `verify` only checks the proof file itself.
-- **Stronger origin binding**: anchor run records, evidence, snapshots, prompts, and approvals with a Merkle tree / transparency log; anti-replay / anti-substitution; today there is only a single-file hash.
-- **Full diff / content addressing**: today there are only `changedFiles` paths and `status` and small snapshots; no patch, blob hash, or per-file content hash.
-- **Per-attempt command evidence**: today `command_check` comes from the post-hoc assessment's `executedChecks`; there is no per-attempt command-execution record binding yet.
-- **UI / export integration**: only CLI and JSON today; no Studio panel, PDF/badge, or PR comment integration.
-- **Replay verification**: re-running gate/commands in an isolated environment for independent review is outside this MVP.
-
-None of these directions **has** been claimed or passed off as present by this implementation; `proof.limitations` and `verify`'s `note` state the current capability boundary explicitly.
+Known capability limits are in §7 and in `proof.limitations` / `verify`'s `note` (no signing, no external independent verifier, no re-verification).

@@ -1,4 +1,4 @@
-# Quality gates and verification truth (R3a)
+# Quality gates and verification truth
 
 AutoAtlas separates two questions that used to be conflated:
 
@@ -148,9 +148,9 @@ Example strict passport excerpt after a clean scan without running required comm
   - required command gates were not executed: lint; pass --run-commands
 ```
 
-## Entry points and fail-closed behaviour（R3b 更新，2026-12-31）
+## Entry points and fail-closed behaviour
 
-`load_config` feeds the same `verification` policy to every caller. R3b 已把 `runCommands` / `sarif` opt-in 接到所有分析入口（详见 [ENTRY_CONSISTENCY.md](ENTRY_CONSISTENCY.md) 的入口矩阵）：
+`load_config` feeds the same `verification` policy to every caller. `runCommands` / `sarif` opt-in 已接到所有分析入口（详见 [ENTRY_CONSISTENCY.md](ENTRY_CONSISTENCY.md) 的入口矩阵）：
 
 - `atlas assess .` / `atlas gate .`: pass `--run-commands` to execute commands; `--sarif` repeatable. In strict mode, omitting `--run-commands` yields `UNKNOWN` (or `BLOCKED` if blocking findings); `gate` exits `1`.
 - `atlas fix-prompt`: now accepts `--run-commands` and repeatable `--sarif <FILE>` (cwd-relative) before collecting blockers. Command-only blockers without a file location still cannot produce a scope (exit 2; no fake scope). Under strict + UNKNOWN with no blockers the error explains the verification gap.
@@ -172,7 +172,7 @@ Example strict passport excerpt after a clean scan without running required comm
 - Invalid command configs (duplicate ids, non-positive timeouts, empty commands) are still only
   rejected when commands are actually run; strict mode never runs commands implicitly.
 
-## Known limitations (R3a / R3b)
+## Known limitations
 
 - **Only command gates count as required evidence.** Static checks, imported SARIF results and
   other analysis do not contribute to `evidenceComplete`. SARIF import is not counted as a
@@ -190,7 +190,7 @@ Example strict passport excerpt after a clean scan without running required comm
   infer.
 - **No persistent evidence cache / provenance attestation.** Coverage reflects this run's
   `executedChecks` only; results are not signed, cached or reused across runs.
-- **Entry-point parity is opt-in, not automatic.** R3b lets Studio state, MCP tools, fix-prompt and rewrite accept `runCommands` / SARIF, and strict applies everywhere through `load_config`; but a caller that omits the options still gets a static result (strict + clean → `UNKNOWN`). The Studio UI has no toggle for state-level command execution yet (rewrite dialog's `runCommands` checkbox is wired). `command.*` blockers without a file cannot yield a scoped fix prompt. See [ENTRY_CONSISTENCY.md](ENTRY_CONSISTENCY.md).
+- **Entry-point parity is opt-in, not automatic.** Studio state, MCP tools, fix-prompt and rewrite accept `runCommands` / SARIF, and strict applies everywhere through `load_config`; but a caller that omits the options still gets a static result (strict + clean → `UNKNOWN`). The Studio UI has no toggle for state-level command execution yet (rewrite dialog's `runCommands` checkbox is wired). `command.*` blockers without a file cannot yield a scoped fix prompt. See [ENTRY_CONSISTENCY.md](ENTRY_CONSISTENCY.md).
 - **Process-level limits unchanged.** Commands still run from the repository root through
   `cmd /C` / `sh -c` with `timeoutSecs`; output tails are bounded in `executedChecks`, and
   environment isolation/sandboxing of those commands is not provided by this change.

@@ -1,8 +1,8 @@
 # AutoAtlas 证据链（Evidence Chain）— `atlas evidence`
 
-> 状态：plan v3.0 / A3 已实现（`src/evidence.rs`、`atlas evidence`、`tests/evidence.rs`）；**B3 已接入真实 rewrite before/after 证据快照**（新 run）：`atlas evidence --run` 对有完整 `attempts[].before/after` 的 attempt 生成 `attempt_before_after` comparison，旧 run 仍走原有 `attempt_sequence` 回退。
+> 状态：已实现（`src/evidence.rs`、`atlas evidence`、`tests/evidence.rs`）。`atlas evidence --run` 对有完整 `attempts[].before/after` 的 attempt 生成 `attempt_before_after` comparison；没有快照的旧 run 仍走 `attempt_sequence` 回退。
 > 本文档描述**当前代码实际输出**的 `autoatlas.evidence` schema v1；未实现的能力明确标为「未做 / 后续」。
-> 相关：`plan.md` §3.2 / §4 A3、`docs/ARCHITECTURE.md`、`docs/AUTO_REWRITE.md` §7.1.1（`EvidenceSnapshot` 字段与采集语义）。
+> 相关：`docs/ARCHITECTURE.md`、`docs/AUTO_REWRITE.md` §7.1.1（`EvidenceSnapshot` 字段与采集语义）。
 
 ## 1. 一句话
 
@@ -10,7 +10,7 @@
 `.autoatlas/assessment.json`、`.autoatlas/project.map.json`（以及可选的一次
 `.autoatlas/runs/<id>/run.json`）投影成一份确定性的
 `EvidenceBundle`，把「模块 → finding → 证据事件」和「一次 rewrite 的 attempt
-记录」串成可审计的链条。B3 起，新 run 的完成 attempt 可携真实 `before`/`after`
+记录」串成可审计的链条。新 run 的完成 attempt 可携真实 `before`/`after`
 `EvidenceSnapshot`，comparisons 直接使用记录值（旧 run 无快照则回退 adjacent attempt fields，不补造）。
 
 - **不运行 agent，不执行 `quality.yaml` 里的 commands，不重新分析源码，不重新计算 verdict。**
@@ -213,14 +213,14 @@ root (kind=audit)                         evidence: gate:verdict, command_check:
 注意 `blocking` / `advisory` 在 **attempt** 事件里是**计数**；finding 节点/事件用 `status: blocked|advisory`
 表达分类，不用这两个字段。
 
-### 4.4 `Comparison`（B3 后两种 kind）
+### 4.4 `Comparison`（两种 kind）
 
 `id` 稳定、按 `id` 升序排序；`before`/`after` 的内容取决于 `kind`。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | string | snapshot：`compare:attempt:<runId>:<number>:before-after`；legacy：`compare:attempt:<runId>:<prev>-><cur>`（冲突时 `~N`） |
-| `kind` | string | `"attempt_before_after"`（B3 新 run 的真实快照，优先）或 `"attempt_sequence"`（旧 run / 无完整快照的相邻 attempt 回退） |
+| `kind` | string | `"attempt_before_after"`（新 run 的真实快照，优先）或 `"attempt_sequence"`（旧 run / 无完整快照的相邻 attempt 回退） |
 | `label` | string | snapshot：`"Attempt <N>: before vs after"`；legacy：`"Attempt <cur> vs Attempt <prev>"` |
 | `before?` / `after?` | object | snapshot kind：**原样**是 run.json 中该 attempt 的 `before` / `after` `EvidenceSnapshot`（`verdict`、`blocking`、`advisory`、`findings[]`、`changedFiles`、`verificationComplete`；见 `docs/AUTO_REWRITE.md` §7.1.1）。legacy kind：键固定为 `attempt`、`status`、`verdict`、`blocking`、`advisory`；未记录的值为 `null`（不是猜测）。 |
 | `notes?` | string | snapshot：说明这是真实记录的 before/after 快照（非推断）、before/after 的时点、changedFiles 是累计相对基准且无 patch 文本/逐文件状态。legacy：只比较两次 attempt 记录中都有的字段；该 attempt/run 未记录完整 before/after 快照，不推断 file diff。 |
@@ -330,7 +330,7 @@ unknowns；二者是不同层的披露，消费方都应展示。
 
 - 顶层只消费：`finishedAt?`、`attempts?`（数组；缺失/`null` → 空数组）。
 - 每个 attempt 只消费：`attempt?`、`verdict?`、`blockingCount?`、`advisoryCount?`、`agentExitCode?`、
-  `durationMs?`、`promptFile?`、`logFile?`、`timedOut?`，以及 B3 的可选 `before?`、`after?`（原始
+  `durationMs?`、`promptFile?`、`logFile?`、`timedOut?`，以及可选的 `before?`、`after?`（原始
   `EvidenceSnapshot` 对象；仅用于验证并原样生成 `attempt_before_after` comparison，见 §8.3）。
 - **未知字段全部忽略**（`schemaVersion`、`runId`、`status`、`exitCode`、`changedFiles`、`fileChanges`、
   `stopReason`、`finalVerdict`、`budget` … 都不参与投影）；缺失字段逐个默认（Option 为 None）。
@@ -340,7 +340,7 @@ unknowns；二者是不同层的披露，消费方都应展示。
   `parse run record …` 与文件相对路径。
 - `--run` id 只允许单个目录名：空、`.`、`..`、含 `/`、`\`、`:` 或控制字符 → exit 2（`invalid --run id`）。
 - 只读 `run.json` 本身；**不读** `attempt-*.prompt.md` / `attempt-*.log` / workspace / 快照文件。`promptFile` /
-  `logFile` 只是 run.json 中记录的文件名字符串；不检查对应文件是否存在，也不计算 prompt/log hash。B3 的
+  `logFile` 只是 run.json 中记录的文件名字符串；不检查对应文件是否存在，也不计算 prompt/log hash。
   before/after 快照不是独立文件，而是直接写在 `run.json` 的 `attempts[]` 内。
 
 ### 8.2 attempt 节点与事件
@@ -361,9 +361,9 @@ unknowns；二者是不同层的披露，消费方都应展示。
   `run.runId` 字段与 `--run` 参数不一致时**不校验**；`subject.runId` 是 `--run` 参数（目录名）。
 - `attempt` 编号缺失时用 `index+1`；`attempt` 字段重复时节点 id 加 `~2`…（gap/compare id 同理）。
 
-### 8.3 comparisons（B3：真实 before/after 优先，legacy 回退）
+### 8.3 comparisons（真实 before/after 优先，legacy 回退）
 
-- **B3 新 run（有完整 `attempts[].before/after`）**：每个有完整 `EvidenceSnapshot` 对的 attempt 生成一条
+- **新 run（有完整 `attempts[].before/after`）**：每个有完整 `EvidenceSnapshot` 对的 attempt 生成一条
   `attempt_before_after`：
   - `id = "compare:attempt:<runId>:<number>:before-after"`、`kind = "attempt_before_after"`、
     `label = "Attempt <number>: before vs after"`；
@@ -384,7 +384,7 @@ unknowns；二者是不同层的披露，消费方都应展示。
 - **可共存（混合 run）**：有完整快照对的 attempt 出 `attempt_before_after`；没有完整快照对的 attempt 仍按
   上面的 legacy 规则出 `attempt_sequence`（与上一个 attempt 的已记录字段比较，无论上一个是否出了 snapshot
   comparison）。没有完整快照对且没有前一个 attempt 时不出 comparison（不补造）。
-- **完整性判定**（B3 `complete_snapshot`）：snapshot 必须同时有 `verdict`（string）、`blocking`（number）、
+- **完整性判定**（`complete_snapshot`）：snapshot 必须同时有 `verdict`（string）、`blocking`（number）、
   `advisory`（number）、`findings`（array，每项至少有 `fingerprint`/`ruleId`/`severity`/`blocking`）、
   `changedFiles`（string 数组）。`verificationComplete` 可省略（视为完整），但显式 `false` → 不完整。
   `before`/`after` 任一缺失或任一不完整 → 该 attempt 按 legacy 回退；**绝不**补字段、不把半份快照当证据、
@@ -392,15 +392,15 @@ unknowns；二者是不同层的披露，消费方都应展示。
 - **不补造**：两种 comparison 都没有 `diff` 字段；画布/投影中的文件级 patch、逐路径 added/modified/deleted
   仍不生成（见 §8.4）。
 - 0 个 attempt，或只有单个 legacy attempt → `comparisons: []` 是预期行为（human 输出 `Comparisons: 0`）。
-### 8.4 未做（属于后续 B/C，不在 A3）
+### 8.4 未做 / 后续
 
-- 画布节点徽标 / 可折叠证据链 / 检查器 UI（B1/B2）；
-- B3 **已做**：rewrite 记录真实 before/after `EvidenceSnapshot`（verdict、counts、finding 摘要、累计
+- 画布节点徽标 / 可折叠证据链 / 检查器 UI；
+- rewrite 已记录真实 before/after `EvidenceSnapshot`（verdict、counts、finding 摘要、累计
   changedFiles），并在 `--run` comparisons 中输出；仍**未做**：逐文件 patch/diff 文本、逐路径
   added/modified/deleted 状态、依赖边界或 prompt hash 的前后对比，以及为旧 run 补画快照（旧 run 永远只能
   显示 legacy `attempt_sequence` / not_recorded，不能补画）；
-- 人工审阅状态（`review: unreviewed|approved|rejected|needs_work`）、`.autoatlas/reviews.json`（B4）；
-- 自动提示词草稿 / prompt 生成 / apply（C）；
+- 人工审阅状态（`review: unreviewed|approved|rejected|needs_work`）、`.autoatlas/reviews.json`；
+- 自动提示词草稿 / prompt 生成 / apply 在 `atlas auto-prompt` 中已提供（见 [`AUTO_PROMPT.md`](AUTO_PROMPT.md)）；本投影器不产出它们的事件；
 - `prompt` / `human_review` / `diff` / `test` 事件类型目前只有 schema 语义规划，未产出；
 - 不把投影缓存写入 `.autoatlas/evidence.json`（本版没有隐式写；调用方需要文件时用 `--out`）；
 - 不做哈希校验 / 签名 / 证据真实性证明；只做旧 artifacts 的**忠实重排**。`hash` 字段保留但为空；
@@ -421,8 +421,8 @@ unknowns；二者是不同层的披露，消费方都应展示。
 | `missing_artifacts_exit_2_with_clear_hints` | 缺 assessment.json / project.map.json → exit 2、stdout 空、stderr 指引 `atlas audit`/`assess`/`analyze` |
 | `corrupt_or_incompatible_json_exit_2` | 坏 JSON、`{}`、错误类型 map → exit 2、stdout 空、stderr 指明文件；恢复后 OK |
 | `run_projection_maps_attempts_and_comparisons_without_fabricating_diffs` | 手写最小 run fixture（5 attempts：4 种 verdict + 无 verdict）→ 状态映射、attempt 事件字段、gaps、4 条相邻 comparisons 的 before/after、不把 changedFiles/fileChanges 变成 diff；带 `--run` 也确定 |
-| `run_projection_uses_recorded_before_after_snapshots_with_legacy_fallback` | **B3 新增**。混合 run fixture（attempt1 有真实 before/after、attempt2 无快照、attempt3 有快照）：attempt1/3 各出一条 `attempt_before_after`（id/label 正确，`before`/`after` 与 run.json 记录**逐值相等**，notes 说明真实快照+累计 changedFiles、无 `diff` 字段）；attempt2 仍出 `attempt_sequence` 1→2（固定 5 键、前后 attempt/status/counts 正确、notes 说本 attempt 无完整快照对、no file diff）；无 attempt3 的 2→3 sequence；run 级 `changedFiles`/`fileChanges` 不泄漏进 comparisons；attempt 节点 before/after 仍不设置；重复运行 stdout 字节一致。 |
-| `incomplete_snapshot_pairs_fall_back_to_attempt_sequence_without_fabrication` | **B3 新增**。4 attempts：legacy 无快照 / 只有 before / after 的 `verificationComplete:false` / before 缺 `changedFiles` → **零** `attempt_before_after`，3 条 `attempt_sequence`（1→2、2→3、3→4）固定旧键；不完整快照的 changedFiles 不出现在 bundle；notes 保持 legacy 限制。 |
+| `run_projection_uses_recorded_before_after_snapshots_with_legacy_fallback` | 混合 run fixture（attempt1 有真实 before/after、attempt2 无快照、attempt3 有快照）：attempt1/3 各出一条 `attempt_before_after`（id/label 正确，`before`/`after` 与 run.json 记录**逐值相等**，notes 说明真实快照+累计 changedFiles、无 `diff` 字段）；attempt2 仍出 `attempt_sequence` 1→2（固定 5 键、前后 attempt/status/counts 正确、notes 说本 attempt 无完整快照对、no file diff）；无 attempt3 的 2→3 sequence；run 级 `changedFiles`/`fileChanges` 不泄漏进 comparisons；attempt 节点 before/after 仍不设置；重复运行 stdout 字节一致。 |
+| `incomplete_snapshot_pairs_fall_back_to_attempt_sequence_without_fabrication` | 4 attempts：legacy 无快照 / 只有 before / after 的 `verificationComplete:false` / before 缺 `changedFiles` → **零** `attempt_before_after`，3 条 `attempt_sequence`（1→2、2→3、3→4）固定旧键；不完整快照的 changedFiles 不出现在 bundle；notes 保持 legacy 限制。 |
 | `run_flag_missing_invalid_and_unsafe_ids_exit_2` | 缺 run.json / 坏 run.json / `../escape` id → exit 2；零 attempt 的 already_green run 合法 |
 | `no_run_flag_never_reads_run_directories` | 放坏 run.json 但不带 `--run` → 仍 exit 0 且输出与 baseline 相同、无 attempt/comparison |
 | `command_gate_produces_command_check_evidence_and_synthetic_module` | 真跑 `atlas assess --run-commands`（required 命令 exit 3）→ `command_check` 字段（commandId/exitCode/durationMs/required/provenance local）、command finding 链接它、synthetic module + `unassigned_finding` gap、`verification_incomplete` 不误报 |
@@ -431,12 +431,11 @@ unknowns；二者是不同层的披露，消费方都应展示。
 另有 `src/evidence.rs` 内 5 个纯函数单元测试（verdict 归一化绝不把 unknown→pass、module 状态优先级、
 `unique_id`、run id 校验、路径规范化）。
 
-本地验证命令：
+运行命令：
 
 ```console
-$env:Path = "$env:USERPROFILE\.cargo\bin;<mingw bin>;$env:Path"
-cargo test --test evidence          # 14 passed
-cargo test                          # 全量回归
+cargo test --test evidence
+cargo test
 cargo build --release
 .\target\release\atlas.exe evidence examples\polyglot-demo --json
 ```
@@ -445,14 +444,14 @@ cargo build --release
 
 | 文件 | 作用 |
 |---|---|
-| `src/evidence.rs` | schema 结构 (`EvidenceBundle` / `NodeAudit` / `EvidenceEvent` / `Comparison` / `Gap`)、`build_evidence(root, run_id)`、`to_pretty_json`、`render_text`、5 个单元测试；**B3**：`AttemptView.before/after` 原始快照、`complete_snapshot`/`snapshot_pair` 完整性校验、`attempt_before_after` comparisons 与 legacy `attempt_sequence` 回退/共存 |
-| `src/main.rs` | 只新增 `Evidence` 子命令（`--json` / `--out` / `--run`）与其 match 分支；旧命令与旧输出未改 |
-| `src/lib.rs` | 只新增 `pub mod evidence;` |
-| `tests/evidence.rs` | 14 个 CLI 集成测试（B3 新增 snapshot comparisons + incomplete fallback 2 个） |
-| `src/rewrite.rs` | **B3**：`EvidenceSnapshot` / `SnapshotFinding`（pub，serde camelCase）；`AttemptRecord.before/after: Option<EvidenceSnapshot>`（`#[serde(default, skip_serializing_if = "Option::is_none")]`）；每个完成验证的 attempt 真实采集 before/after（见 `docs/AUTO_REWRITE.md` §7.1.1） |
+| `src/evidence.rs` | schema 结构 (`EvidenceBundle` / `NodeAudit` / `EvidenceEvent` / `Comparison` / `Gap`)、`build_evidence(root, run_id)`、`to_pretty_json`、`render_text`、5 个单元测试；`AttemptView.before/after` 原始快照、`complete_snapshot`/`snapshot_pair` 完整性校验、`attempt_before_after` comparisons 与 legacy `attempt_sequence` 回退/共存 |
+| `src/main.rs` | `Evidence` 子命令（`--json` / `--out` / `--run`）与分发分支 |
+| `src/lib.rs` | `pub mod evidence;` |
+| `tests/evidence.rs` | 14 个 CLI 集成测试（含 snapshot comparisons 与 incomplete fallback 2 个） |
+| `src/rewrite.rs` | `EvidenceSnapshot` / `SnapshotFinding`（pub，serde camelCase）；`AttemptRecord.before/after: Option<EvidenceSnapshot>`（`#[serde(default, skip_serializing_if = "Option::is_none")]`）；每个完成验证的 attempt 真实采集 before/after（见 `docs/AUTO_REWRITE.md` §7.1.1） |
 | `docs/EVIDENCE_CHAIN.md` | 本文档 |
 
-后续消费方（B1 画布、Studio API 等）可以直接：
+其它消费方（如 Studio）可以直接：
 `autoatlas::evidence::build_evidence(root, run.as_deref())` 取强类型 bundle，或读 `--out` 的 JSON。
-需要把人工审阅 / 新快照写成事实的，应在 B/C 阶段扩展旧 artifacts 与 schema（新字段默认/可选、修订号），
+需要把人工审阅 / 新快照写成事实的，应扩展 artifacts 与 schema（新字段默认/可选、修订号），
 而不是在投影层伪造 `before` / `after` / `review`。

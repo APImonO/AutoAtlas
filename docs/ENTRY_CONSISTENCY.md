@@ -1,9 +1,9 @@
-# Entry consistency: quality options across CLI, MCP, Studio and rewrite (R3b)
+# Entry consistency: quality options across CLI, MCP, Studio and rewrite
 
-R3a introduced `verification.strict` and `Assessment.verification` coverage in the shared
+`verification.strict` and `Assessment.verification` coverage are defined in the shared
 assessor (`src/config.rs`, `src/model.rs`, `src/assess.rs`; see [QUALITY_GATES.md](QUALITY_GATES.md)).
-R3b makes the opt-in quality depth — executing configured command gates and importing SARIF
-2.1.0 reports — reach the remaining entry points without changing their default behaviour.
+The opt-in quality depth — executing configured command gates and importing SARIF
+2.1.0 reports — reaches every entry point without changing default behaviour.
 
 The three knobs are the same everywhere:
 
@@ -132,14 +132,14 @@ GET /api/state?runCommands=true&sarif=reports%2Fdemo.sarif&sarif=reports%2Fsecon
 ### Studio `POST /api/rewrite`
 
 - `RewriteRequest` gains optional `sarifFiles: Vec<String>` (camelCase JSON `sarifFiles`).
-  Omitted or `[]` → empty, matching the previous static-only Studio rewrite default.
+  Omitted or `[]` → empty, matching the static-only Studio rewrite default.
 - Relative entries resolve against the repo root (absolute entries are kept); empty strings
   are ignored. The resolved list is passed to `RewriteOptions.sarif_files`.
 - `runCommands` was already a request field and is passed through unchanged. Both sets of
   options apply to the preflight and every verification inside `run_rewrite`.
-- The Studio front-end is intentionally not changed in R3b: it does not send a `/api/state`
-  query and does not send `sarifFiles`, so the UI keeps its old default. These are opt-in API
-  capabilities (and testable through `state_value_with_options` / the HTTP routes).
+- The Studio front-end does not send a `/api/state` query or `sarifFiles`; the UI keeps its
+  static default. These are opt-in API capabilities (and testable through
+  `state_value_with_options` / the HTTP routes).
 - When a rewrite finishes, `run.json` records `sarifInputs` (see below) and `runCommands`.
 
 ### `atlas rewrite`

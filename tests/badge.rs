@@ -1,4 +1,4 @@
-//! Contract tests for `atlas badge` (plan.md T0-2): deterministic shields-style
+//! Contract tests for `atlas badge` : deterministic shields-style
 //! SVG, verdict colour mapping, XML escaping / well-formedness, stdout and
 //! `--out` output, `--from-json` (audit summary, full assessment, stdin), and
 //! the "badge is a renderer" exit-code contract (0 on success, 2 on error).

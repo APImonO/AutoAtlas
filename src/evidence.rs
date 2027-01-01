@@ -372,7 +372,7 @@ fn attempt_status(verdict: Option<&str>) -> &'static str {
     }
 }
 
-/// Module status rule (task-32 contract):
+/// Module status rule:
 /// any blocking child -> `blocked`; else any advisory child -> `advisory`;
 /// else the assessment verdict `UNKNOWN` -> `unknown`; else `pass`.
 /// A module-level `pass` means "no recorded finding for this module in the

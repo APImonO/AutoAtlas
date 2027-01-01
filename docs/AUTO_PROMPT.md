@@ -1,7 +1,7 @@
-# AutoAtlas Auto Prompt 与审批式 Auto Rewrite（plan v3 C1/C2/C4）
+# AutoAtlas Auto Prompt 与审批式 Auto Rewrite
 
-> 范围：证据驱动的**确定性 prompt 草稿**（C1/C2）与**显式人工批准后的本地 auto-rewrite**（C4）。
-> **C3（由外部 LLM 改写/润色 prompt 本身）未实现**：本模块不调用任何 LLM、网络模型或生成式 API。
+> 范围：证据驱动的**确定性 prompt 草稿**与**显式人工批准后的本地 auto-rewrite**。
+> 不调用任何 LLM、网络模型或生成式 API：prompt 完全由确定性模板拼接（也没有由外部 LLM 改写 prompt 的功能）。
 > 相关：`docs/EVIDENCE_CHAIN.md`（证据投影）、`docs/AUTO_REWRITE.md`（`atlas rewrite` 的 Trust Guard / SCOPE / 预算 / run.json）。
 
 ## 1. 一句话与安全姿态
@@ -232,7 +232,7 @@ atlas auto-rewrite [PATH] --approve <ID>:<HASH> \
 
 **不是能力（不要预期）**
 
-- **不是 LLM 自动修复**：草稿完全由规则模板从 evidence 生成；没有调用 LLM 的代码。C3（外部 LLM 改 prompt）未做。
+- **不是 LLM 自动修复**：草稿完全由规则模板从 evidence 生成；没有调用 LLM 的代码，也不提供由外部 LLM 改写 prompt 的功能。
 - **不是自动合并/自动提交**：auto-rewrite 永远 `in_place:false`，只改 `.autoatlas/runs/<runId>/workspace/` 里的隔离副本；`passed` 的修复**不会**写回源项目，需要人审后手动应用（或另用 `atlas rewrite --in-place`，但那不属于本审批流程）。不 git commit/push。
 - **不是 CI 工具**：`auto-rewrite` 是本地人工审批入口；CI 不应调用。批准机制不验证操作者身份（无签名/登录）；适合单人本地工作流，不是多用户权限系统。
 - **不是完整 diff/计划**：prompt 只含 evidence 的 finding 摘要和证据摘录；不含完整文件内容、调用图、测试清单或修复建议（assessment 的 `remediation` 未复制进 prompt；草稿仅依据 evidence 节点/事件字段）。复杂重构可能超出这些简单 blocker；需要更丰富上下文时仍需人工写 task card。
@@ -247,17 +247,16 @@ atlas auto-rewrite [PATH] --approve <ID>:<HASH> \
 - **TOCTOU**：active prompt 在批准校验后、rewrite 实际读取前仍可能被别的进程改动；本模块没有文件锁/签名，`run_rewrite` 会按当时实际文件读取；单用户本地场景下不构成保证。
 - **批准可重放**：不是一次性 nonce；在证据/草稿/active 都不变时可重复运行（每次新 run）。撤销方式是改 evidence、重写草稿、重新 apply 或以新 hash 批准（或删除 active prompt，使 auto-rewrite 拒绝）。
 - **evidence 摘录可能含敏感文本**：prompt 会包含 evidence 的 message/evidence（来自 assessment，可能含代码片段或命令输出），草稿与 active prompt 落在 `.autoatlas` 项目目录中；不额外脱敏/加密。不要在不信任的仓库把 active prompt/草稿提交到公开位置。
-- **C3 未做**：不提供任何由外部 LLM 生成/优化 prompt 的命令或 API；`src/auto_prompt.rs` 无网络调用。后续若加 C3，需要单独的真 CLI 实测与安全评审。
-- **未做**：Studio UI 按钮/面板、自动打开、watch 模式、MCP 工具、定时任务、审批历史/多人审批、草稿差异 UI、自动把隔离 workspace 合并回源。旧 `atlas prompt` / `atlas fix-prompt` / `atlas rewrite` 命令保持原行为（未改其输出/选项）。
+- **无 LLM 改写 prompt**：不提供任何由外部 LLM 生成/优化 prompt 的命令或 API；`src/auto_prompt.rs` 无网络调用。
+- **未做**：watch 模式、MCP 工具、定时任务、审批历史/多人审批、草稿差异 UI、自动把隔离 workspace 合并回源。Studio C 面板提供草稿预览、保存、apply、勾选批准与运行（见 [studio/README.md](../studio/README.md)）。
 
-## 8. 兼容性与旧命令
+## 8. 兼容性
 
-- 只新增：`src/auto_prompt.rs`、`src/main.rs` 的 `AutoPrompt`/`AutoRewrite` 子命令与 match 分支、`src/lib.rs` 的 `pub mod auto_prompt;`、`tests/auto_prompt.rs`、本文档。
-- 未改 `src/evidence.rs`、`src/rewrite.rs`、`src/studio.rs`、`README.md`、旧 CLI 子命令/参数/输出；直接复用 `run_rewrite` 与 `build_evidence`。
 - `atlas rewrite --task <id>` 仍读取 `.autoatlas/prompts/<id>.md`；由 auto-prompt apply 的 active prompt 与之兼容（自动生成的 `SCOPE` 段被同一解析器识别）。
-- 旧 256 个测试全部保持通过；新增测试见 §9。
+- `atlas prompt` / `atlas fix-prompt` / `atlas rewrite` 的输出、参数与行为不变。
+- 复用 `run_rewrite` 与 `build_evidence`，未引入独立的执行路径。
 
-## 9. 测试与本地验证
+## 9. 测试
 
 `tests/auto_prompt.rs` 有 **11 个** CLI 集成测试（临时目录 + Node 假 agent；不联网、不调用真实 LLM、不改仓库内 demo）：
 
@@ -275,30 +274,27 @@ atlas auto-rewrite [PATH] --approve <ID>:<HASH> \
 | 10 | `auto_rewrite_rejects_out_of_range_limits_and_missing_agent_before_starting` | 带有效 approve+active 时 `--max-attempts 0/6`、`--max-total-seconds 0/3601`、`--max-changed-files 0/201` 均 exit2 并指明参数、agent 调用 0、无 run；缺 `--agent-cmd` 且无 env → exit2 "needs an agent command"、无 run |
 | 11 | `cli_help_documents_approval_workflow_and_safe_defaults` | `--help` 列出 auto-prompt/auto-rewrite；auto-prompt help 含 `--write/--apply/--expect-hash/--yes/--json/--id`；auto-rewrite help 含 `--approve/--agent-cmd/.../--run-commands/--json`、默认值 `[default: 2]`/`[default: 900]`/`[default: 20]`、`ID:HASH`；**不含** `--in-place`、`--allow-out-of-scope`、`--sarif` |
 
-本地验证（Windows，Rust 1.101 GNU，Node v26.15.1）：
+运行测试：
 
 ```powershell
-$env:Path = "$env:USERPROFILE\.cargo\bin;<mingw64 bin>;$env:Path"
-cargo test --test auto_prompt     # 11 passed; 0 failed
-cargo test                        # 全量：256 基线 + 11 新增 = 267 passed; 0 failed
+cargo test --test auto_prompt
+cargo test
 ```
 
-`cargo build --release` 若遇到正在运行的 `atlas studio` 占用 `target\release\atlas.exe`（拒绝访问），**不要杀服务**；用隔离 target 验证：
+`cargo build --release` 若遇到正在运行的 `atlas studio` 占用 `target\release\atlas.exe`（拒绝访问），**不要杀服务**；可设置隔离 target：
 
 ```powershell
 $env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'atlas-c-release-target'
 cargo build --release
 ```
 
-（本机实测 release 构建/全量测试结果以交付回报为准；`tests/rewrite.rs` 的旧 29 个、`tests/evidence.rs` 的旧 14 个等均未修改并保持通过。）
-
 ## 10. 相关文件
 
 | 文件 | 作用 |
 |---|---|
-| `src/auto_prompt.rs` | 全部 C1/C2/C4 逻辑：`generate_draft`、`write_draft`、`apply_reviewed_draft`、`run_auto_prompt`、`run_auto_rewrite`、`PromptDraft`/`DraftBlocker`/`AppliedRecord`、确定性 prompt 渲染、校验/上限/路径安全 |
-| `src/main.rs` | 新增 `AutoPrompt` / `AutoRewrite` clap 子命令与两个 match 分支（旧命令分支未改） |
+| `src/auto_prompt.rs` | `auto-prompt` / `auto-rewrite` 逻辑：`generate_draft`、`write_draft`、`apply_reviewed_draft`、`run_auto_prompt`、`run_auto_rewrite`、`PromptDraft`/`DraftBlocker`/`AppliedRecord`、确定性 prompt 渲染、校验/上限/路径安全 |
+| `src/main.rs` | `AutoPrompt` / `AutoRewrite` clap 子命令与分发分支 |
 | `src/lib.rs` | `pub mod auto_prompt;` |
 | `tests/auto_prompt.rs` | 11 个 CLI 集成测试 |
 | `docs/AUTO_PROMPT.md` | 本文档 |
-| `src/evidence.rs` / `src/rewrite.rs` | 未改；复用 `build_evidence(root, None)` / `to_pretty_json` 与 `run_rewrite`/`RewriteOptions` |
+| `src/evidence.rs` / `src/rewrite.rs` | 复用的 `build_evidence(root, None)` / `to_pretty_json` 与 `run_rewrite` / `RewriteOptions` |

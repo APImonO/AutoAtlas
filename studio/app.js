@@ -80,13 +80,13 @@
     compileError: null,
     planScrollReset: false,
 
-    // task-33: read-only evidence chain projection (GET /api/evidence; null when unavailable — never fabricated)
+    // read-only evidence chain projection (GET /api/evidence; null when unavailable — never fabricated)
     evidence: null,
     evidenceError: '',
     evidenceLoading: false,
     evidenceAt: 0,
-    evidenceRun: '', // task-35: '' = current audit bundle (no run); else selected runId → /api/evidence?run=<id>
-    runs: [], // task-35: GET /api/runs items (newest first, read-only)
+    evidenceRun: '', // '' = current audit bundle (no run); else selected runId → /api/evidence?run=<id>
+    runs: [], // GET /api/runs items (newest first, read-only)
     runsError: '',
     runsLoading: false,
     _evIndex: null,
@@ -108,14 +108,14 @@
   var D = null;        // derived data for the loaded state
   var geomByKey = new Map(); // edge geometry for the last canvas draw
   var hoverEdgeKey = null;
-  var evidenceSeq = 0; // task-33: invalidates in-flight /api/evidence when state reloads
-  var runsSeq = 0; // task-35: invalidates in-flight /api/runs
-  var evidenceUi = { expanded: new Set() }; // task-33: session-only collapsed/expanded evidence chain state
-  var reviewDrafts = new Map(); // task-36: nodeId -> { state, note } in-memory draft (kept across module/run switches; cleared on success / state reload)
-  var reviewErrors = new Map(); // task-36: nodeId -> last inline POST /api/review error (draft is kept for retry)
-  var reviewSaving = null; // task-36: nodeId whose review POST is in flight (controls disabled meanwhile)
-  var reviewSeq = 0; // task-36: invalidates an in-flight review completion after a full state reload
-  // ── task-41 C: evidence-driven auto prompt draft / explicit apply / approval-gated auto-rewrite ──
+  var evidenceSeq = 0; // invalidates in-flight /api/evidence when state reloads
+  var runsSeq = 0; // invalidates in-flight /api/runs
+  var evidenceUi = { expanded: new Set() }; // session-only collapsed/expanded evidence chain state
+  var reviewDrafts = new Map(); // nodeId -> { state, note } in-memory draft (kept across module/run switches; cleared on success / state reload)
+  var reviewErrors = new Map(); // nodeId -> last inline POST /api/review error (draft is kept for retry)
+  var reviewSaving = null; // nodeId whose review POST is in flight (controls disabled meanwhile)
+  var reviewSeq = 0; // invalidates an in-flight review completion after a full state reload
+  // ── evidence-driven auto prompt draft / explicit apply / approval-gated auto-rewrite ──
   var autoUi = {
     seq: 0, epoch: 0, loading: false, draft: null, previewError: '',
     savingDraft: false, applying: false, savedHash: '', savedId: '', applied: null,
@@ -918,7 +918,7 @@
     renderAll();
     var tc = (result.plan.tasks || []).length, wc = (Array.isArray(result.plan.warnings) ? result.plan.warnings.length : 0);
     showToast('编译完成：' + tc + ' 个任务 · ' + wc + ' 条提示' + (source === 'mock' ? '（离线模拟）' : ''), 'success');
-    if (source !== 'mock') reloadEvidenceAndRuns({ silent: true }); // task-33/35: best-effort refresh after compile (evidence + runs listing)
+    if (source !== 'mock') reloadEvidenceAndRuns({ silent: true }); // best-effort refresh after compile (evidence + runs listing)
   }
   function openPromptByTab() {
     var active = document.activeElement;
@@ -1435,7 +1435,7 @@
     return success;
   }
 
-  // ── task-23: save conflict (409) + version history / restore ─────────────────
+  // ── save conflict (409) + version history / restore ─────────────────
   var conflictState = null;
   var historyState = null;
   var historyListSeq = 0;
@@ -1720,7 +1720,7 @@
       }
     }
   }
-  // ── task-27: in-file find / replace (literal, textarea native selection) ────
+  // ── in-file find / replace (literal, textarea native selection) ────
   var findState = { open: false, path: '', query: '', replacement: '', caseSensitive: false, matches: [], index: -1, msg: '', selectedRange: null };
 
   function findActiveDoc() {
@@ -2054,7 +2054,7 @@
     var all = $('#find-replace-all'); if (all) all.addEventListener('click', function () { findReplaceAll(); });
     var closeBtn = $('#find-close'); if (closeBtn) closeBtn.addEventListener('click', function () { closeFindBar({ focusEditor: true }); });
   }
-  // ── task-33: evidence chain (GET /api/evidence; read-only projection, never fabricated) ──
+  // ── evidence chain (GET /api/evidence; read-only projection, never fabricated) ──
   var EV_FIELD_ORDER = ['kind', 'status', 'summary', 'ruleId', 'severity', 'message', 'evidence', 'fingerprint', 'line', 'dimension', 'sourcePath', 'provenance', 'recorded', 'timestamp', 'commandId', 'command', 'exitCode', 'durationMs', 'required', 'verdict', 'blockingCount', 'advisoryCount', 'blocking', 'advisory', 'agentExitCode', 'promptFile', 'logFile', 'timedOut', 'attempt', 'hash'];
 
   function getEvidenceIndex() {
@@ -2128,7 +2128,7 @@
     else html += '<div class="ev-notrecorded" data-ev-notrecorded="review">review：未记录（not recorded）</div>';
     return html;
   }
-  // ── task-35: real before/after comparisons (B3 attempt_before_after + legacy attempt_sequence) ──
+  // ── real before/after comparisons (B3 attempt_before_after + legacy attempt_sequence) ──
   function evSideHas(side, k) { return !!side && typeof side === 'object' && Object.prototype.hasOwnProperty.call(side, k) && side[k] !== undefined && side[k] !== null; }
   function evCompValueHtml(v) {
     if (v === null) return '<span class="ev-null-val">null（未记录）</span>';
@@ -2308,7 +2308,7 @@
     }).join('') + '</dl></div>';
     return html;
   }
-  // ── task-36: B4 human review annotations (POST /api/review; local human input, never changes gate verdict) ──
+  // ── B4 human review annotations (POST /api/review; local human input, never changes gate verdict) ──
   function currentReviewOf(node) { return node && node.review && typeof node.review === 'object' && !Array.isArray(node.review) ? node.review : null; }
   function reviewDraftFor(node) {
     var id = node && node.id;
@@ -2433,7 +2433,7 @@
       if (rv !== null && (typeof rv !== 'object' || Array.isArray(rv) || typeof rv.state !== 'string')) throw new Error('响应 /api/review 的 review 字段不符合约定（应为 {state,note?,at?}|null）');
       var applied = applyReviewToEvidence(nodeId, rv);
       reviewDrafts.delete(nodeId); reviewErrors.delete(nodeId); reviewSaving = null;
-      if (applied) { refreshEvidenceUI(); autoOnEvidenceChanged(); /* task-41 C: review changed evidence → refresh read-only draft preview */ } else await loadEvidence({ run: state.evidenceRun, silent: true });
+      if (applied) { refreshEvidenceUI(); autoOnEvidenceChanged(); /* review changed evidence → refresh read-only draft preview */ } else await loadEvidence({ run: state.evidenceRun, silent: true });
       showToast(actionState === 'unreviewed' ? '已清除人审：' + nodeId + '（只记录，不改变 verdict）' : '人审已保存：' + actionState + ' · ' + nodeId + '（只记录，不改变 verdict）', 'success');
     } catch (err) {
       if (seq === reviewSeq) {
@@ -2484,10 +2484,10 @@
       '<div class="ev-gap-hint">' + (gaps.length ? icon('warning') + '<span>' + (relGaps ? relGaps + ' 个 gap 与此模块相关' : '有 ' + gaps.length + ' 个证据缺口（全局）') + ' —— 见下方 gaps。</span>' : icon('check') + '<span>gaps[] 为空。</span>') + '</div>' +
       '</div>';
 
-    // task-35: when a run bundle carries real comparisons, surface before/after right below the summary (before audit chain/gaps).
+    // when a run bundle carries real comparisons, surface before/after right below the summary (before audit chain/gaps).
     if (earlyCompare) html += evidenceCompareHtml(node);
 
-    // task-36: B4 human review controls for the selected module node (only local annotation; never changes verdict/findings).
+    // B4 human review controls for the selected module node (only local annotation; never changes verdict/findings).
     // For run bundles this comes right after the real before/after comparison, before the audit chain/gaps.
     html += evidenceReviewHtml(node);
 
@@ -2585,7 +2585,7 @@
       state.evidence = data; state.evidenceError = ''; state.evidenceLoading = false; state.evidenceAt = Date.now();
       state._evIndex = null; state._evIndexFor = null;
       refreshEvidenceUI();
-      autoOnEvidenceChanged(); // task-41 C: evidence loaded/refreshed/run switched → read-only draft preview refresh
+      autoOnEvidenceChanged(); // evidence loaded/refreshed/run switched → read-only draft preview refresh
       if (opts.successToast) showToast('证据链已更新' + (runId ? '（run ' + runId + '）' : '（当前审计）') + '：' + data.nodes.length + ' 节点 · ' + data.evidence.length + ' 证据 · ' + data.gaps.length + ' gaps' + (data.comparisons ? ' · ' + data.comparisons.length + ' comparisons' : ''), 'info');
       return true;
     } catch (err) {
@@ -2593,7 +2593,7 @@
       state.evidenceLoading = false; state.evidence = null; state._evIndex = null; state._evIndexFor = null; state.evidenceAt = 0;
       state.evidenceError = (err && err.message) ? err.message : String(err);
       refreshEvidenceUI();
-      autoOnEvidenceUnavailable(); // task-41 C: no evidence → no auto draft/actions; invalidate old preview/approval
+      autoOnEvidenceUnavailable(); // no evidence → no auto draft/actions; invalidate old preview/approval
       if (!opts.silent) showToast('证据链未加载：' + state.evidenceError + '（旧功能不受影响，未显示审计徽标）', 'warn');
       return false;
     }
@@ -2640,7 +2640,7 @@
       var t = e.target;
       if (t && t.id === 'review-note') handleReviewNoteInput(t);
     });
-    bindAutoUi(); // task-41 C: auto draft inputs/approval checkbox
+    bindAutoUi(); // auto draft inputs/approval checkbox
   }
   function refreshEvidenceUI() {
     if (!D || !state.ready) return;
@@ -2650,7 +2650,7 @@
     scheduleEdges();
   }
 
-  // ── task-41 C: evidence-driven auto prompt draft / explicit apply / approval-gated auto-rewrite ──
+  // ── evidence-driven auto prompt draft / explicit apply / approval-gated auto-rewrite ──
   // Default: read-only preview (POST /api/auto/draft write:false). Explicit buttons: save draft (write:true,
   // draft dir only) → apply (active prompt only, no agent) → check approval → run (isolated rewrite).
   function autoResetState() {
@@ -2726,7 +2726,7 @@
     });
   }
   function autoShortHash(s) { s = String(s || ''); return s.length > 16 ? s.slice(0, 12) + '…' : s; }
-  // task-45: progressive 3-step wizard helpers (constant compact header + accordion steps; business logic untouched)
+  // progressive 3-step wizard helpers (constant compact header + accordion steps; business logic untouched)
   function autoHash12(d) { return d && typeof d.hash === 'string' ? d.hash.slice(0, 12) : ''; }
   function autoStepStates() {
     var saved = autoDraftIsSaved(), applied = autoAppliedCurrent();
@@ -2951,7 +2951,7 @@
       var returned = data.draft;
       autoApplyPreviewDraft(returned);
       autoUi.savedHash = returned.hash; autoUi.savedId = returned.id; autoUi.approvalChecked = false;
-      autoUi.openStep = 2; // task-45: saved → auto switch to Step 2 (保存并应用)
+      autoUi.openStep = 2; // saved → auto switch to Step 2 (保存并应用)
       renderInspector();
       var changed = !(d.id === returned.id && d.hash === returned.hash);
       showToast('草稿已保存：' + returned.id + '（仅 .autoatlas/auto/prompts；' + (changed ? '证据已变化，预览已更新；' : '') + '未改 active，未运行 agent）', 'success');
@@ -2980,7 +2980,7 @@
         autoUi.actionKind = 'apply'; autoUi.actionError = 'apply 已完成，但证据/预览已变化（当前预览 hash 与已 apply 的不同）；请重新保存并 apply 当前草稿。'; autoUi.approvalChecked = false; renderInspector(); return false;
       }
       autoUi.applied = data; autoUi.actionError = ''; autoUi.actionKind = ''; autoUi.approvalChecked = false;
-      autoUi.openStep = 3; // task-45: applied → auto switch to Step 3 (批准并运行)
+      autoUi.openStep = 3; // applied → auto switch to Step 3 (批准并运行)
       renderInspector();
       showToast('已应用草稿：active prompt = ' + data.activePrompt + '（未运行 agent）', 'success');
       return true;
@@ -3332,7 +3332,7 @@
     bindEvidenceUi();
   }
 
-  // ── task-10: menu actions, resizable tool windows, floating window dragging ──
+  // ── menu actions, resizable tool windows, floating window dragging ──
   var STUDIO_VERSION = '0.3.0';
   var LS_PANELS = 'autoatlas-studio:panel-widths';
   var LS_TREE = 'autoatlas-studio:tree-expanded';
@@ -3699,7 +3699,7 @@
     }
   }
 
-  // ── task-18: Auto Rewrite entry, dialog, POST /api/rewrite ───────────────────
+  // ── Auto Rewrite entry, dialog, POST /api/rewrite ───────────────────
   var AGENT_CMD_KEY = 'autoatlas-studio:agent-cmd';
   var rewriteState = { busy: false, phase: 'form', taskId: null, result: null, error: '', request: null, startedAt: 0, timer: null, refreshing: false, refreshed: null };
 
@@ -3848,7 +3848,7 @@
       renderRewriteResult();
       syncRewriteControls();
       try { var rv = $('#rewrite-result-view'); if (rv && dlg.open) rv.focus({ preventScroll: true }); } catch (e) {}
-      reloadEvidenceAndRuns({ silent: true }); // task-33/35: best-effort refresh after a rewrite run (new run listing + evidence)
+      reloadEvidenceAndRuns({ silent: true }); // best-effort refresh after a rewrite run (new run listing + evidence)
       if (inPlace) reloadAfterRewrite();
     } catch (err) {
       stopRewriteTimer(); rewriteState.busy = false; rewriteState.phase = 'form';
@@ -4443,7 +4443,7 @@
       '</div></div>';
 
     html += evidenceInspectorHtml(m);
-    html += autoPanelHtml(); // task-41 C: evidence draft → save → explicit apply → approval-gated auto-rewrite
+    html += autoPanelHtml(); // evidence draft → save → explicit apply → approval-gated auto-rewrite
 
     html += '<div class="insp-section"><div class="sec-head">Findings<span class="sep"></span><span class="sec-count" title="涉及此模块的 findings 数">' + findings.length + '</span></div>';
     if (!findings.length) {
@@ -4897,7 +4897,7 @@
     if (!arch) return;
     var isArch = state.tab === 'architecture';
     var isFile = state.tab.indexOf('file:') === 0;
-    // task-27: switching away from the file tab (or to another file) clears/closes the find bar.
+    // switching away from the file tab (or to another file) clears/closes the find bar.
     var findFileNow = isFile ? state.tab.slice(5) : '';
     if (findState.open && (!isFile || findState.path !== findFileNow)) closeFindBar({ focusEditor: false, clearQuery: true });
     var key = state.tab + '|' + (state.tab.indexOf('prompt:') === 0 && state.plan ? state.plan.signature + '|' + state.plan.at : '');
@@ -5644,7 +5644,7 @@
     state.fileDocs = new Map();
     evidenceSeq += 1; runsSeq += 1; reviewSeq += 1;
     reviewDrafts.clear(); reviewErrors.clear(); reviewSaving = null;
-    autoResetState(); // task-41 C: clear draft/apply/approval/run inputs on any full state reload
+    autoResetState(); // clear draft/apply/approval/run inputs on any full state reload
     state.evidence = null; state.evidenceError = ''; state.evidenceLoading = false; state.evidenceAt = 0;
     state.evidenceRun = '';
     state.runs = []; state.runsError = ''; state.runsLoading = false;
@@ -5715,10 +5715,10 @@
     } else if (loaded.connection === 'demo' && loaded.detail) {
       showToast('未连接到 /api/state（' + loaded.detail + '），已回退到离线演示数据。', 'warn');
     }
-    // task-33: /api/state has just written the artifacts; now read the evidence projection. Failure is non-fatal.
+    // /api/state has just written the artifacts; now read the evidence projection. Failure is non-fatal.
     if (loaded.connection === 'api') {
       try { await loadEvidence({ silent: false }); } catch (e) { state.evidenceLoading = false; state.evidence = null; state.evidenceError = (e && e.message) ? e.message : String(e); }
-      // task-35: runs listing is fetched after evidence (read-only; failure is non-fatal and never blocks evidence/old UI).
+      // runs listing is fetched after evidence (read-only; failure is non-fatal and never blocks evidence/old UI).
       try { await loadRuns({ silent: false }); } catch (e) { state.runsLoading = false; state.runs = []; state.runsError = (e && e.message) ? e.message : String(e); }
     }
     return true;
@@ -6155,7 +6155,7 @@
         if (e.key === 'Tab') { e.preventDefault(); return; }
         return;
       }
-      // task-27: in-file find / replace (Ctrl+F / Ctrl+H) — only for the ready file editor;
+      // in-file find / replace (Ctrl+F / Ctrl+H) — only for the ready file editor;
       // never hijacks dialogs (handled at the top), quick open (returns above) or other text inputs.
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (keyLower === 'f' || keyLower === 'h')) {
         var fdocKey = state.tab.indexOf('file:') === 0 ? state.fileDocs.get(state.tab.slice(5)) : null;

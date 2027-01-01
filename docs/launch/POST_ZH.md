@@ -1,6 +1,6 @@
 # 中文发布稿（V2EX / 掘金 / 知乎 / 公众号）
 
-> 状态：**待发草稿**（本会话未向这些社区提交；按各平台规则改写，不重复群发）。建议标题不要用“颠覆/最强”等无法证明的词。
+> 发布前请按各平台规则改写，不重复群发；建议标题不要用“颠覆/最强”等无法证明的词。
 
 ## 标题备选
 
@@ -44,7 +44,7 @@ blocking: 8  advisory: 1  cycles: 4  boundary: 4  unresolved: 0  languages: 4
 
 - **预览版 v0.3.0-preview**，Windows x64；未签名、无安装器/自动更新；桌面版启动时要传项目路径。
 - **无内置 LLM**：rewrite 要自带外部 agent CLI。真实 Claude Code/Codex 等**未实测**；测试用 Node 假 agent。
-- CI/Guardian workflow **未在 GitHub 托管 runner 实测**；MCP 只在原始 stdio 测试，未在真实客户端实测。
+- 本仓库自带 CI 已在 GitHub-hosted `ubuntu-latest` 通过（run 53087828484；280/280 Linux 适用测试，Windows 本机 281 项）。但 `action.yml` 消费方 Action 与 AI-PR Guardian workflow **未在 GitHub 托管 runner 实测**；MCP 只在原始 stdio 测试，未在真实客户端实测。
 - 无强沙箱、无 git/PR 自动化、无 token/成本预算；coverage/mutation 未内建。
 - 默认 legacy 行为仍是 `strict:false`（要显式开 strict）；281 个本地测试通过，不代表真实仓库零误报。
 - **Apache-2.0**（Apache License 2.0）；第三方依赖各自许可。

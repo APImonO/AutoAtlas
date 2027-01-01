@@ -1,7 +1,8 @@
 # AutoAtlas 使用指南：3 分钟上手（Windows x64 preview）
 
+> **中文** | [English](en/USAGE.md)
 > 面向已经装好 `atlas` 的人；安装/卸载/离线见 [INSTALL.md](INSTALL.md)。
-> 版本：**v0.3.0-preview**（源码 main `f05b15c`，281 tests；2027-01-01 最终刷新）。除特别说明外，命令都在**你的项目根目录**执行；`atlas <cmd> [PATH]` 的 `PATH` 默认 `.`。
+> 版本：**v0.3.0-preview**。除特别说明外，命令都在**你的项目根目录**执行；`atlas <cmd> [PATH]` 的 `PATH` 默认 `.`。
 > 状态：preview、二进制未签名；下文对未实现/未实测的部分明确标注。
 
 ## 0. 先确认能跑
@@ -34,7 +35,7 @@ atlas audit examples/polyglot-demo
 
 - **零配置**：不需要先 `atlas init`；默认只做静态评估，**不执行** `.autoatlas/quality.yaml` 的 `commands:`，不联网；遵守已有 baseline。
 - 会写 `.autoatlas/` 工件（`assessment.json`、`project.map.json`、`assessment.sarif`、`passport.md`、`report.md`、`dependency.graph.json`、`structure-plan.json` 等）——这是后续 `evidence`、`badge --from-json`、`auto-prompt` 的输入。
-- 实测输出形态（仓库自带 `examples/polyglot-demo`，故意埋了循环依赖与边界违规）：
+- 输出形态（仓库自带 `examples/polyglot-demo`，故意埋了循环依赖与边界违规）：
 
   ```text
   AutoAtlas Audit — polyglot-demo
@@ -72,7 +73,7 @@ atlas audit . --json | atlas badge --from-json - --out docs/badge.svg
 - 不给 `--out` 时输出到 stdout；给 `--out` 时自动创建父目录。
 - 从已有 JSON 重渲染：`--from-json <FILE|->` 接受 `atlas audit --json` 的紧凑 JSON 或完整 `assessment.json`；`-` 读 stdin。输入按 BOM 识别 **UTF-8（可带 BOM）或带 BOM 的 UTF-16LE/BE**（无 BOM 按 UTF-8）。PowerShell 5.1 的 `>` 会写 UTF-16LE BOM，`badge --from-json` 能读；其它工具消费时请自行注意编码。
 - **`badge` 是渲染器：成功写出即 exit `0`（即使 verdict=BLOCKED），出错 exit `2`。门禁请看 `audit` / `gate`。**
-- 在 README 里引用 `![AutoAtlas quality](docs/badge.svg)` 即可；本仓库不提供在线徽章服务，也不预置 `docs/badge.svg`。
+- 在 README 里用 Markdown 图片语法引用 `docs/badge.svg` 即可（alt 文本自定）；本仓库不提供在线徽章服务，也不预置该文件。
 
 ## 2. Atlas Studio（图形工作台）
 
@@ -88,8 +89,8 @@ atlas studio . --open --port 4320   # 换端口
 atlas studio .                      # 不自动开浏览器：只启动服务并打印 URL
 ```
 
-- `--open`：起服务后自动打开默认浏览器（Windows 已实现；macOS 用 `open`、Linux 用 `xdg-open`，本 preview 未实测）。自动打开失败会打印 `warning: could not open the default browser ...; open <url> manually`，**手动打开终端打印的 URL** 即可（默认 `http://127.0.0.1:4317/`）；`--port` 可换端口。
-- **`--open` 已随 `f05b15c` 刷新的 CLI 构建提供**（本机实测：`atlas studio --help` 列出它；`atlas studio . --open --port 4397` 起服且默认浏览器被拉起，无 warning）。若你的二进制是旧快照（报 `unexpected argument '--open'`），用 `atlas studio .` 并手动打开它打印的 `http://127.0.0.1:4317/`。
+- `--open`：起服务后自动打开默认浏览器（Windows 已实测：起服并拉起默认浏览器；macOS 用 `open`、Linux 用 `xdg-open`，本 preview 未实测）。自动打开失败会打印 `warning: could not open the default browser ...; open <url> manually`，**手动打开终端打印的 URL** 即可（默认 `http://127.0.0.1:4317/`）；`--port` 可换端口。
+- 若报 `unexpected argument '--open'`：你的二进制是旧版本，用 `atlas studio .` 并手动打开它打印的 `http://127.0.0.1:4317/`，或重装当前 release。
 - 服务只监听回环地址 `127.0.0.1`；`Ctrl+C` 停止。用 CLI zip 自带的 `bin\ui\` 静态资源：**不需要源码仓库、不需要 WebView2**。
 - 浏览器版与桌面版是同一套 Studio 界面（下方「能做什么」两者都适用）。
 
@@ -109,7 +110,7 @@ atlas studio .                      # 不自动开浏览器：只启动服务并
   - 依赖图 / 模块卡片上的审计徽标（blocked / advisory / pass / unknown / not_run + finding 数）；Inspector 里 module → finding → 证据事件、gaps；
   - run 选择器与**真实** before/after comparisons（只显示记录值；没有快照就标 "not recorded"，不伪造 diff）；
   - 人工审阅：approved / rejected / needs_work / unreviewed + note → `.autoatlas/reviews.json`；**只记录，不改变 gate verdict / findings / badge**；
-  - **证据驱动草稿 / Auto Rewrite（`#auto-section`）**：证据加载且选中模块后，Inspector 里只读预览 `POST /api/auto/draft {write:false}`（id / hash / evidenceHash / blockers / scope / gaps / unknowns / 完整 prompt；确定性、无 LLM，不写盘不跑 agent）→ 显式「保存草稿」（只写 `.autoatlas/auto/prompts/`）→ 显式 apply（需精确 hash；才复制为 active prompt）→ **显式勾选批准**并填写 agent 命令与上限后才 `POST /api/auto/rewrite` 启动隔离 run。不勾选 / 不填命令就不会启动任何 run；详见源码 README 的 task-41 说明与 [docs/AUTO_PROMPT.md](AUTO_PROMPT.md)；
+  - **证据驱动草稿 / Auto Rewrite（`#auto-section`）**：证据加载且选中模块后，Inspector 里只读预览 `POST /api/auto/draft {write:false}`（id / hash / evidenceHash / blockers / scope / gaps / unknowns / 完整 prompt；确定性、无 LLM，不写盘不跑 agent）→ 显式「保存草稿」（只写 `.autoatlas/auto/prompts/`）→ 显式 apply（需精确 hash；才复制为 active prompt）→ **显式勾选批准**并填写 agent 命令与上限后才 `POST /api/auto/rewrite` 启动隔离 run。不勾选 / 不填命令就不会启动任何 run；详见 [docs/AUTO_PROMPT.md](AUTO_PROMPT.md) 与 [studio/README.md](../studio/README.md)；
   - 文件树 / `Ctrl+P` 打开真实源文件并编辑保存（`baseHash` 冲突时 409 对话框、历史版本恢复、查找替换）；
   - 结构重做（禁止/允许依赖 → 提取/重命名/锁定 → 编译计划 → 任务 DAG / Prompt）与 Auto Rewrite 对话框。
 - 浏览器版 `atlas studio .` 与桌面版都会真实读写你的项目（Prompt/任务产物写到 `.autoatlas/`；编辑器 `Ctrl+S` 会写回源文件）。拿不准时先用 git 保护工作区，或对临时副本试用。
@@ -118,7 +119,7 @@ atlas studio .                      # 不自动开浏览器：只启动服务并
 
 > 目标：让修复有明确 SCOPE、前后重新验证、预算与回滚。AutoAtlas **不内置 LLM**，也不替你合并/提 PR。
 
-### 3.1 推荐闭环（`auto-prompt` → `auto-rewrite`，C1/C2/C4）
+### 3.1 推荐闭环（`auto-prompt` → `auto-rewrite`）
 
 **前提**：先在项目里跑过 `atlas audit .`（生成 `.autoatlas/assessment.json` 与 `project.map.json`），且存在**至少一个带文件的 blocking finding**。没有 blocker、只有 advisory、或 blocker 没有文件 → `auto-prompt` exit 2（不生成、不猜 SCOPE）。
 
@@ -150,7 +151,7 @@ atlas studio .                      # 不自动开浏览器：只启动服务并
    ```powershell
    atlas auto-rewrite . --approve <ID>:<HASH> --agent-cmd "<你的本地 CLI agent 命令>"
    # 例（仅命令形状示意，未对真实 agent 实测）：
-   # atlas auto-rewrite . --approve auto-1b4996868e66:6e4d…cdcb --agent-cmd "claude -p"
+   # atlas auto-rewrite . --approve auto-<12 hex>:<sha256> --agent-cmd "claude -p"
    ```
 
    - 默认：最多 **2** 次 attempt；总墙钟 **900s**（硬上限 3600）；最多改 **20** 个文件（硬上限 200）；`--run-commands` 才执行 `quality.yaml` 的 commands。
@@ -162,15 +163,15 @@ atlas studio .                      # 不自动开浏览器：只启动服务并
 
 > 记住顺序：**`audit` → `auto-prompt`（看/写草稿）→ `--apply --expect-hash --yes`（激活）→ `--approve ID:HASH`（批准执行）**。少任何一步都不会启动 agent。
 
-#### 3.1.1 在 Studio 里走同一闭环（C UI，推荐新手）
+#### 3.1.1 在 Studio 里走同一闭环（图形面板，推荐新手）
 
-1. `atlas studio . --open` 打开 Studio（轻量安装的浏览器版即可；旧构建用 `atlas studio .` 并手动打开打印的 URL）。点一个模块（如 `ts/billing`）→ 右侧 Inspector 的 **AI 自动修复（C）** 面板会把证据**只读预览**成确定性草稿（`POST /api/auto/draft {write:false}`；不写盘、不跑 agent）。
+1. `atlas studio . --open` 打开 Studio（轻量安装的浏览器版即可；旧版本用 `atlas studio .` 并手动打开打印的 URL）。点一个模块（如 `ts/billing`）→ 右侧 Inspector 的 **AI 自动修复** 面板会把证据**只读预览**成确定性草稿（`POST /api/auto/draft {write:false}`；不写盘、不跑 agent）。
 2. 检查 **hash / scope / blockers / gaps / 完整 prompt** → 点「保存草稿」（只写 `.autoatlas/auto/prompts/<id>.*`）→ 点「应用此草稿」（写 active prompt，仍不跑 agent）。
 3. 填写 agent 命令与上限（默认 maxAttempts=2 / maxTotalSeconds=900 / maxChangedFiles=20；runCommands 默认不勾）→ **勾选「我已审阅并批准该 hash」** → 点「批准并运行」。只有这时才 `POST /api/auto/rewrite`，后端再校验 approve hash、active prompt hash 与 evidenceHash 完全一致；任何不一致/过期 → 400 且不启动 agent。
 4. 完成后会自动出现新 run 并选中 → Inspector 里看真实 **before → after** 对比；原项目不改（isolated 副本）。**不会 in-place、不会 out-of-scope、不会自动合并/提 PR；CI 永不调用。**
 5. 证据变了草稿会自动刷新为新的只读预览，旧的 saved/applied/approval 在 UI 清空并要求重新保存/apply/批准（stale）。Studio 不读回磁盘上的旧 saved/applied（reload 后需重新保存/apply）。
 
-> Studio 的 C 面板仅在真实 API evidence 加载后显示；offline/demo 状态没有该面板。真实 E2E：2-file cycle + fake agent 从预览→保存→apply→勾选批准→运行成功，新 run/前后对比自动出现（auto-flow 22/22）；demo 探针 4/4 显示 8 blockers / 5 scope；stub 38/38。
+> 该面板仅在真实 API evidence 加载后显示；offline/demo 状态没有该面板。
 
 ### 3.2 手动/更宽松的闭环：`atlas rewrite ...`
 
@@ -185,12 +186,12 @@ atlas rewrite . --agent-cmd "claude -p" --max-attempts 3 --timeout-secs 600
 - 其它入口：`atlas fix-prompt .`（把当前 blocking findings 转成带 SCOPE 的修复 prompt，`--print` 打印）、`atlas prompt . --goal "..." --module <m>` / `--scope <glob>`（生成任务卡 + 提示词）。
 - 完整规则/Trust Guard/恢复： [docs/AUTO_REWRITE.md](AUTO_REWRITE.md)。
 
-### 3.3 未实现 / 限制（诚实标注）
+### 3.3 限制
 
-- **C3（用外部 LLM 改写/润色 prompt 本身）未实现**：`auto-prompt` 是确定性草稿（纯字符串拼接；无 LLM、无网络模型、无生成式 API）。
-- 无内置模型、无自动合并/PR 自动化、无 token/成本预算、无强沙箱。Studio 已有 `#auto-section` 同链路（预览→保存→apply→勾选批准→批准并运行；真实 E2E auto-flow 22/22），但它仍是**本地申请制**：无登录/角色/权限/多签，批准不是身份签名；reload 后需重新保存/apply；运行是同步长 POST，无进度/取消。
+- **不内置 LLM**：`auto-prompt` 是确定性草稿（纯字符串拼接；无网络模型、无生成式 API）；用外部 LLM 改写/润色 prompt 本身不在本版本内。
+- 无内置模型、无自动合并/PR 自动化、无 token/成本预算、无强沙箱。Studio 的 `#auto-section` 走同一链路（只读预览→保存→apply→勾选批准→批准并运行），但仍是**本地申请制**：无登录/角色/权限/多签，批准不是身份签名；reload 后需重新保存/apply；运行是同步长 POST，无进度/取消。
 - `auto-rewrite` 只接受 `--approve` 强制审批；不要试图在 CI 或无人值守脚本里调用。
-- 真实 LLM agent 的修复效果未在本 release 评测；测试用的是 Node 假 agent。
+- 真实 LLM agent 的修复效果未在本 release 评测；测试使用 Node 假 agent。
 
 ### 3.3.1 给一次修改开「证据证明」：`atlas proof` / `atlas proof verify`
 
@@ -253,7 +254,8 @@ atlas link . --check        # 可选：托管块过期 → exit 1，已最新 �
 - `atlas audit . --json` 的 stdout 是单个 JSON；别把 stderr 混进去。PowerShell 5.1 的 `>` 写 UTF-16LE BOM，`badge --from-json` 可读；其它消费者请用 `atlas evidence . --out <file>`（UTF-8）或自己控制编码。
 - **CI 中不要调用 `auto-rewrite` / `rewrite`**（它们会尝试启动 agent）。CI 也可以只跑 `gate`（可选 `--run-commands` / `--sarif`）。
 - `atlas proof` / `atlas proof verify` 是「把一次已完成的 rewrite run 记录成 proof」与离线自校验工具，**不是新门禁，也不是签名**；门禁仍是 `audit` / `gate`（详见 §3.3.1）。
-- 集成文档与示例 workflow：[docs/CI_AND_IDE.md](CI_AND_IDE.md)、[docs/AI_PR_GUARDIAN.md](AI_PR_GUARDIAN.md)、根目录 [action.yml](../action.yml)。示例 workflow 只做过 YAML/结构断言，**未在 GitHub 托管 runner 实测**。
+- 集成文档与示例 workflow：[docs/CI_AND_IDE.md](CI_AND_IDE.md)、[docs/AI_PR_GUARDIAN.md](AI_PR_GUARDIAN.md)、根目录 [action.yml](../action.yml)。
+- 当前 CI 状态：本仓库的 `.github/workflows/ci.yml` 已在 GitHub-hosted `ubuntu-latest` 通过（run **53087828484**；Linux 适用 **280 tests**，本地 Windows **281 tests**）。Windows/macOS hosted runner 未测；`action.yml` 作为消费方 Action 未在真实 PR 实测（详见 [CI_AND_IDE.md](CI_AND_IDE.md)）。
 
 ## 7. 常见问题 & 命令速查
 
@@ -274,7 +276,7 @@ atlas link . --check        # 可选：托管块过期 → exit 1，已最新 �
 | 生成的 prompt 在哪？ | 普通任务：`.autoatlas/prompts/<ID>.md`；auto-prompt 草稿：`.autoatlas/auto/prompts/<ID>.md` + `<ID>.json`。 |
 | `-Lite` 和默认 `full` 怎么选？ | 推荐 **Lite**（`-Lite`，约 3.5 MB 下载）：只装 CLI + 内置 `ui\`，用浏览器 Studio `atlas studio . --open`，不需要 WebView2，目录只有 `bin\` + `install.json`。要原生桌面窗口/离线桌面应用选默认 **Full**（约 19.4 MB，多 `studio\` 桌面壳与 WebView2）。已装 Full 后重跑 `-Lite` 会移除旧 `studio\`。详见 [INSTALL.md §2.1](INSTALL.md)。 |
 | Studio 说找不到 assets？ | 确认 `bin\ui\index.html` 存在（Lite 只有这一份；Full 还有 `studio\ui\index.html`）；手动解压时不要漏 `ui\`；或设 `$env:AUTOATLAS_STUDIO_DIR` 指向含 `index.html` 的目录。 |
-| `atlas studio . --open` 报 `unexpected argument '--open'` / 没开浏览器？ | 新构建（`f05b15c`）已含 `--open` 并实测可拉起默认浏览器；若是旧快照报错，用 `atlas studio .` 并手动打开打印的 `http://127.0.0.1:4317/`；若 `--open` 失败，按 warning 里打印的 URL 手动打开（可 `--port` 换端口）。 |
+| `atlas studio . --open` 报 `unexpected argument '--open'` / 没开浏览器？ | 当前构建已含 `--open`，Windows 上实测可拉起默认浏览器；若是旧版本报错，用 `atlas studio .` 并手动打开打印的 `http://127.0.0.1:4317/`；若 `--open` 失败，按 warning 里打印的 URL 手动打开（可 `--port` 换端口）。 |
 | 怎么开启 / 关闭自动更新？ | **默认关闭**。安装时加 `-AutoUpdate`（如 `install.ps1 -Lite -AutoUpdate`；默认任务 `AutoAtlas Auto Update`、每天 09:00，可 `-TaskName` / `-TaskTime`）；登记失败只 warning，安装仍成功（exit 0）。取消：`powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate`（不卸载文件）。也可手动 `scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`。见 §8 与 [docs/UPDATES.md](UPDATES.md)。 |
 | 自动更新是后台常驻 / 会弹通知吗？ | 不是：它只是**当前用户、登录时运行**的每日计划任务（Windows Task Scheduler）。到点 `update.ps1 -Quiet -NoPath` 读 release feed，有更高版本才调用 `install.ps1` 按原 `installMode` 更新；无托盘/通知/进度/常驻服务，错点不补跑；同源 SHA-256 不是签名。 |
 | 在哪里看安装 / 卸载 / 离线校验？ | [INSTALL.md](INSTALL.md)。 |
@@ -288,7 +290,7 @@ atlas evidence [PATH] [--json] [--out <FILE>] [--run <ID>]
 atlas proof [PATH] [--run <ID>] [--json] [--out <FILE>]
 atlas proof verify <FILE> [--json]
 atlas badge [PATH] [--out <FILE>] [--from-json <FILE|->]
-atlas studio [PATH] [--port <PORT>] [--open]             # 默认 4317；--open 已随 f05b15c 刷新构建提供
+atlas studio [PATH] [--port <PORT>] [--open]             # 默认 4317
 atlas auto-prompt [PATH] [--id <ID>] [--json] [--write]
 atlas auto-prompt [PATH] --apply <ID> --expect-hash <HASH> --yes [--json]
 atlas auto-rewrite [PATH] --approve <ID>:<HASH> [--agent-cmd <SHELL_CMD>] [--max-attempts 2] [--max-total-seconds 900] [--max-changed-files 20] [--run-commands] [--json]
@@ -302,7 +304,7 @@ atlas init [PATH] [--force]
 atlas version
 ```
 
-> `atlas --help` / `atlas <cmd> --help` 是最终准绳。若你的二进制里没有 `auto-prompt` / `auto-rewrite` / `evidence` / `proof`（或 Studio 没有 `#auto-section`），说明装到的是旧快照（226-test 首版 / 267-test 01:49 包）；用 [INSTALL.md](INSTALL.md) 的脚本重装 `v0.3.0-preview` 最终刷新附件。当前源码 main=`f05b15c`，281 tests。GitHub Release 附件若滞后于分发仓库，以分发仓库 `releases/v0.3.0/SHA256SUMS.txt` 为准（用 `-FromDirectory` 从本地目录安装）。
+> `atlas --help` / `atlas <cmd> --help` 是最终准绳。若缺少 `auto-prompt` / `auto-rewrite` / `evidence` / `proof`（或 Studio 没有 `#auto-section`），说明装到的是旧版本：用 [INSTALL.md](INSTALL.md) 的脚本重装当前 `v0.3.0-preview` release。若 GitHub Release 附件不自洽，以分发仓库 `releases/v0.3.0/SHA256SUMS.txt` 为准（用 `-FromDirectory` 从本地目录安装）。
 
 ## 8. 自动更新（默认关闭；可选 `-AutoUpdate` 或 `scripts/update.ps1`）
 
@@ -334,11 +336,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas
   成功后任务被删、`update-state.json.autoupdate.registered=false`；任务不存在也成功。
 - 看状态：`Get-Content "$env:LOCALAPPDATA\AutoAtlas\update-state.json" -Raw`、`update.log`、`schtasks /Query /TN "AutoAtlas Auto Update" /FO LIST /V`。
 
-### 限制与边界（如实）
+### 限制与边界
 
 - **默认关闭**；仅显式 `-AutoUpdate` 或手动 `-RegisterAutoUpdate` 才会登记。没有真实签名：更新器依赖同源 GitHub feed + SHA-256（同源被攻破则无法识别，详见 [docs/UPDATES.md](UPDATES.md) 的安全模型）。
 - 仅 Windows、当前用户、登录时运行；无系统级服务、无托盘/通知；`-AutoUpdate` 注册失败不会让安装失败；`schtasks /TR` 有长度上限——过长的 `-InstallDir` 可能登记失败（换短路径或手动登记）。
-- 本机只实测了真实注册/查询/取消（`test-install.ps1` 的 `-AutoUpdate` 用例，用唯一临时任务名并在 `finally` 清理）与 `update.ps1` 的离线端到端；**未等到点验证自动触发/真实在线 feed 更新**；`update.ps1` 不在安装器同目录时从 main 下载的回退分支未实测；PS7 未实测。
+- 已验证：真实注册/查询/XML/取消（`test-install.ps1` 的 `-AutoUpdate` 用例，用唯一临时任务名并在 `finally` 清理）与 `update.ps1` 的离线端到端（133 checks）。**未等到点验证自动触发/真实在线 feed 更新**；`update.ps1` 不在安装器同目录时从 main 下载的回退分支未实测；PS7 未实测。
 - 权威文档：[docs/UPDATES.md](UPDATES.md)（[English](en/UPDATES.md)）。
 
 ## 9. 继续读
@@ -347,4 +349,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas
 - 证据链：[docs/EVIDENCE_CHAIN.md](EVIDENCE_CHAIN.md) · Auto Prompt / 审批式 Auto Rewrite：[docs/AUTO_PROMPT.md](AUTO_PROMPT.md) · Trust Guard：[docs/AUTO_REWRITE.md](AUTO_REWRITE.md) · Change Proof：[docs/CHANGE_PROOF.md](CHANGE_PROOF.md)
 - 链接块：[docs/ATLAS_LINK.md](ATLAS_LINK.md) · MCP：[docs/MCP_TOOLS.md](MCP_TOOLS.md) · CI/IDE：[docs/CI_AND_IDE.md](CI_AND_IDE.md)
 - 质量规则：[docs/QUALITY_GATES.md](QUALITY_GATES.md) · 结构策略：[docs/STRUCTURE_POLICY.md](STRUCTURE_POLICY.md) · 架构：[docs/ARCHITECTURE.md](ARCHITECTURE.md)
-- 结果摘要：[docs/RESULTS_SUMMARY.md](RESULTS_SUMMARY.md) · 结构图：[docs/assets/autoatlas-architecture.svg](assets/autoatlas-architecture.svg) · 安装：[INSTALL.md](INSTALL.md)
+- 缺口与信任边界：[docs/GAP_LIST.md](GAP_LIST.md) · [docs/TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md) · 结构图：[docs/assets/autoatlas-architecture.svg](assets/autoatlas-architecture.svg) · 安装：[INSTALL.md](INSTALL.md)

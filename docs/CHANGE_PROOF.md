@@ -1,9 +1,8 @@
 # AutoAtlas Change Proof（`atlas proof`）— MVP
 
-> 状态：**MVP 已实现**（`src/proof.rs`、`atlas proof` / `atlas proof verify`、`tests/proof.rs`、本文档）。
-> 方向来自 `advice.md` 的 «Proof-Carrying AI Changes»（最高优先方向）第一步：把一次 `atlas rewrite` **已经记录**的事实
-> 组成一份独立、可复核、确定性的 Change Proof 文件，再用 `atlas proof verify` 检查文件自身的完整性。
-> 本文档描述**当前代码实际输出**的 `autoatlas.change_proof` schema v1；没有实现的能力明确标为「未做 / 后续」。
+> 范围：**Change Proof MVP**（`src/proof.rs`、`atlas proof` / `atlas proof verify`、`tests/proof.rs`、本文档）。
+> 它把一次 `atlas rewrite` **已经记录**的事实组成一份独立、可复核、确定性的 Change Proof 文件，再用 `atlas proof verify` 检查文件自身的完整性。
+> 本文档描述 `autoatlas.change_proof` schema v1 的实际输出；未实现的能力明确列为限制。
 >
 > **先读这一句**：`verify` 只证明「这个 JSON 文件没有在生成后被无意改动」（self-integrity / tamper-evident），
 > **不是**密码学签名、**不是**来源/身份证明、**不是**重新验证、也**不证明**记录的事实为真。
@@ -246,7 +245,7 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 | `runDir` | `.autoatlas/runs/<selected>`（相对路径） |
 | `status` | `run.status`（`passed` / `exhausted` / `already_green` / `error` / `violation` / `budget_exceeded`）或 `null` |
 | `mode` | `run.mode`（`isolated` / `in-place`）或 `null` |
-| `task` | `run.task` 或 `null`（决定 active prompt / applied 记录的查找） |
+| `task` | `run.task` 或 `null`（用于 active prompt / applied 记录的查找） |
 | `startedAt` / `finishedAt` | run.json 记录或 `null` |
 | `runDurationMs` | `run.runDurationMs` 或 `null` |
 | `attemptCount` | `changes.attempts.len()` |
@@ -496,7 +495,7 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 
 ## 8. 测试
 
-`tests/proof.rs` 新增 **13 个**集成测试（全部真跑 `atlas` 二进制 + 临时 fixture + fake Node agent，不联网）：
+`tests/proof.rs` 有 **13 个**集成测试（全部真跑 `atlas` 二进制 + 临时 fixture + fake Node agent，不联网）：
 
 | # | 测试 | 覆盖 |
 |---|---|---|
@@ -514,26 +513,13 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 | 12 | `command_checks_come_from_executed_evidence_not_from_configuration` | 配置了命令但未 `--run-commands`：commands=[] + `verification_incomplete`；实际执行后：1 条真实 command_check（字段/计数/evidenceId），gaps 清空 |
 | 13 | `prompt_and_approval_hashes_are_recorded_metadata_not_signatures` | activePrompt/attemptPrompt/applied 记录 hash/bytes；approval 元数据与 `not a signature` note；之后改 active prompt → mismatch gap、两个 hash 并存、proofHash 变化；两份 proof 均 verify 通过 |
 
-落地时结果：
+运行结果：
 
 ```text
 $ cargo test --test proof            # 13 passed; 0 failed
-$ cargo test                         # 281 passed; 0 failed   (268 基线 + 13 个 proof 测试；含 46 个 lib 单测)
+$ cargo test                         # 281 passed; 0 failed   (含 46 个 lib 单测；Windows 本地)
 ```
 
-> 备注：一次全量并发运行中 `tests/studio_evidence.rs::auto_routes_preview_write_apply_and_reject_bad_approval` 曾瞬时失败，
-> 单独重跑与随后全量重跑均通过（与本改动无关：该文件/`studio/**` 当时正被并行修改）。proof 测试本身稳定通过。
+另：`.github/workflows/ci.yml` 的 GitHub-hosted `ubuntu-latest` run 53087828484 上 `cargo test` 为 280 passed / 0 failed（1 个 `#[cfg(windows)]` 测试在 Linux 不编译）；数字与复现方法以 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md) 为准。
 
----
-
-## 9. 这是 MVP：下一步（未实现）
-
-- **签名 / 公钥身份**：用发布者密钥对 `proofHash` 签名（Sigstore/cosign/Ed25519 等）、公开验证者身份；当前没有。
-- **外部独立验证器**：独立进程/服务复算并比对仓库 artifacts（`artifacts[].sha256` 对当前文件重新 hash、检测 drift）；当前 `verify` 只做 proof 文件自校验。
-- **更强来源绑定**：把 run 记录、evidence、快照、prompt、approval 用 Merkle 树/透明日志锚定；防重放/防替换；当前只有单文件 hash。
-- **完整 diff / 内容寻址**：目前只有 `changedFiles` 路径与 `status` 和小快照；没有 patch、blob hash、逐文件内容哈希。
-- **逐 attempt 的命令证据**：当前 `command_check` 来自事后 assessment 的 `executedChecks`；尚无 per-attempt 的命令执行记录绑定。
-- **UI / 导出集成**：目前仅 CLI 与 JSON；没有 Studio 面板、PDF/徽章、PR 评论集成。
-- **重放验证**：在隔离环境重新跑 gate/命令以独立复核，不在本 MVP 范围。
-
-这些方向都**没有**被本次实现声称或伪装成已具备；`proof.limitations` 与 `verify` 的 `note` 会明确说明当前能力边界。
+已知能力边界见 §7 与 `proof.limitations` / `verify` 的 `note`（没有签名、没有外部独立验证器、不重新验证）。

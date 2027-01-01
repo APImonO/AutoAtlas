@@ -1,13 +1,12 @@
 # AutoAtlas 集成指南：MCP · atlas link · GitHub Action · AI-PR Guardian
 
-> 适用：AutoAtlas v0.3.0-preview（`Cargo.toml` 0.3.0；源码 / 文档快照 2026-12-31）。
+> 适用：AutoAtlas 0.3.0（`Cargo.toml`）。
 > 本文只讲**怎么接**：MCP 每个工具的字段、返回值与边界见 [`docs/MCP_TOOLS.md`](MCP_TOOLS.md)；`atlas link` 的字节级语义见
-> [`docs/ATLAS_LINK.md`](ATLAS_LINK.md)；CI 细节与旧脚本见 [`docs/CI_AND_IDE.md`](CI_AND_IDE.md)；Auto Rewrite 见
+> [`docs/ATLAS_LINK.md`](ATLAS_LINK.md)；CI 细节与脚本见 [`docs/CI_AND_IDE.md`](CI_AND_IDE.md)；Auto Rewrite 见
 > [`docs/AUTO_REWRITE.md`](AUTO_REWRITE.md)。
 >
 > 真实来源：`src/mcp.rs`（10 个 `tool_defs()`）、`action.yml`、`src/link.rs` + `examples/harness/AGENTS.atlas.md`、
-> `examples/workflows/ai-pr-guardian.yml`、`docs/launch/LAUNCH_PLAN.md`。本文里的 JSON / YAML 片段都在
-> `examples/integrations/` 有可解析副本（见 §7）。
+> `examples/workflows/ai-pr-guardian.yml`。本文里的 JSON / YAML 片段在 `examples/integrations/` 有可解析副本。
 
 **状态图例**（全文通用）
 
@@ -21,16 +20,16 @@
 | 我想…… | 入口 | 本地验证状态 | 从哪读起 |
 |---|---|---|---|
 | 一条命令先看 verdict | `atlas audit .` / `atlas gate . --quiet` | ✅ 本地实测；`tests/audit.rs` 10 项、`tests/gate_truth.rs` 等 | [README 首屏](../README.md) · §4 |
-| 让 Claude Code / Cursor / Cline 等 agent 调 AutoAtlas | MCP stdio：`atlas mcp --root <path>`，10 个 `atlas_*` 工具 | ✅ raw stdio（`tests/mcp_tools.rs` 5 项 + 本文 §7.3 冒烟）；⚠ **未在真实 MCP 客户端实测** | §2 · [`MCP_TOOLS.md`](MCP_TOOLS.md) |
-| 让 agent 自动读到项目规则 | `atlas link` 写入 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc` 托管块 | ✅ 本地 19 项测试 + 本文 §7.4 临时 root 冒烟；⚠ 未在 Linux / macOS 真机、Cursor 自动加载未验证 | §3 · [`ATLAS_LINK.md`](ATLAS_LINK.md) |
-| 每个 PR / push 跑门禁 | [`action.yml`](../action.yml)（composite Action）或直接构建 CLI | ✅ YAML 解析 + Run 步骤本地 bash 模拟（旧记录见 [`CI_AND_IDE.md`](CI_AND_IDE.md) §12）；⚠ **未在 GitHub 托管 runner 实测** | §4 · [`examples/integrations/github-action.yml`](../examples/integrations/github-action.yml) |
+| 让 Claude Code / Cursor / Cline 等 agent 调 AutoAtlas | MCP stdio：`atlas mcp --root <path>`，10 个 `atlas_*` 工具 | ✅ raw stdio（`tests/mcp_tools.rs` 等）；⚠ **未在真实 MCP 客户端实测** | §2 · [`MCP_TOOLS.md`](MCP_TOOLS.md) |
+| 让 agent 自动读到项目规则 | `atlas link` 写入 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc` 托管块 | ✅ 本地 `tests/link.rs` 19 项 + 临时 root 冒烟；⚠ 未在 Linux / macOS 真机、Cursor 自动加载未验证 | §3 · [`ATLAS_LINK.md`](ATLAS_LINK.md) |
+| 每个 PR / push 跑门禁 | [`action.yml`](../action.yml)（composite Action）或直接构建 CLI | ✅ YAML 解析 + Run 步骤本地 bash 模拟；⚠ **未在 GitHub 托管 runner 实测**。本仓库自带的 `ci.yml` 已在 `ubuntu-latest` 通过（run 53087828484），但它不调用 `action.yml` | §4 · [`examples/integrations/github-action.yml`](../examples/integrations/github-action.yml) |
 | 只对 Bot 开的 PR 追加门禁与评论 | AI-PR Guardian 示例 workflow | ✅ YAML 本地 `safe_load` + 结构断言；⚠ **未在 GitHub 托管 runner 实测** | §5 · [`AI_PR_GUARDIAN.md`](AI_PR_GUARDIAN.md) |
-| 下载 Windows 预览版 | [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases) 的 `v0.3.0-preview` Release（CLI / Studio zip + SHA-256） | 发布事实引自 [`docs/launch/LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态；**本次未重新下载核验** | §1 |
+| 下载 Windows 预览版 | [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases) 的 `v0.3.0-preview` Release（CLI / Studio zip + SHA-256） | 发布状态以 Releases 页为准；本文未重新下载核验 | §1 |
 
 > **整体诚实声明**：CLI 核心、`atlas link`、MCP 的 raw stdio 有本地测试 / 实跑；**MCP 真实客户端、GitHub 托管
-> runner 上的 Action / Guardian / SARIF 上传 / PR 评论均未实测**。另外，截至 2026-12-31 22:51 的
-> [`LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态：`.github/workflows/ci.yml` 在本地存在，但因 `gh` token
-> 缺 `workflow` scope，push 被 GitHub 拒绝，**本仓库自己的托管 runner CI 尚未跑过**（详见 §6）。发布状态可能变化，
+> runner 上的 Action / Guardian / SARIF 上传 / PR 评论均未实测**。本仓库自带的 `.github/workflows/ci.yml` 已在
+> GitHub-hosted `ubuntu-latest` 通过：run **53087828484**，`cargo test` **280 passed / 0 failed**（Linux 适用测试；
+> Windows 本机为 281 passed，含 1 个 `#[cfg(windows)]` 测试）；但它与 `action.yml` 是两回事。发布状态可能变化，
 > 以 GitHub 实际为准。
 
 ---
@@ -41,7 +40,7 @@
 
 1. **Windows 预览版（x64，未签名）**：到 [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases/releases)
    下载 `v0.3.0-preview` 附件（CLI / Studio zip），按 `SHA256SUMS.txt` 校验；这是**未签名预览**，无安装器 / 自动更新 /
-   单实例。发布状态见 [`docs/launch/LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态（本次文档未重新下载验证）。
+   单实例。发布状态以 Releases 页为准（本文未重新下载验证）。
 2. **从源码构建**（各平台）：
 
    ```powershell
@@ -49,7 +48,7 @@
    .\target\release\atlas.exe --version
    ```
 
-   Linux / macOS 上是 `./target/release/atlas --version`（本仓库主要在 Windows 上验证；Linux / macOS 的完整运行未在本轮实测）。
+   Linux / macOS 上是 `./target/release/atlas --version`（本仓库主要在 Windows 上验证；Linux 上的 `cargo test` 已在 GitHub-hosted `ubuntu-latest` 通过，但 macOS 与 Linux 上完整 CLI 手测未做）。
 3. **已有 `atlas` 在 `PATH`**：直接用；否则请写**可执行文件的绝对路径**——MCP 客户端启动子进程时不经过你交互式 shell 的
    `PATH` 别名。
 
@@ -119,7 +118,7 @@ Windows（`command` 指向 `.exe`；JSON 中反斜杠要写成 `\\`，或像这�
   | Cline | 扩展的 MCP Servers 面板 → Configure MCP Servers（`cline_mcp_settings.json`） | 在 `mcpServers` 下加入同名对象 |
   | 其他 MCP 客户端 | 支持 stdio 的 `command` + `args` 的地方 | 只要按 newline-delimited JSON-RPC 启动子进程即可 |
 
-- ⚠ **以上客户端均未实测**：仓库只通过 raw stdio 子进程（`tests/mcp_tools.rs` + 本文 §7.3 的 PowerShell 冒烟）验证过协议；
+- ⚠ **以上客户端均未实测**：仓库只通过 raw stdio 子进程（`tests/mcp_tools.rs` 等；另见 §2.4 的快速自测）验证过协议；
   没有在 Claude Code / Claude Desktop / Cursor / Cline 里验证握手、工具发现、渲染、超时或权限提示。客户端格式若与上文不同，
   按它的官方文档调整（而不是改 server 协议）。
 
@@ -172,7 +171,7 @@ $out.Count                                   # 期望 2：通知没有响应
 ```
 
 - 期望 stdout **只有 2 行 JSON**（第 1 行 `initialize` 回显、第 2 行是 10 个工具）；每个工具 `inputSchema.type == "object"`、
-  名称与 §2.3 一致。退出码 0（stdin EOF 后退出）。本文 §7.3 用当前源码的隔离 debug 构建实跑过同样的握手。
+  名称与 §2.3 一致。退出码 0（stdin EOF 后退出）。
 - 继续调用一个只读工具，例如把下面一行加入 `$req`（`id` 可改）：
 
   ```powershell
@@ -266,15 +265,15 @@ Windows 可写 `.\target\release\atlas.exe link . --dry-run` 等；`--root` 写�
   ```
 
   标记必须逐字匹配、各占一行（不能缩进 / 尾随空格），每个文件**恰好一个块**；重复、半截、倒序、行内标记等都是
-  结构错误 → exit 2 且本次不写任何目标。块范围 = 从 BEGIN 首字节到 END 末字节；块外（含 END 后的换行 / 空行 / 正文）保留。
+  结构错误 → exit 2 且不写任何目标。块范围 = 从 BEGIN 首字节到 END 末字节；块外（含 END 后的换行 / 空行 / 正文）保留。
 - 已有文件支持 UTF-8（含 BOM）与带 BOM 的 UTF-16LE / BE；其它编码会被拒绝（exit 2，提示先转 UTF-8）。新建 / 追加的
   结果以换行结尾；换行风格按文件选择（含 CRLF 用 CRLF，否则 LF）。完整规则见 [`ATLAS_LINK.md`](ATLAS_LINK.md) §5–§7。
 - canonical 块是什么、含哪些规则：见 [`examples/harness/AGENTS.atlas.md`](../examples/harness/AGENTS.atlas.md) 与
   [`ATLAS_LINK.md`](ATLAS_LINK.md) §5。
 
-**验证状态**：`tests/link.rs` 19 项本地通过（旧记录在 [`ATLAS_LINK.md`](ATLAS_LINK.md) §12）；本文 §7.4 另在临时 root 实跑
-`--dry-run --json` → `--check` → 写入 → `--check`。⚠ 未在 Linux / macOS 真机运行；Cursor 是否自动加载 `.mdc` 里的普通
-Markdown 托管块未验证（详见 [`ATLAS_LINK.md`](ATLAS_LINK.md) §11）。
+**验证状态**：`tests/link.rs` 19 项本地通过，并在临时 root 实跑过
+`--dry-run --json` → `--check` → 写入 → `--check`（详见 [`ATLAS_LINK.md`](ATLAS_LINK.md)）。⚠ 未在 Linux / macOS 真机运行；Cursor 是否自动加载 `.mdc` 里的普通
+Markdown 托管块未验证。
 
 ---
 
@@ -325,15 +324,12 @@ jobs:
           args: gate --quiet
 ```
 
-- **真实 tag**：`APImonO/AutoAtlas@v0.3.0-preview`（见 [`docs/launch/LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态：源码已公开、
-  tag `v0.3.0-preview`）。fork / 改名 / 本地未发布版本要替换成自己的 `owner/repo@ref`；更强供应链固定可用 commit SHA。
+- **示例 tag**：`APImonO/AutoAtlas@v0.3.0-preview`（公开源码仓库的 tag）。fork / 改名 / 本地未发布版本要替换成自己的 `owner/repo@ref`；更强供应链固定可用 commit SHA。
 - 消费仓库应有可用的 `.autoatlas/quality.yaml`（`atlas init .` 可生成并提交）；没有配置时会用内置默认（未必符合你的仓库）。
 - **⚠ 未在 GitHub 托管 runner 实测**：Action 的 YAML 只做本地解析 + Run 步骤的 bash 模拟（见 [`CI_AND_IDE.md`](CI_AND_IDE.md) §12），
   `cargo build` 步骤 / action 下载 / runner 行为 / 真实退出码传播没有在 GitHub 上跑过。**先在测试仓库验证**。
-- **截至 2026-12-31 22:51**（[`LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态）：`gh` token 缺 `workflow` scope，
-  `.github/workflows/ci.yml` 的 push 被 GitHub 拒绝；所以**本仓库自己的托管 runner CI 也尚未跑过**。需要人工
-  `gh auth refresh -h github.com -s workflow` 后补推，或在网页添加；若你阅读时 Actions 已有记录，以实际为准。
-  普通消费仓库把 workflow 复制进自己仓库时也可能遇到同样的 `workflow` scope 限制（见 §6）。
+- 本仓库自带的 `.github/workflows/ci.yml` 已在 `ubuntu-latest` 通过（run 53087828484；280/280 Linux 适用测试），但它**不调用**
+  `action.yml`，因此不是 Action 已实测的证据。普通消费仓库推送 `.github/workflows/` 时可能遇到 `workflow` scope 限制（见 §6）。
 
 ### 4.2 退出码：CI 该看哪一条命令
 
@@ -422,8 +418,8 @@ $code = $LASTEXITCODE      # 0 pass / 1 BLOCKED or UNKNOWN / 2 error
 非零退出码会让 job 失败（`set -e`、`|| exit $LASTEXITCODE` 等）。strict 时补 `--run-commands`。
 
 - MCP 的 `runCommands` / `sarifFiles` 与 CLI 的 `--run-commands` / `--sarif` 平行；`sarifFiles` 相对 server 的 `--root`。
-- 旧的 pre-commit 示例 / Auto Link 脚本 / MCP 详细参考仍在 [`CI_AND_IDE.md`](CI_AND_IDE.md)、[`ATLAS_LINK.md`](ATLAS_LINK.md)、
-  [`MCP_TOOLS.md`](MCP_TOOLS.md)。
+- 相关：pre-commit 示例与 Auto Link 脚本见 [`CI_AND_IDE.md`](CI_AND_IDE.md) §6–§7；`atlas link` CLI 见 [`ATLAS_LINK.md`](ATLAS_LINK.md)；
+  MCP 详细参考见 [`MCP_TOOLS.md`](MCP_TOOLS.md)。
 
 ---
 
@@ -464,7 +460,7 @@ $code = $LASTEXITCODE      # 0 pass / 1 BLOCKED or UNKNOWN / 2 error
 | `atlas link` exit 2 | root 不存在；重复 / 半截 / 倒序 BEGIN-END 标记；不支持的编码（GBK / 无 BOM UTF-16 等）；读写出错 | 修标记为恰好一个合法块（各占一行）；文件转 UTF-8；看 stderr。exit 2 时三个目标都不写 |
 | `atlas link` 运行后 agent 没读到规则 | 只写入了三个固定文件，agent 是否读取取决于它；Cursor 是否自动加载 `.mdc` 普通 Markdown 托管块未验证 | 重启 / 重新加载客户端；确认对应文件在仓库根且被客户端支持；详见 [`ATLAS_LINK.md`](ATLAS_LINK.md) §11 |
 | GitHub Action 报 `APImonO/AutoAtlas@v0.3.0-preview` 无法解析 | fork / 改名仓库；tag 不存在或仓库私有；网络 / 策略；或本地尚未发布 | 改用你自己的 `owner/repo@ref`（或固定 commit SHA）；确认 actions 已启用；本仓库 action **未在托管 runner 实测**，先在测试仓库验证 |
-| `git push` 被拒，提示缺 `workflow` scope | token 不允许推送 `.github/workflows/` | 需要人工执行 `gh auth refresh -h github.com -s workflow` 后重试，或在 GitHub 网页添加 / 编辑 workflow。**本仓库自身**截至 2026-12-31 22:51 仍因此未推 `.github/workflows/ci.yml`（见 [`LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) §执行状态）——所以本仓库托管 CI 还没跑过 |
+| `git push` 被拒，提示缺 `workflow` scope | token 不允许推送 `.github/workflows/` | 需要人工执行 `gh auth refresh -h github.com -s workflow` 后重试，或在 GitHub 网页添加 / 编辑 workflow |
 | Action 跑得很慢 / 超时 | 每次从源码 `cargo build --release`，无缓存、无预构建下载 | 给 job 足够超时（示例 30 分钟）；先本地验证；后续自行加缓存需自行评估（不在本文实测范围） |
 | Guardian 评论 / SARIF 没出现，但 job 失败 | fork / Dependabot PR token 只读 → comment 403 / SARIF 无权；code scanning 未开通 / 套餐限制 | 这是 best-effort：看日志确认；gate 的失败仍由最终 `Enforce gate result` 决定。不要改用 `pull_request_target` 运行 PR 代码；需要评论时用受控的独立特权流程并自行做威胁建模（未在示例内） |
 | Guardian job 没运行 | PR 作者不是 `Bot` 类型（普通用户 / PAT 机器用户）；或 job 被条件跳过 | `if: github.event.pull_request.user.type == 'Bot'` 只匹配 Bot；常规 `gate` 应对所有 PR 保留；不要把该 job 当成唯一 required check（非 Bot 时 skipped） |
@@ -473,80 +469,7 @@ $code = $LASTEXITCODE      # 0 pass / 1 BLOCKED or UNKNOWN / 2 error
 
 ---
 
-## 7. 本地验证记录（本次文档任务实际做了什么）
-
-环境：Windows；Rust 1.101；用当前源码在隔离 target（`target/docs-verify`）构建的 debug `atlas.exe`（没有改 release 或源码）；
-Python 3.11 + PyYAML 6.0。**这不是 GitHub 托管 runner 的证据，也不是真实客户端证据。**
-
-### 7.1 MCP 工具表核对
-
-- 用 Python 从 [`src/mcp.rs`](../src/mcp.rs) 的 `tool_defs()` 数组字面量解析出 10 个工具的真实 schema，并核对本文 §2.3 的 10 个名称、
-  参数 key、类型、`required` / `limit` 约束：10 个；顺序与 `tools/list` 一致：
-  `atlas_get_project_map, atlas_get_dependency_graph, atlas_get_quality_passport, atlas_run_gate,
-  atlas_generate_task_prompt, atlas_generate_fix_prompt, atlas_compile_structure, atlas_get_structure_policy,
-  atlas_list_plans, atlas_list_rewrite_runs`。
-- 实测到的 schema 摘要：`atlas_generate_task_prompt.required == ["goal"]`；`atlas_compile_structure.required == ["ops"]`；
-  `atlas_list_rewrite_runs.limit` 为 `integer` / `minimum: 1` / `maximum: 50` / `default: 10`；
-  `atlas_get_quality_passport` / `atlas_run_gate` 有 `runCommands: boolean` 与 `sarifFiles: array<string>`；
-  `atlas_generate_fix_prompt` 有 `id: string` + `runCommands` + `sarifFiles`；其余 3 个无参工具为 `properties: {}` +
-  `additionalProperties: false`；`atlas_generate_task_prompt` 未设置 `additionalProperties`（已在 §2.3 注明）。
-
-### 7.2 文件解析与链接
-
-- JSON：`examples/integrations/mcp.json`、`examples/integrations/mcp.windows.json` 用 `json.load` 解析通过；含 `mcpServers.autoatlas`
-  的 `command` + `args: ["mcp","--root", ...]`。
-- YAML：`examples/integrations/github-action.yml`、`examples/integrations/quality.strict.yaml`、`examples/workflows/ai-pr-guardian.yml`
-  用 PyYAML 6.0 `safe_load` 解析通过；示例 workflow 的 `permissions.contents: read`、`with.args: gate --quiet`、
-  `with.path: .`、`uses: APImonO/AutoAtlas@v0.3.0-preview` 已核对。
-- Markdown：本文所有相对链接（含代码外链）用脚本检查目标存在；本仓库其余文档未被本任务修改。
-
-### 7.3 MCP raw stdio 冒烟（debug 构建）
-
-- 用 Python `subprocess` 喂 `initialize` + `notifications/initialized` + `tools/list` + 三个只读调用
-  （`atlas_list_plans`、`atlas_list_rewrite_runs(limit=5)`、`atlas_get_structure_policy`）到一个空的临时 root：
-  进程 exit 0、stderr 0 字节；**5 行响应**（通知无响应）；`serverInfo = {"name":"autoatlas","version":"0.3.0"}`；
-  `tools/list` 返回 **10** 个不重复工具；三个只读调用 `isError=false`，`list_plans`/`list_rewrite_runs` 的 text 为 `[]`，
-  `get_structure_policy` 返回默认空策略；之后临时 root 仍为空（只读工具不创建 `.autoatlas`）。
-- PowerShell 5.1 管道同样实跑：`$req | & <atlas.exe> mcp --root <temp>` 输出 2 行（initialize + tools/list），
-  `ConvertFrom-Json` 得到 `tools.Count == 10`。
-
-### 7.4 `atlas link` 临时 root 冒烟
-
-- 在新建的临时 root 上（不动仓库根）：`atlas link <root> --dry-run --json` → exit 0、root 仍为空、三项
-  `would-create`；`atlas link <root> --check` → exit 1；`atlas link <root>` → exit 0、三个目标创建（各 2309 字节、各含 1 个
-  BEGIN / 1 个 END 标记）；`atlas link <root> --check --json` → exit 0、三项 `unchanged`；`--dry-run --check` 同给 → exit 2。
-
-### 7.5 strict 模式冒烟（临时仓库，`quality.strict.yaml` 模板）
-
-- 把 `examples/integrations/quality.strict.yaml` 复制为临时仓库的 `.autoatlas/quality.yaml` + 一个干净 `.py` 文件：
-  - `atlas gate <root> --quiet`（不带 `--run-commands`）→ exit 1，`assessment.json` 的 verdict `UNKNOWN`、blocking 0、
-    `evidenceComplete=false`、`missingRequired=["unit-tests"]`（`atlas audit --json` 同样 `UNKNOWN`/exit 1，因为 audit 不跑 commands）；
-  - `atlas gate <root> --quiet --run-commands`（占位命令）→ exit 1，verdict `BLOCKED`、blocking 1、ruleId `command.unit-tests`、
-    `evidenceComplete=true`；
-  - 把命令临时换成会通过的 `python -c "import sys; sys.exit(0)"`：不带 `--run-commands` 仍 `UNKNOWN`/exit 1；带
-    `--run-commands` → exit 0（PASS）；换成 `python -c "import sys; sys.exit(3)"` + `--run-commands` → exit 1（BLOCKED）。
-- 结论：strict 模板 fail closed；只有真实执行 required 命令才会通过；**实际使用前必须把占位命令换成你仓库的真实测试命令**。
-
-### 7.6 未实测清单（⚠）
-
-- **真实 MCP 客户端**（Claude Code / Claude Desktop / Cursor / Cline / VS Code / 其他）：没有握手、工具发现、渲染、权限提示或超时实测；
-  配置文件位置 / 字段可能随客户端版本变化。
-- **GitHub 托管 runner**：`action.yml` 的下载 / `cargo build` / toolchain 安装 / 退出码传播；`github-action.yml` 与
-  `ai-pr-guardian.yml` 的实际运行；`actions/checkout@v4`、`upload-sarif@v3`、`gh pr comment` 的实际调用；code scanning 接收；
-  fork / Dependabot token 降级；required check / branch protection；concurrency；`workflow` scope 推送。
-- **Release**：本次没有重新从 GitHub 下载 zip 或核对 SHA-256；发布事实来自 `docs/launch/LAUNCH_PLAN.md` §执行状态。
-- **Linux / macOS**：`atlas link`、完整 CLI、`atlas mcp` 未在 Linux / macOS 真机验证（本文实跑都在 Windows）；Action 目标
-  `ubuntu-latest` 也未在托管 runner 验证；`atlas.exe` 的 Windows runner 分支未验证。
-- **客户端加载规则**：Cursor 是否自动加载 `.cursor/rules/autoatlas.mdc` 的普通 Markdown 托管块没有验证；`AGENTS.md` / `CLAUDE.md`
-  的读取方式由各客户端决定。
-- **全量测试**：本文没有重跑全部 `cargo test`；项目文档记录为 **281 passed / 0 failed**（[`docs/TRUST_BENCHMARKS.md`](TRUST_BENCHMARKS.md)、
-  [`plan.md`](../plan.md)）。本文只做了上述 §7.3–§7.5 的本地冒烟。
-- **真实 agent / Auto Rewrite 端到端**：没有真实 Claude Code / Codex 等 agent 录制（只有 Node 假 agent 测试）；见
-  [`AUTO_REWRITE.md`](AUTO_REWRITE.md) 与 [`plan.md`](../plan.md) T1-3。本文不涉及 Auto Rewrite 的 agent 配置。
-
----
-
-## 8. 相关文件速查
+## 7. 相关文件速查
 
 | 文件 | 用途 |
 |---|---|
@@ -556,9 +479,8 @@ Python 3.11 + PyYAML 6.0。**这不是 GitHub 托管 runner 的证据，也不�
 | [`examples/workflows/ai-pr-guardian.yml`](../examples/workflows/ai-pr-guardian.yml) | AI-PR Guardian Bot PR workflow 示例（⚠ 未托管 runner 实测） |
 | [`docs/MCP_TOOLS.md`](MCP_TOOLS.md) | 10 个 MCP 工具完整字段 / 返回 / 边界（实现：`src/mcp.rs`） |
 | [`docs/ATLAS_LINK.md`](ATLAS_LINK.md) | `atlas link` 托管块 / 编码 / 字节保留 / `--check`（实现：`src/link.rs`） |
-| [`docs/CI_AND_IDE.md`](CI_AND_IDE.md) | CI / Action / SARIF / pre-commit / MCP / IDE 的旧版详细记录 |
+| [`docs/CI_AND_IDE.md`](CI_AND_IDE.md) | CI / Action / SARIF / pre-commit / Auto Link 脚本 / MCP / IDE 接入指南 |
 | [`docs/AI_PR_GUARDIAN.md`](AI_PR_GUARDIAN.md) | Guardian 场景、权限、安全边界与未验证项 |
 | [`docs/QUALITY_GATES.md`](QUALITY_GATES.md) | `verification.strict` 真值表、coverage、限制 |
 | [`docs/TRUST_BENCHMARKS.md`](TRUST_BENCHMARKS.md) | 本地测试 / 手测证据（非第三方 benchmark） |
-| [`docs/launch/LAUNCH_PLAN.md`](launch/LAUNCH_PLAN.md) | 发布状态（公开仓库、Release、CI workflow 未推的 ⚠ 记录） |
 | [`README.md`](../README.md) | 5 分钟快速开始、CLI、Studio、全部功能说明 |

@@ -1,8 +1,8 @@
 # AutoAtlas CI — repository's own build / test / demo pipeline.
 #
 # This workflow runs on pushes / pull requests (and can be dispatched manually).
-# The same atlas commands are verified locally; the hosted run URL is recorded
-# in docs/CI_AND_IDE.md / docs/TRUST_BENCHMARKS.md once available.
+# Hosted run record: https://github.com/APImonO/AutoAtlas/actions/runs/53087828484
+# (ubuntu-latest, 280/280 Linux-applicable tests; see docs/CI_AND_IDE.md).
 #
 # What it does
 #   1. cargo test                    (all Rust tests)

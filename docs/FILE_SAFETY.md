@@ -1,4 +1,4 @@
-# Studio 文件保存可靠性（R3 / S3-04）
+# Studio 文件保存可靠性
 
 本文说明 Studio 手动编辑的保存冲突检测、写前备份与恢复。
 
@@ -6,7 +6,7 @@
 
 ### `GET /api/file?path=<rel>`
 
-返回 `{path, content, bytes, hash}`，`hash` 是当前磁盘字节的 SHA-256（64 位小写 hex）。旧的调用方忽略新增字段即可。
+返回 `{path, content, bytes, hash}`，`hash` 是当前磁盘字节的 SHA-256（64 位小写 hex）。
 
 ### `POST /api/file` — body `{path, content, baseHash?}`
 
@@ -23,7 +23,7 @@
 }
 ```
 
-- 不传 `baseHash` 仍可覆盖（兼容旧脚本），但 Studio UI 总是会传。
+- 不传 `baseHash` 仍可覆盖（兼容未发送该字段的调用方），但 Studio UI 总是会传。
 - 成功 → `{ok:true, path, bytes, hash, backup, unchanged}`：
   - `hash`：新内容的 SHA-256；下次保存用它作 `baseHash`。
   - `backup`：被覆盖前版本的相对路径（`.autoatlas/backups/files/<rel>/<timestamp>.bak`）；内容相同（`unchanged:true`）时不备份、`backup:null`。
@@ -62,16 +62,16 @@
 - `unchanged:true` 时不写盘、不产生备份、hash 不变。
 - 路径沙盒沿用：仅 repo root 内已存在 UTF-8 文本，≤2 MiB，拒绝 `..`/绝对路径/`.git`/`node_modules`。
 
-## 4. Studio UI 行为（task-23，studio-ui）
+## 4. Studio UI 行为
 
 - 打开文件保存 `savedHash`；所有保存带 `baseHash`；成功用响应 `hash` 更新。
 - 409 → 可拖动冲突对话框：**取消**（保留本地内容与 dirty）/ **重新载入磁盘版本**（编辑区换成 `currentContent`，hash 更新，清 dirty）/ **用我的内容覆盖**（用 `currentHash` 作为 baseHash 重发；仍冲突继续提示）。
-- 编辑器 tool bar「历史版本」（若实现）：列出 backups；确认后 restore → 重新 GET 文档 → 编辑区显示旧版、savedHash/保存内容同步、dirty 清。
+- 编辑器 tool bar「历史版本」：列出 backups；确认后 restore → 重新 GET 文档 → 编辑区显示旧版、savedHash/保存内容同步、dirty 清。
 - 原位 `atlas rewrite --in-place` 若改动已打开文件，不会自动刷新编辑器；重新载入时如遇 hash 变化同样由后续保存触发 409（而不是静默覆盖）。
 
 ## 5. 限制
 
-- 无自动保存草稿/崩溃恢复（计划 S3-04 剩余）；无跨窗口同步/文件 watcher；冲突检测是字节 hash，不提供可视化 diff（但仍可人工对比 currentContent 与编辑区）。
+- 无自动保存草稿/崩溃恢复；无跨窗口同步/文件 watcher；冲突检测是字节 hash，不提供可视化 diff（但仍可人工对比 currentContent 与编辑区）。
 - 备份只保存覆盖前的最多 20 版；不包含未保存内容；不处理删除文件的备份保留（文件删后 history 需先恢复文件）。
 - 不区分编辑器中的 CRLF/LF 规范化（与现有 textarea 行为一致：保存时按 textarea 内容写回；若原文件 CRLF 且浏览器 normalizes 换行为 LF，hash 会在第一次保存后改变——这是现有编辑器的限制，后续可处理）。
 - 无认证/远程访问；Host/Origin/JSON/4MB 守卫仍适用。
@@ -80,4 +80,4 @@
 ## 6. 测试
 
 - `tests/file_safety.rs`（7）：GET hash；匹配 baseHash 保存 + 备份旧字节；stale baseHash → Conflict（磁盘状态完整、不写、不备份）→ 用 currentHash 重试成功；相同内容 no-op；legacy unchecked write；history newest-first + restore 可逆；history/restore 路径遍历与未知备份拒绝；备份保留 ≤20 且最新备份内容正确。
-- UI E2E 由 studio-ui 在 task-23 完成（冲突三分支、覆盖重试、历史恢复）。
+- UI 端冲突处理三分支、覆盖重试与历史恢复见 §4。

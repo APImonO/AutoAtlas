@@ -1,6 +1,6 @@
 # 结构策略（Structure Policy）：画布规则落盘并在 assess / gate 中生效
 
-R2a 把 Atlas Studio 画布上的三类「策略类」结构操作真正落成仓库内的策略文件，并让
+Atlas Studio 画布上的三类「策略类」结构操作会落成仓库内的策略文件，并让
 `atlas assess` / `atlas gate` 经 `load_config` 自动执行它们：
 
 | StudioOp | 落盘位置 | assess 里的作用 |
@@ -122,7 +122,7 @@ pub fn apply_studio_ops(root: &Path, project: &ProjectMap, ops: &[StudioOp])
 2. 取 `project.files` 中 `module` 相同的**全部文件**（含测试文件，如 `ts/billing/invoice.test.ts`），
    逐个 `fs::read(root.join(path))` 并记录 `sha256` 十六进制（`util::sha256_hex`）。
    - 一个文件都找不到 → warning（`no files found`）并跳过。
-   - 任一文件读取失败 → warning（`cannot read <path>`）并**整体跳过本次锁操作**，已有锁原样保留
+   - 任一文件读取失败 → warning（`cannot read <path>`）并**整体跳过该次锁操作**，已有锁原样保留
      （不会写入残缺的锁）。
 3. 该模块没有旧锁：新增 `{ module, note, files, lockedAt: now_iso() }`（`now_iso` 为 UTC 秒精度）。
 4. 已有旧锁：
@@ -158,7 +158,7 @@ pub fn apply_studio_ops(root: &Path, project: &ProjectMap, ops: &[StudioOp])
 - `forbidEdges` / `allowEdges` 是应用后的**全部**规则（排序后）；`lockedContracts` 是应用后所有锁的
   摘要（`module`、`files` 文件数、`lockedAt`），不是完整哈希表。
 - `warnings` 按 op 处理顺序追加，不排序去重（确定性来自 ops 顺序）；`policyFile` 恒为 `POLICY_REL`。
-- 返回的 report 只反映**本次写入的策略文件**（不含 `quality.yaml` 里的显式规则）；合并视图看 `load_config`。
+- 返回的 report 只反映**该次写入的策略文件**（不含 `quality.yaml` 里的显式规则）；合并视图看 `load_config`。
 
 ---
 
@@ -252,16 +252,16 @@ rule_id 同为 `boundary`、fingerprint 不同的 finding（`boundary:<globId>:�
 | `fingerprint` | `locked-contract:{module}:{path}:{expected}` |
 | `remediation` | 恢复锁定内容；若变更是有意的，在 Studio 重新 `lockContract` 刷新锁 |
 
-注意 fingerprint 里带的是 **expected**（旧哈希）：所以只要文件偏离锁，fingerprint 保持稳定；
+注意 fingerprint 里带的是 **expected**（锁内记录的哈希）：所以只要文件偏离锁，fingerprint 保持稳定；
 重新 `lockContract` 后 expected 变了，旧 finding 自然消失/换指纹。
 allowEdges 不豁免 lockedContracts（例外只针对模块对边界）。
 
 ### 4.4 默认情况下输出不变
 
-策略为空时（没有策略文件、或策略文件只有空列表、且 `quality.yaml` 没有显式新增字段）三个循环都不产生
-finding；`assess` 的 counts、gates、findings 排序与序列化输出与改动前完全一致（原先的 59 个测试全过，
+策略为空时（没有策略文件、或策略文件只有空列表、且 `quality.yaml` 没有显式规则字段）三个循环都不产生
+finding；`assess` 的 counts、gates、findings 排序与序列化输出与无策略时一致（
 `tests/policy.rs::missing_policy_file_is_an_empty_policy_and_empty_policy_is_equivalent_to_absence`
-用 serialize 后逐值比较验证「无策略 == 空策略」）。新增字段只有在有规则时才会改变计数。
+用 serialize 后逐值比较验证「无策略 == 空策略」）。相关字段只有在有规则时才会改变计数。
 
 ---
 
@@ -280,16 +280,16 @@ load_config(root)                      // quality.yaml + 旧 policy（用于 ana
   → 返回 { plan, prompts, policy: <PolicyApplyReport> }
 ```
 
-- `policy` 是 `compile_value` 返回值新增的 JSON 字段，即 `apply_studio_ops` 的 report。
+- `policy` 是 `compile_value` 返回值中的 JSON 字段，即 `apply_studio_ops` 的 report。
 - `structure-plan.json` 的结构（`schemaVersion` / `ops` / `tasks` / `warnings` / `summary`）不变；
   `compile_structure` 的既有任务生成/排序逻辑不变（`moveFile` / `renameModule` / `extractModule` 与
-  旧的 `lockContract`/`allowEdge` warning 行为保持原样）。
+  `lockContract`/`allowEdge` 的 warning 行为保持原样）。
 - 若 policy 写盘失败，`compile_value` 返回 `Err`，`POST /api/compile` 回 500；此时尚未写 prompt /
   plan（策略先于 plan 生成）。
 - 之后任意时刻的 `state_value(root)`（`GET /api/state`）、`atlas assess`、`atlas gate` 都走
   `load_config`，因此会看到 `policy.forbidEdges / allowEdges / lockedContracts` 的效果：
   `state_value(config.architecture.*)` 含规则，`state_value(assessment.findings)` 含对应 finding。
-- 旧 `compile_value` 返回的两个字段（`plan`、`prompts`）及既有测试断言不变；新增测试见 §7。
+- `compile_value` 返回 `plan`、`prompts`、`policy` 三个字段；测试见 §7。
 
 ---
 
@@ -328,10 +328,9 @@ load_config(root)                      // quality.yaml + 旧 policy（用于 ana
     也就是说合并后的 forbid/allow 对每个模块对至多一条：同一对写多个不同 `id` 的 forbid 不会产生多条
     finding，只有排在最前的那条生效（`merge_policy_into_config` 对 quality.yaml 内部重复也做同样去重）。
 12. **baseline / rewrite**：新 finding 的 fingerprint 规则见 §4，可被 `baseline.json` 按既有机制吸收；
-    `assess_repo_with_options` 的 commands / SARIF 逻辑未变。`rewrite` 的 Trust Guard 目前只保护
-    `quality.yaml` 与 `baseline.json`，对 `structure-policy.yaml` 的防篡改快照/守卫由 lead 后续 R2 接入
-    （本任务只改 `assess` 侧执行与 Studio 落盘，不改 `rewrite.rs`）。
-13. **命令/工具**：没有新增 CLI 选项；`atlas analyze` 不读策略（只有 `load_config` 的调用方 —
+    `assess_repo_with_options` 的 commands / SARIF 逻辑未变。`rewrite` 的 Trust Guard 也保护
+    `structure-policy.yaml`（与 `quality.yaml`、`baseline.json` 同等待遇，见 [`AUTO_REWRITE.md`](AUTO_REWRITE.md) §6.3）。
+13. **命令/工具**：没有专门的 CLI 选项；`atlas analyze` 不读策略（只有 `load_config` 的调用方 —
     `assess` / `gate` / `rewrite` / Studio / MCP — 才会带规则）。`atlas assess` / `atlas gate` 无需额外参数。
 
 ---
@@ -371,17 +370,17 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()>;
 
 测试（`cargo test`）：
 
-- `tests/policy.rs`（15 个）：forbid 落盘/幂等/重跑字节不变/assess finding 字段与计数；无现存依赖也落规则 +
+- `tests/policy.rs`：forbid 落盘/幂等/重跑字节不变/assess finding 字段与计数；无现存依赖也落规则 +
   之后出现依赖即报；allow 豁免 glob boundary 且只按模块对；同对 allow↔forbid 互相替换与 allow 优先；
   `quality.yaml` 的 allow 对 forbid 的优先；lock 哈希/变更/缺失/刷新/多文件/只有 note 变；未知模块/自环/
   非 policy op 不写盘；规则排序与 ops 顺序无关；`save_policy` 排序去重 round-trip；无策略==空策略；
   `load_config` 合并去重与同 module 锁替换；缺 `quality.yaml` 仍读 policy；`quality.yaml` 直接写的规则也执行。
-- `tests/studio.rs`（原有 2 个 + 新增 3 个）：`compile_value` 的 forbid 落盘 → state/config/assessment 生效
+- `tests/studio.rs`：`compile_value` 的 forbid 落盘 → state/config/assessment 生效
   与重跑幂等；allow 落盘 → glob boundary 从 4 降到 3 且 `blockingCount` 8→7；lock 落盘 → 编辑文件后
   `Locked contract changed` → 重新 compile 刷新后 finding 消失且 policy 字节稳定。
 - `src/policy.rs` 内置 1 个单元测试（模块名归一化）。
 
-本机复核命令（PowerShell，先按项目说明把 cargo 与 mingw 加入 PATH）：
+运行测试：
 
 ```powershell
 cargo test --quiet

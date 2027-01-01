@@ -1,10 +1,10 @@
 # AutoAtlas Link：`atlas link` 托管块（AGENTS.md / CLAUDE.md / .cursor/rules/autoatlas.mdc）
 
-> 适用：本仓库当前工作树（CLI `atlas` 0.3.0，2026-12-31）。
+> 适用：AutoAtlas 0.3.0（CLI `atlas`）。
 > 实现：[`src/link.rs`](../src/link.rs)；测试：[`tests/link.rs`](../tests/link.rs)；
 > canonical 块：[`examples/harness/AGENTS.atlas.md`](../examples/harness/AGENTS.atlas.md)。
-> 旧脚本 [`scripts/atlas-link.ps1`](../scripts/atlas-link.ps1) / [`scripts/atlas-link.sh`](../scripts/atlas-link.sh)
-> 保留不动；它们与 CLI 共用同一份块文本（见 §8）。
+> 脚本 [`scripts/atlas-link.ps1`](../scripts/atlas-link.ps1) / [`scripts/atlas-link.sh`](../scripts/atlas-link.sh)
+> 仍可使用；它们与 CLI 共用同一份块文本（见 §9）。
 
 `atlas link` 把一个 AutoAtlas **托管块**写入（或更新到）仓库根下的三个 harness 指令文件。
 行内内容（块外）逐字节保留；重复运行是幂等的；`--check` 可供 CI 判断托管块是否过期。
@@ -79,7 +79,6 @@ cargo run --quiet -- link /path/to/your-repo --check
 
 > 本仓库自身的构建 / 测试 / 安装**不会自动**运行 `atlas link`。只有显式运行该子命令才会写文件；
 > 不传 `PATH`/`--root` 时默认是**调用时的当前目录**——如果不确定 cwd，请总是显式传目标仓库。
-> 本次交付没有在 AutoAtlas 仓库根运行它（没有在仓库根生成 `AGENTS.md` / `CLAUDE.md` / `.cursor/`）。
 
 ---
 
@@ -341,24 +340,23 @@ canonical 块是 [`examples/harness/AGENTS.atlas.md`](../examples/harness/AGENTS
 - 不要用 `--dry-run` 当作门禁：它按设计永远 exit 0（包括有待写改动时）。门禁请用 `--check`。
 - `atlas link .` 会写文件（本地修复用）；`--check` / `--dry-run` 不写。不要在 CI 里把两者串起来在同一 job 自动修复并提交——由人审阅 diff。
 - `--json` 可与 `--check` 同用，把三个目标的状态作为数组输出；最终判断仍以退出码为准（1 vs 0 vs 2）。
-- 本次交付**没有**把它加入本仓库的 `.github/workflows/ci.yml`，也没有安装 pre-commit / Git hook；以上只是使用示例。
-  是否在某个 CI 加这一步由该仓库自行决定。本次也未改动 `scripts/pre-commit`。
+- 本仓库自带的 `.github/workflows/ci.yml` 目前没有运行 `atlas link --check`；是否在 CI 加这一步由各仓库自行决定。
 
 ---
 
 ## 9. 与 `scripts/atlas-link.*` 的关系
 
-- **旧脚本保留不动**：[`scripts/atlas-link.ps1`](../scripts/atlas-link.ps1)（PowerShell 5.1+）与
-  [`scripts/atlas-link.sh`](../scripts/atlas-link.sh)（bash）仍是可用入口；本次没有修改它们，也没有修改它们的测试脚本。
-- **新入口**：`atlas link` 是核心 CLI 的正式子命令（[`src/main.rs`](../src/main.rs) → [`src/link.rs`](../src/link.rs)），
+- **脚本入口**：[`scripts/atlas-link.ps1`](../scripts/atlas-link.ps1)（PowerShell 5.1+）与
+  [`scripts/atlas-link.sh`](../scripts/atlas-link.sh)（bash）仍可使用，彼此独立。
+- **CLI 入口**：`atlas link` 是核心 CLI 子命令（[`src/main.rs`](../src/main.rs) → [`src/link.rs`](../src/link.rs)），
   使用同一份 canonical 块快照 [`examples/harness/AGENTS.atlas.md`](../examples/harness/AGENTS.atlas.md)、同一对标记、同样三个目标。
-- 旧 PowerShell 回归脚本 `scripts/test-atlas-link.ps1` 仍通过：**58 assertions / 10 scenarios**。它断言 PowerShell 脚本生成的字节等于快照；
+- PowerShell 脚本的入库回归测试 `scripts/test-atlas-link.ps1` 通过：**58 assertions / 10 scenarios**。它断言 PowerShell 脚本生成的字节等于快照；
   `tests/link.rs` 同时断言 CLI 新建的文件字节等于同一快照。
-- canonical 块正文里有一行写着「由 `scripts/atlas-link.ps1` / `scripts/atlas-link.sh` 生成与更新」——因为快照是共用的且本次不改示例，CLI 原样使用它，没有改写这句。两个入口的写入能力彼此独立。
+- canonical 块正文里有一行写着「由 `scripts/atlas-link.ps1` / `scripts/atlas-link.sh` 生成与更新」；快照由脚本与 CLI 共用，CLI 原样使用它。两个入口的写入能力彼此独立。
 
 行为差异（选择哪个由你决定）：
 
-| 方面 | 旧脚本（PowerShell / bash） | `atlas link` CLI |
+| 方面 | 脚本（PowerShell / bash） | `atlas link` CLI |
 |---|---|---|
 | 调用 | `-Root` / `--root`；`-WhatIf` / `--what-if` | `PATH` 或 `--root`；`--dry-run`；`--check`；`--json` |
 | 状态词 | `create` / `update` / `unchanged` | `created` / `appended` / `replaced` / `unchanged`（预览 `would-*`） |
@@ -367,9 +365,9 @@ canonical 块是 [`examples/harness/AGENTS.atlas.md`](../examples/harness/AGENTS
 | 编码支持 | PowerShell：UTF-8 ±BOM、UTF-16 LE/BE BOM；bash：保留行尾 CR，按 UTF-8 处理 | UTF-8 ±BOM、UTF-16 LE/BE BOM；UTF-32/无 BOM UTF-16 明确拒绝 |
 | 依赖 | PowerShell 5.1 或 bash + 文本工具 | 已构建的 `atlas` 二进制（Rust std，无额外运行时） |
 
-如果以后要修改托管块正文：规范快照在 `examples/harness/AGENTS.atlas.md`（本次不改）。两个脚本各自内嵌了一份相同文本；
-PowerShell 脚本有入库的回归测试（`scripts/test-atlas-link.ps1` 校验其生成字节等于快照），bash 脚本目前没有入库的自动测试
-（此前只在临时目录人工验证，见 `docs/CI_AND_IDE.md` §7.3）。需要同时更新快照、两个脚本的文本与相关测试，然后重新构建 `atlas`
+如果以后要修改托管块正文：规范快照在 `examples/harness/AGENTS.atlas.md`。两个脚本各自内嵌了一份相同文本；
+PowerShell 脚本有入库的回归测试（`scripts/test-atlas-link.ps1` 校验其生成字节等于快照），bash 脚本没有入库的自动测试
+（在临时目录的人工验证见 `docs/CI_AND_IDE.md` §7.3）。需要同时更新快照、两个脚本的文本与相关测试，然后重新构建 `atlas`
 使 `include_str!` 重新嵌入。仅修改快照而不更新脚本会让二者分叉；仅修改脚本而不更新快照也会导致 CLI 与快照/脚本不一致。
 
 ---
@@ -412,41 +410,21 @@ let code = run_link(
 - **无锁、无并发修改检测**：不防两个进程同时写同一 root，最后一次写生效；不处理符号链接、硬链接、ACL/只读属性等特殊情况（只读目标导致的写失败走 exit 2）。
 - **不自动执行、不安装 hook**：构建/测试/安装不会触发写入；未安装 pre-commit / Git hook；未修改本仓库 CI workflow。
   不 `git add` / 不提交 / 不生成 PR。
-- **验证平台**：本次只在 Windows 上实际运行（Rust 1.101 GNU 工具链）；代码只用 `std` 文件 API，预期 Linux/macOS 可用，但**未在 Linux/macOS 真机实测**。
-  Cursor 是否自动加载 `.mdc` 里的普通 Markdown 托管块未验证（与旧脚本一样只写纯 Markdown 块）。
+- **验证平台**：在 Windows 上实际运行（Rust 1.101 GNU 工具链）；代码只用 `std` 文件 API，预期 Linux/macOS 可用，但**未在 Linux/macOS 真机实测**。
+  Cursor 是否自动加载 `.mdc` 里的普通 Markdown 托管块未验证（与脚本一样只写纯 Markdown 块）。
+## 12. 测试覆盖
 
----
+`tests/link.rs`（19 项）覆盖：
 
-## 12. 本次验证记录（本地，2026-12-31）
+- canonical 快照与 `include_str!` 嵌入逐字节一致；三目标创建与父目录、无 BOM、LF、marker 各 1；
+- 默认 `PATH="."`、`--root` 别名、带空格 / 相对路径、`--root` 与 `PATH` 互斥 exit 2；
+- 幂等（第二次全 unchanged、字节一致；三文件设为只读时 unchanged 路径不写仍 exit 0）；
+- 追加（无块）：LF / CRLF / 无结尾换行等边界，原前缀逐字节保留；
+- 替换已有块：块前后字节保留、旧块内容消失、EOF 换行状态不变；块按文件行尾规范；
+- UTF-8 BOM、UTF-16 LE/BE BOM 往返；非法编码 / UTF-32 / 无效代理项 / NUL → exit 2 且其它目标不被改动；
+- 10 种结构错误（重复、半截、倒序、行内、缩进、尾随空格等）→ exit 2 且三个目标都不动；`--check` 遇结构错误是 exit 2；
+- 目标为目录、父路径是文件、root 缺失或 root 是文件 → exit 2 且无副作用；
+- `--dry-run` 不写；`--check` 全新 / 混合状态 exit 1 且不写、写入后 exit 0；`--dry-run --check` 互斥 exit 2；
+- `--json` 的 path/status/action/changed 字段与错误项结构；错误时 stdout 仍为合法 JSON、exit 2 且不写。
 
-环境：Windows；Rust 1.101.0 GNU；`cargo test` 使用仓库现有 toolchain。
-
-| 检查 | 结果 |
-|---|---|
-| `cargo test --test link` | **19 passed; 0 failed; 0 ignored**（19 个集成测试，覆盖下文列点） |
-| `cargo test`（全量） | **144 passed; 0 failed**（各测试二进制合计 144；其中 `tests/link.rs` 19 项） |
-| 旧 PowerShell 脚本回归 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-atlas-link.ps1` | **ALL PASS: 58 assertions in 10 scenarios**；脚本/快照本轮未改 |
-| 对仓库根的运行 | **未运行** `atlas link` 于 AutoAtlas 仓库根；未生成根 `AGENTS.md` / `CLAUDE.md` / `.cursor/` |
-
-测试数字说明：任务开始时的 baseline 是 118 tests；本任务新增 `tests/link.rs` **19** 项，即 118 + 19 应为 137。
-全量运行时实际为 **144**，多出的 **7** 项来自本任务期间工作树中新增的 `tests/file_safety.rs`（7 tests，非本任务文件、未修改）；
-全量输出其它套件为 125 项。以上均为当时工作树的实测通过数，而非估算。
-
-`tests/link.rs` 覆盖：
-
-- canonical 快照与 `include_str!` 嵌入逐字节一致、单个完整块、LF、单末尾换行；
-- 全新 root 创建三目标与 `.cursor/rules` 父目录，内容等于快照、无 BOM、LF、marker 各 1；
-- 默认 `PATH="."`（用 cwd 验证）；`--root` 别名；路径带空格与相对路径；`--root`+`PATH` 互斥 exit 2；
-- 第二次运行全 unchanged、字节一致；把三文件设为只读后再跑默认写入仍 exit 0（证明 unchanged 不尝试写）；
-- 已有内容无块：LF / CRLF / 无结尾换行三种追加结果与原始前缀逐字节保留；末尾本来就空行、空文件、单换行等分隔边界；
-- 已有旧块替换：块前后字节逐字节保留、旧块内容消失、marker 不重复、再次运行 unchanged；
-- END 在 EOF 无换行时保留无 EOF 换行；块后空行原样；EOF 换行状态不被凭空修改；
-- UTF-8 BOM + CRLF（追加与替换；旧块 LF→块规范为 CRLF）；UTF-16 LE 替换 / UTF-16 BE 追加的 BOM+CRLF 往返；新目标仍 UTF-8 无 BOM LF；
-- 非法 UTF-8、UTF-32 LE/BE BOM、奇数 UTF-16 字节、无效代理项、NUL 字节：AGENTS 报错 exit 2、其它目标不被替换/创建（含 2 个其它目标状态）；
-- 10 种结构错误：重复完整块、只有 BEGIN/END、END 在 BEGIN 前、两个 BEGIN / 两个 END、行内 BEGIN/END、缩进、尾随空格 → exit 2 且三个目标全部不动；
-- 靠后目标（CLAUDE.md）损坏时前面的 AGENTS.md 也不被创建；`--check` 遇结构错误是 exit 2 不是 1；
-- 目标为目录、`.cursor` 是文件、`.cursor/rules` 是文件、root 缺失、root 是文件 → exit 2 且无副作用 / root 不被创建；
-- `--dry-run`：全新 root 全 would-create 且 root 保持为空；混合状态 would-append/would-replace/unchanged，字节与目录项不变；
-- `--check`：全新 exit 1 且不写；混合 exit 1 且不写；写入后 exit 0 且字节不变；
-- `--dry-run --check` 互斥：exit 2 且不写；
-- `--json`：dry-run / apply / check 的 path/status/action/changed 字段、错误项结构与无 error 键的成功项；错误时 stdout 仍为合法 JSON、exit 2 且不写。
+补充：PowerShell 脚本回归 `scripts/test-atlas-link.ps1` → 58 assertions / 10 scenarios；以上在 Windows 上运行，Linux / macOS 真机未验证。

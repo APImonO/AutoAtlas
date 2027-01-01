@@ -1,4 +1,4 @@
-# AutoAtlas AI-PR Guardian — example workflow (plan.md T0-3).
+# AutoAtlas AI-PR Guardian — example workflow.
 #
 # ⚠ 未在 GitHub 托管 runner 实测。仅做过本地 PyYAML safe_load / 结构检查；
 #   AutoAtlas Action、gh pr comment、upload-sarif 均未在 GitHub 上实际执行。

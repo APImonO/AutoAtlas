@@ -1,11 +1,10 @@
-# AutoAtlas MCP 工具参考（R4c：结构计划 / 策略 / 计划历史 / 改写运行记录）
+# AutoAtlas MCP 工具参考
 
-AutoAtlas 自带一个最小 MCP（Model Context Protocol）stdio server：`atlas mcp [--root <dir>]`。
-R4c 在原有 6 个工具之上新增 4 个与结构计划、结构策略、计划历史、改写运行记录相关的工具，
-**工具总数 10 个**；原有 6 个工具的名称、参数与行为保持不变（包括 R3b 为质量工具加入的
-`runCommands` / `sarifFiles`）。
+AutoAtlas 自带一个最小 MCP（Model Context Protocol）stdio server：`atlas mcp [--root <dir>]`，
+提供 **10 个 `atlas_*` 工具**：6 个项目 / 质量 / 提示词工具（质量工具支持 `runCommands` /
+`sarifFiles` 显式 opt-in），以及 4 个与结构计划、结构策略、计划历史、改写运行记录相关的工具。
 
-实现：`src/mcp.rs`。原始 stdio 实测：`tests/mcp_tools.rs`。结构策略与计划归档的底层语义见
+实现：`src/mcp.rs`。原始 stdio 测试：`tests/mcp_tools.rs`。结构策略与计划归档的底层语义见
 [STRUCTURE_POLICY.md](STRUCTURE_POLICY.md) 与 [PLAN_VERSIONING.md](PLAN_VERSIONING.md)。
 
 ---
@@ -20,13 +19,13 @@ atlas mcp [--root <dir>]
 |---|---|
 | `--root` | 默认 `.`。**所有**相对路径都以它为准：`sarifFiles`、运行记录、策略/计划文件、`git rev-parse HEAD` 等。服务端进程的当前目录不影响根目录解析。 |
 | 传输 | stdin/stdout 上的 **newline-delimited JSON-RPC 2.0**：一行一个 JSON 对象，stdout 一行一个响应。 |
-| 方法 | `initialize`、`ping`、`tools/list`、`tools/call`（与 R4c 之前相同）。未知方法返回 JSON-RPC 错误 `-32601`。 |
+| 方法 | `initialize`、`ping`、`tools/list`、`tools/call`。未知方法返回 JSON-RPC 错误 `-32601`。 |
 | 通知 | 没有 `id` 的消息（如 `notifications/initialized`）**不产生响应**。main 进程在 stdin EOF 后退出。 |
 | 错误风格 | 工具级失败返回 `{"content":[{"type":"text","text":"Error: ..."}],"isError":true}`，不会杀死 server；后续请求仍会被处理。协议级失败（未知方法）才是 JSON-RPC `error`。 |
 | 协议版本 | `initialize` 回显客户端给出的 `protocolVersion`（未给出时用 `2024-11-05`）；`serverInfo.name` 为 `autoatlas`。 |
-| 工具结果 | 成功结果：`{"content":[{"type":"text","text":"<文本>"}],"isError":false}`。新工具与多数旧工具在 `text` 中放 pretty-printed JSON。 |
+| 工具结果 | 成功结果：`{"content":[{"type":"text","text":"<文本>"}],"isError":false}`。多数工具在 `text` 中放 pretty-printed JSON。 |
 
-`initialize.instructions` 已更新，列出了新工具、`atlas_compile_structure` 的副作用范围（仅
+`initialize.instructions` 列出了 10 个工具、`atlas_compile_structure` 的副作用范围（仅
 `.autoatlas/**`，不改源码/不启动 agent）以及质量工具默认静态、`runCommands` / `sarifFiles`
 需显式 opt-in 的语义。`tools/list` 的第一项名称清单应为：
 
@@ -45,7 +44,7 @@ atlas_get_structure_policy, atlas_list_plans, atlas_list_rewrite_runs
 
 ## 2. 工具总表
 
-「只读?」一列按**是否写文件/执行命令**判定；原有工具即使名为 `get_*` 也会写 `.autoatlas/**`
+「只读?」一列按**是否写文件/执行命令**判定；部分工具即使名为 `get_*` 也会写 `.autoatlas/**`
 派生文件，因此并不严格只读，这里如实标注。
 
 | # | 工具 | 参数 | 行为与副作用 | 只读? |
@@ -61,13 +60,13 @@ atlas_get_structure_policy, atlas_list_plans, atlas_list_rewrite_runs
 | 9 | **`atlas_list_plans`** | 无 | 读 `.autoatlas/structure-plans/index.json` 并原样返回数组；缺失 → `[]`；JSON/形状损坏 → tool error。 | **是** |
 | 10 | **`atlas_list_rewrite_runs`** | `limit?: integer`（1..50，默认 10） | 扫描 `.autoatlas/runs/*/run.json`，返回按时间倒序的摘要数组；缺失 runs 目录 → `[]`；损坏的 run 记录 → tool error；`limit` 非法 → tool error（不 clamp）。**不会启动或恢复 rewrite**。 | **是** |
 
-> 工具 3 / 4 / 6 的 `runCommands=true` 是 R3b 已有的显式 opt-in：它会执行
-> `.autoatlas/quality.yaml` 中配置的命令。默认 `false`（静态 only）。R4c **没有**新增任何会执行
+> 工具 3 / 4 / 6 的 `runCommands=true` 是显式 opt-in：它会执行
+> `.autoatlas/quality.yaml` 中配置的命令。默认 `false`（静态 only）。没有会执行
 > agent、rewrite 或任意命令的工具。
 
 ---
 
-## 3. 新工具详解
+## 3. 结构 / 历史工具详解
 
 ### 3.1 `atlas_compile_structure`（**有副作用**）
 
@@ -321,7 +320,7 @@ atlas_get_structure_policy, atlas_list_plans, atlas_list_rewrite_runs
 `isError:true` 的 tool error（文本含 `argument "limit" must be an integer between 1 and 50`），
 server 继续服务后续请求。
 
-### 4.4 旧工具兼容示例（不变）
+### 4.4 质量 / 提示词工具调用示例
 
 ```json
 {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"atlas_run_gate","arguments":{}}}
@@ -330,26 +329,26 @@ server 继续服务后续请求。
 ```
 
 `runCommands` / `sarifFiles` 的语义、baseline 行为、`atlas_run_gate` 的摘要字段与
-`atlas_generate_fix_prompt` 的 blocker/scope 规则均与 R3b 相同；`sarifFiles` 相对路径仍按
+`atlas_generate_fix_prompt` 的 blocker/scope 规则见 §2；`sarifFiles` 相对路径按
 server 的 `--root` 解析为绝对路径。
 
 ---
 
 ## 5. 兼容性
 
-- **原 6 个工具**：名称、`inputSchema` 的关键字段、参数缺省值、返回值形状不变
+- **原有 6 个工具**：名称、`inputSchema` 的关键字段、参数缺省值、返回值形状保持不变
   （`atlas_get_quality_passport` / `atlas_run_gate` / `atlas_generate_fix_prompt` 的
   `runCommands` 与 `sarifFiles` 保留；`additionalProperties: false` 保留）。
-- **工具数**：6 → **10**；`tools/list` 每项恰好出现一次，每项 `description` 非空、
+- **工具数**：**10**；`tools/list` 每项恰好出现一次，每项 `description` 非空、
   `inputSchema.type == "object"`。
-- **新工具 schema**：4 个新工具均为 `additionalProperties: false`；
+- **结构 / 历史工具 schema**：4 个工具均为 `additionalProperties: false`；
   `atlas_compile_structure` 的 `ops.items` 也封闭（列出 6 种 `type` 及全部 camelCase 字段，
   `required: ["type"]`）；`atlas_list_rewrite_runs` 的 `limit` 声明
   `integer` / `minimum: 1` / `maximum: 50` / `default: 10`；两个无参工具的空 `properties` 也是封闭的。
-- **`initialize.instructions`**：已更新（提到新工具、compile 的 `.autoatlas/**` 副作用范围、只读
-  结构工具、质量工具 opt-in 语义）。依赖旧 instructions 文案的客户端不保证逐字兼容。
-- **测试保障**：`tests/mcp_tools.rs` 会检查旧 6 个工具仍在 `tools/list` 中并逐一通过 raw stdio
-  调用（demo fixture 上 gate 仍为 `BLOCKED` / `blockingCount == 8`），同时覆盖 R3b 质量参数
+- **`initialize.instructions`**：列出了 10 个工具、compile 的 `.autoatlas/**` 副作用范围、只读
+  结构工具、质量工具 opt-in 语义。
+- **测试保障**：`tests/mcp_tools.rs` 会检查原有 6 个工具仍在 `tools/list` 中并逐一通过 raw stdio
+  调用（demo fixture 上 gate 仍为 `BLOCKED` / `blockingCount == 8`），同时覆盖质量参数
   schema。
 
 ---
@@ -363,10 +362,10 @@ server 的 `--root` 解析为绝对路径。
 - **根目录就是权限边界（约定层面）**：`--root` 指向的项目是工具读取/写入的根；服务端进程以
   启动用户的权限运行，没有 OS 沙箱。不要把 `--root` 指向包含不可信内容的目录后再让
   `runCommands=true` 执行其中的 `quality.yaml`。
-- **既有命令执行语义**：`atlas_get_quality_passport`、`atlas_run_gate`、
+- **命令执行语义**：`atlas_get_quality_passport`、`atlas_run_gate`、
   `atlas_generate_fix_prompt` 在显式 `runCommands=true` 时执行 `.autoatlas/quality.yaml`
-  配置的命令（默认 `false`）；这是 R3b 已有行为，不是 R4c 新增。R4c **没有**新增执行
-  agent / rewrite / 命令的工具；`atlas_list_rewrite_runs` 只读 `run.json`。
+  配置的命令（默认 `false`）。没有会执行 agent / rewrite / 命令的工具；
+  `atlas_list_rewrite_runs` 只读 `run.json`。
 - **`atlas_compile_structure` 的副作用范围**：只写 `.autoatlas/**`（策略、prompt、任务卡、
   计划归档/索引）；不修改源码、`quality.yaml`、`baseline.json`；不调用 agent/rewrite。
   `forbidEdge`/`allowEdge`/`lockContract` 会持久化策略，**可能改变后续 assess/gate 的结果**；
@@ -411,37 +410,22 @@ server 的 `--root` 解析为绝对路径。
 12. **Schema 与运行时校验的差别**：`ops.items.additionalProperties: false` 是给客户端的
     结构约束；服务端用 serde 反序列化 `StudioOp`，未知额外字段会被忽略（与现有 Studio/CLI
     一致）。未知 `type`、缺失必填字段仍然报错。`atlas_compile_structure` 对 `ops` 的出现与
-    数组类型做运行时检查，但不会因为 schema 之外的多余顶层参数而报错（与旧工具一致）。
+    数组类型做运行时检查，但不会因为 schema 之外的多余顶层参数而报错（与其它工具一致）。
+## 8. 测试
 
----
-
-## 8. 测试与验证证据
-
-新测试文件 `tests/mcp_tools.rs`（**5 个测试**，全部通过 raw stdio spawn
-`atlas mcp --root <temp>`，不直接调用内部 handler）：
+`tests/mcp_tools.rs`（5 个测试，通过 raw stdio spawn `atlas mcp --root <temp>`，不直接调用内部 handler）：
 
 | 测试 | 覆盖 |
 |---|---|
-| `tools_list_exposes_new_tools_and_empty_repo_read_tools_are_safe` | initialize 回显与 instructions；`tools/list` 恰好 10 个工具、旧 6 + 新 4 无重复；compile 的 `ops` schema / 6 种 `type` enum / 副作用描述；`limit` 的 integer/1/50/default 10；R3b `runCommands` / `sarifFiles` 保留；空仓库下 policy 默认空、plans `[]`、runs `[]`，且不创建 `.autoatlas`。 |
+| `tools_list_exposes_new_tools_and_empty_repo_read_tools_are_safe` | initialize 回显与 instructions；`tools/list` 恰好 10 个工具、无重复；compile 的 `ops` schema / 6 种 `type` enum / 副作用描述；`limit` 的 integer/1/50/default 10；`runCommands` / `sarifFiles` 保留；空仓库下 policy 默认空、plans `[]`、runs `[]`，且不创建 `.autoatlas`。 |
 | `compile_structure_writes_policy_prompts_and_archive_then_read_tools_reflect_them` | 在 `examples/polyglot-demo` 副本上调用 `ops=[{type:"forbidEdge",from:"ts/billing",to:"ts/auth"}]`：返回 text 可 JSON parse；`plan.planHash` 为 64 位小写 hex；`tasks >= 1`、`prompts` 与任务同序同数、`prompt == .autoatlas/prompts/T01.md`；`policy.forbidEdges` 含规则且 `changed=true`；`.autoatlas/structure-policy.yaml`、prompts/tasks、`structure-plan.json`、`<hash>.json`、归档 prompts/tasks、`index.json` 均落盘；源码与 `quality.yaml` 字节不变；读回 policy / plans 反映规则与 hash；坏 op 与缺 `ops` 为 tool error。 |
 | `list_rewrite_runs_sorts_summarizes_and_enforces_limit` | 写入 5 个 run 记录（含同 `startedAt` 的 runId tie-break、缺 `startedAt` 回退 `finishedAt`、缺 `runId`/`runDir` 回退目录名、进行中目录无 `run.json`、散落文件）：默认 10 的排序为 `run-w, run-a, run-b, m-mid, run-z`；limit 1/2/3/50 正确；摘要 16 个字段及取值（含 `outOfScopeCount`/`policyViolationCount`/`restored`/`task:null`）；`attempts`/`agentCmd` 不泄漏；`limit` 为 0、51、`"2"`、1.5、`null`、-1 时均为明确 tool error 且 server 继续服务。 |
 | `malformed_plan_index_run_record_and_policy_are_tool_errors` | 坏 JSON 的 `index.json` / `run.json` → tool error 且点名文件；顶层非数组的 index、非对象的 run、非法 YAML 的策略 → tool error；缺策略仍返回默认空策略。 |
-| `legacy_six_tools_still_work_over_raw_stdio` | 旧 6 个工具全部可调用：project map 4 种语言、graph 仍含 `mod:ts/billing -> mod:ts/auth` 边、`atlas_run_gate` 仍 `BLOCKED`/8 blocking、passport 仍有 findings、task prompt 与 fix prompt 返回并落盘。 |
+| `legacy_six_tools_still_work_over_raw_stdio` | 原有 6 个工具全部可调用：project map 4 种语言、graph 仍含 `mod:ts/billing -> mod:ts/auth` 边、`atlas_run_gate` 仍 `BLOCKED`/8 blocking、passport 仍有 findings、task prompt 与 fix prompt 返回并落盘。 |
 
-本次交付时执行的命令与结果（Windows，Rust 1.101 GNU，项目根目录）：
+运行：
 
 ```text
 cargo test --test mcp_tools
-  running 5 tests
-  test result: ok. 5 passed; 0 failed; 0 ignored
-
 cargo test
-  ... 18 个测试二进制 + Doc-tests，全部 ok ...
-  tests\mcp_tools.rs: 5 passed
-  test result: ok. N passed; 0 failed（各二进制汇总）
-  合计：149 passed; 0 failed; 0 ignored
 ```
-
-- 全量测试合计 **149 passed / 0 failed** = 改动前的 144 个测试 + 本任务新增的 5 个测试；
-  原有测试文件未修改、未删除。
-- 新增/修改文件仅：`src/mcp.rs`、`tests/mcp_tools.rs`、`docs/MCP_TOOLS.md`。

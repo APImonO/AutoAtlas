@@ -1,4 +1,4 @@
-# Import confidence (T1-1, plan v2.0 §4)
+# Import confidence
 
 Regex import extraction used to treat anything that looked like an import as fact: a commented-out
 `import x from './old'` or a `require('./example')` inside a documentation string could create fake

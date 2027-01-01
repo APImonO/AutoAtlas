@@ -1,5 +1,5 @@
-//! Contract tests for `atlas audit` (plan.md T0-1) and the compatibility
-//! guard rails for the pre-existing `gate` / `assess` commands (plan.md T0-5).
+//! Contract tests for `atlas audit`  and the compatibility
+//! guard rails for the pre-existing `gate` / `assess` commands .
 //!
 //! Everything runs against throw-away fixtures or a temp copy of
 //! `examples/polyglot-demo`, so the checked-in example and its `.autoatlas/`

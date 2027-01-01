@@ -2003,7 +2003,7 @@ html.is-desktop .tb-right { gap: 5px; }
 .file-toolbar .ft-save:disabled { background: #34373c; border-color: #42464c; color: #8c9199; opacity: 1; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   18. task-10: menu bar polish, resizable tool windows, draggable floating UI
+   18. menu bar polish, resizable tool windows, draggable floating UI
    ════════════════════════════════════════════════════════════════════════════ */
 
 /* menu bar: window menu only exists visually in desktop/Tauri mode + version tag */
@@ -2078,7 +2078,7 @@ body.is-float-moving { user-select: none; -webkit-user-select: none; }
 .about-table td { padding: 4px 0; font-family: var(--font-mono); font-size: 10.5px; overflow-wrap: anywhere; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   19. task-18: Auto Rewrite entry + dialog + result panel (POST /api/rewrite)
+   19. Auto Rewrite entry + dialog + result panel (POST /api/rewrite)
    ════════════════════════════════════════════════════════════════════════════ */
 
 /* Prompt header entry: keeps "复制 Prompt" as the single .btn-primary in the prompt head */
@@ -2188,7 +2188,7 @@ dialog.dialog.dialog-rewrite { width: 640px; max-width: calc(100vw - 32px); }
 .rw-inline-list li.is-warn { color: #efc16b; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   20. task-23: editor reliability — save conflict (409), history / restore
+   20. editor reliability — save conflict (409), history / restore
    ════════════════════════════════════════════════════════════════════════════ */
 
 .file-toolbar .ft-history { flex: none; border-color: #414852; color: #c6d2e3; background: #2a2d31; }
@@ -2250,7 +2250,7 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 .dialog-history .dlg-foot .btn { gap: 5px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   21. task-27: in-file find / replace bar (non-modal, textarea native selection)
+   21. in-file find / replace bar (non-modal, textarea native selection)
    ════════════════════════════════════════════════════════════════════════════ */
 
 .file-find { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 6px 10px 7px; border-bottom: 1px solid #2b2d31; background: #25272b; }
@@ -2279,14 +2279,14 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 .file-toolbar .ft-find:hover:not(:disabled) { border-color: #5a6a80; color: #e7eefb; background: #31363d; }
 .file-toolbar .ft-find .ico { width: 12px; height: 12px; }
 
-/* task-27: current-match highlight block behind the textarea (native textarea selection is not painted
+/* current-match highlight block behind the textarea (native textarea selection is not painted
    by Chromium while the find input has focus). Only the ACTIVE match is highlighted, not all matches. */
 .file-editor { position: relative; }
 .file-find-hit { position: absolute; z-index: 0; pointer-events: none; border-radius: 2px; background: rgba(53, 116, 240, .34); box-shadow: 0 0 0 1px rgba(138, 180, 255, .5) inset; }
 .file-editor.is-find-open .file-textarea { position: relative; z-index: 1; background: transparent; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   22. task-33: evidence projection — module audit badges + collapsible chain inspector
+   22. evidence projection — module audit badges + collapsible chain inspector
    ════════════════════════════════════════════════════════════════════════════ */
 
 .mc-ev-badge { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 16px; padding: 0 4px; border: 1px solid #454b54; border-radius: 3px; background: #2b2f35; color: #b9c0ca; font-family: var(--font-mono); font-size: 8.6px; line-height: 1; white-space: nowrap; }
@@ -2401,7 +2401,7 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 .ev-footnote { margin-top: 8px; padding-top: 5px; border-top: 1px dashed #383d44; font-size: 9.3px; line-height: 1.5; color: #7f858d; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   23. task-35: evidence run selector + real before/after comparisons (B3)
+   23. evidence run selector + real before/after comparisons (B3)
    ════════════════════════════════════════════════════════════════════════════ */
 
 .ev-run-bar { margin: 0 0 8px; padding: 7px 8px 6px; border: 1px solid #3b424c; border-radius: 5px; background: #25292f; }
@@ -2497,7 +2497,7 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 .ev-comp-legacy-note { color: #c9b98f; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   24. task-36: B4 human review annotations (approved / rejected / needs_work / unreviewed)
+   24. B4 human review annotations (approved / rejected / needs_work / unreviewed)
    ════════════════════════════════════════════════════════════════════════════ */
 
 .ev-review { margin-top: 8px; padding: 7px 8px 8px; border: 1px solid #414c5b; border-left: 3px solid #8ea6d8; border-radius: 6px; background: #262b33; }
@@ -2562,7 +2562,7 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 .ev-fr-badge { margin-bottom: 2px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   25. task-41 C: evidence-driven auto prompt draft / explicit apply / approval-gated auto-rewrite
+   25. evidence-driven auto prompt draft / explicit apply / approval-gated auto-rewrite
    ════════════════════════════════════════════════════════════════════════════ */
 @keyframes autoSpin { to { transform: rotate(360deg); } }
 .auto-section { margin-top: 8px; padding: 7px 8px 8px; border: 1px solid #414c5b; border-left: 3px solid #d8a24b; border-radius: 6px; background: #252a31; }
@@ -2694,7 +2694,7 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 .auto-saved-note { margin-top: 3px; font-size: 8.5px; line-height: 1.45; color: #8fa3bf; }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   26. task-45: progressive 3-step auto wizard — compact header/rail/guide, accordion steps, <details> details
+   26. progressive 3-step auto wizard — compact header/rail/guide, accordion steps, <details> details
    ════════════════════════════════════════════════════════════════════════════ */
 .auto-head { align-items: center; gap: 3px 4px; row-gap: 2px; }
 .auto-head > span:nth-child(2) { min-width: 0; font-size: 11px; line-height: 1.3; }
@@ -2802,7 +2802,7 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 .auto-applied-title { font-size: 8.6px; }
 .auto-applied .auto-applied-at { font-size: 8.1px; }
 
-/* task-45 compact adjustments (after geometry pass at 1280x800) */
+/* compact adjustments (after geometry pass at 1280x800) */
 .auto-step-body { padding: 5px 6px 6px; }
 .auto-step-head { padding: 4px 6px; }
 .auto-step-index { width: 15px; height: 15px; }
@@ -2820,31 +2820,31 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 .auto-advanced > summary .auto-more-title { font-size: 8.6px; }
 .auto-advanced > summary .auto-more-hint { font-size: 7.9px; }
 
-/* task-51 i18n: topbar language switch (native select, visible, keyboard accessible) */
+/* i18n: topbar language switch (native select, visible, keyboard accessible) */
 .lang-switch { display: inline-flex; align-items: center; gap: 2px; height: 23px; padding: 0 3px 0 5px; margin-right: 3px; border: 1px solid #43454a; border-radius: 5px; background: #2b2d30; color: #ced0d6; }
 .lang-switch .lang-ico { width: 12px; height: 12px; flex: none; color: #9da4b0; }
 .lang-switch:focus-within { outline: 2px solid #6ba4ff; outline-offset: 1px; }
 .lang-select { appearance: auto; -webkit-appearance: menulist; background: transparent; color: #dfe1e5; border: 0; outline: none; font: 600 10.5px/1.4 var(--font-ui, system-ui, sans-serif); padding: 1px 1px 1px 0; cursor: pointer; max-width: 78px; }
 .lang-select option { background: #2b2d30; color: #dfe1e5; }
 
-/* task-51: keep task-45 wizard first-screen at 1280x800 when English copy is longer */
+/* keep wizard first-screen at 1280x800 when English copy is longer */
 .auto-step-head { padding: 3px 6px; }
 .auto-guide-top { padding: 2px 6px; }
 .auto-step-body { padding: 4px 6px 5px; }
 
-/* task-51: further 1280x800 first-screen fit for longer English copy */
+/* further 1280x800 first-screen fit for longer English copy */
 .auto-step-head { padding: 2px 5px; }
 .auto-step-body { padding: 3px 5px 4px; }
 .auto-guide-top { padding: 1px 6px; }
 .auto-step-card { margin-bottom: 3px; }
 .auto-draft { gap: 3px; }
 
-/* task-51: 6px extra fit for 1280x800 English Step3 */
+/* 6px extra fit for 1280x800 English Step3 */
 .auto-safety { padding: 2px 5px; }
 .auto-run-row { margin-top: 2px; }
 .auto-approve-form { margin-top: 3px; }
 
-/* task-51: stronger specificity to override task-45 compact rules */
+/* stronger specificity to override compact rules */
 #auto-section .auto-safety { padding: 2px 5px; }
 #auto-section .auto-run-row { margin-top: 2px; }
 #auto-section .auto-approve-form { margin-top: 3px; }
@@ -2853,5 +2853,5 @@ dialog.dialog.dialog-history { width: 620px; max-width: calc(100vw - 32px); }
 #auto-section .auto-guide-top { padding: 1px 6px; }
 #auto-section .auto-step-card { margin-bottom: 3px; }
 
-/* task-51: space adjacent evidence meta items (both languages) */
+/* space adjacent evidence meta items (both languages) */
 .ev-sum-meta .ev-meta-item + .ev-meta-item { margin-left: 5px; }

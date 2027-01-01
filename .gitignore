@@ -1,6 +1,4 @@
 target/
 **/.autoatlas/*
 !**/.autoatlas/quality.yaml
-prototype/ts-v0.1/node_modules/
-!prototype/**/.autoatlas/quality.yaml
 *.log

@@ -5,7 +5,7 @@
 > `safe_load` 做过解析和结构断言（见 §8）；AutoAtlas Action、`gh pr comment`、`upload-sarif` 均**没有**
 > 在 GitHub 上实际跑过。把它复制进真实仓库前，请先在测试仓库验证。
 >
-> 这是 `plan.md` T0-3 的示例文档；入口层的 `atlas audit` / `atlas badge` 见 [README 的 5 分钟快速开始](../README.md)。
+> 相关入口：`atlas audit` / `atlas badge` 见 [README 的 5 分钟快速开始](../README.md)。
 > 通用的 AutoAtlas CI 接入（对所有 PR 的常规门禁、SARIF、baseline）仍以 [`docs/CI_AND_IDE.md`](CI_AND_IDE.md) 为准。
 
 ---
@@ -173,10 +173,10 @@ code scanning 未开通、评论脚本出错）只影响附加输出，**不会�
 评论由 `gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$COMMENT_FILE"` 发布，`GH_TOKEN` 使用
 `${{ github.token }}`（`pull-requests: write`）；`gh` 在 `ubuntu-latest` 上预装（本环境未实际调用过）。
 
-内容只来自本轮 gate 生成的 `.autoatlas/passport.md`：
+内容只来自该次 workflow run 的 gate 生成的 `.autoatlas/passport.md`：
 
 - 开头说明 gate 步骤的 outcome（failure 可能是 exit 1 或 exit 2，具体看日志）；
-- 附本次 workflow run 的链接；
+- 附该次 workflow run 的链接；
 - `passport.md` 的**前 60 行**，每行截到 **400 字符**，放在 `<details>` 里的代码块中；反引号与 `~` 被替换成单引号，
   防止护照内容提前闭合围栏后注入 Markdown；
 - 没有护照时（构建失败 / exit 2 早期失败）只发一段回退说明，不假装有结果；
@@ -191,13 +191,13 @@ code scanning 未开通、评论脚本出错）只影响附加输出，**不会�
 
 ### 6.2 SARIF（best effort）
 
-- `gate --quiet` 成功写出 `.autoatlas/assessment.sarif`（与 `assess` 相同产物）；步骤 2 先删旧文件，只有本轮产物存在时
+- `gate --quiet` 成功写出 `.autoatlas/assessment.sarif`（与 `assess` 相同产物）；步骤 2 先删旧文件，只有该次运行产物存在时
   才调用 `github/codeql-action/upload-sarif@v3`（`hashFiles(...) != ''` 守卫），`sarif_file` 指向该文件，`category: autoatlas`。
 - 需要 `security-events: write`；公开仓库一般可用 code scanning，**私有仓库是否需要 GitHub Code Security 取决于套餐**；
-  GHES 的可用性与字段要求另计。以 GitHub 当前文档为准；`@v3` 是按任务要求写的示例版本，不是永久保证。
+  GHES 的可用性与字段要求另计。以 GitHub 当前文档为准；`@v3` 只是示例版本，不是永久保证。
 - 上传失败（权限、套餐、SARIF 校验等）只会让该步骤红一下，**不影响 job 最终结论**：门禁结论看 gate，代码扫描面板是附加展示。
-- 上传成功与否**本地未验证**；SARIF 本身在旧文档的本地检查里只验证过结构（`runs[0].tool.driver.name = "AutoAtlas"`、
-  每条 result 带 `ruleId` / `locations` / `message`），本次没有重新跑。
+- 上传成功与否**未验证**；SARIF 本身只做过结构校验（`runs[0].tool.driver.name = "AutoAtlas"`、
+  每条 result 带 `ruleId` / `locations` / `message`）。
 
 ---
 
@@ -229,9 +229,9 @@ code scanning 未开通、评论脚本出错）只影响附加输出，**不会�
 
 ---
 
-## 8. 本地验证记录与未验证项
+## 8. 验证状态与未验证项
 
-**已做（2026-12-31，本机 Windows / Python 3.11.5 / PyYAML 6.0）**：
+**本地已验证（Windows / Python 3.11.5 / PyYAML 6.0）**：
 
 - `yaml.safe_load` 解析 `examples/workflows/ai-pr-guardian.yml` 成功（注意：YAML 1.1 会把顶层 `on` 读成布尔键 `True`，
   脚本里用 `d.get("on", d.get(True))` 取；GitHub 自己按 YAML 1.2 语义理解 `on`）。
@@ -246,8 +246,8 @@ code scanning 未开通、评论脚本出错）只影响附加输出，**不会�
   `upload-sarif` 的套餐要求；没有跑 `actionlint`；评论生成用的 bash 片段未在本机独立执行（本机无 bash 环境），
   仅人工审阅了脚本逻辑。**这些全部标注为 ⚠ 未实测。**
 
-**另**：源码已发布在 <https://github.com/APImonO/AutoAtlas>（tag `v0.3.0-preview`，公开），示例已指向 `APImonO/AutoAtlas@v0.3.0-preview`；但 Action 在托管 runner 上的首次构建/运行仍未验证，若 fork/改名请改用你自己的 `owner/repo@ref`。详见
-[`docs/CI_AND_IDE.md`](CI_AND_IDE.md) 的总声明（其 §12.5 已列出一批未验证项，同样适用于本示例）。
+**发布状态**：源码公开在 <https://github.com/APImonO/AutoAtlas>（tag `v0.3.0-preview`），示例已指向 `APImonO/AutoAtlas@v0.3.0-preview`；但 Action 在 GitHub 托管 runner 上的构建/运行仍未验证，若 fork/改名请改用你自己的 `owner/repo@ref`。本仓库自带的 `.github/workflows/ci.yml` 已在 `ubuntu-latest` 通过（run 53087828484），但它不调用本示例或 `action.yml`。详见
+[`docs/CI_AND_IDE.md`](CI_AND_IDE.md) 的状态声明与 §12 的未验证项。
 
 ---
 
@@ -257,5 +257,4 @@ code scanning 未开通、评论脚本出错）只影响附加输出，**不会�
 - [`action.yml`](../action.yml) —— 复用的 composite Action「AutoAtlas Gate」（输入 `path` / `args`；每次从源码构建）
 - [`docs/CI_AND_IDE.md`](CI_AND_IDE.md) —— 常规 CI / Action / SARIF 上传 / required check / MCP / IDE 接入（§13 是 Guardian 速查）
 - [`README.md`](../README.md) —— 5 分钟快速开始（`atlas audit .` / `atlas badge`）与完整 CLI / Studio 说明
-- [`plan.md`](../plan.md) —— T0-3 / T0-4 入口层实施计划
 - [`docs/QUALITY_GATES.md`](QUALITY_GATES.md) —— `verification.strict`、Gate 退出码 0/1/2 的真值表与限制

@@ -62,18 +62,18 @@ fn review_is_persisted_merged_into_evidence_and_does_not_change_verdict() {
     };
     assert!(get_node(&ev0, &module_id).get("review").map(|v| v.is_null()).unwrap_or(true), "no review initially");
 
-    let r = set_review(root, &module_id, "approved", Some("  reviewed by lead; LGTM  ")).unwrap();
+    let r = set_review(root, &module_id, "approved", Some("  reviewed by reviewer; LGTM  ")).unwrap();
     assert_eq!(r["ok"], true);
     assert_eq!(r["nodeId"], module_id);
     assert_eq!(r["review"]["state"], "approved");
-    assert_eq!(r["review"]["note"], "reviewed by lead; LGTM");
+    assert_eq!(r["review"]["note"], "reviewed by reviewer; LGTM");
     assert!(r["review"]["at"].as_str().unwrap().len() >= 10);
     assert!(root.join(REVIEWS_REL).is_file(), "reviews.json written");
 
     let ev1 = evidence_value(root, None).unwrap();
     let n1 = get_node(&ev1, &module_id);
     assert_eq!(n1["review"]["state"], "approved");
-    assert_eq!(n1["review"]["note"], "reviewed by lead; LGTM");
+    assert_eq!(n1["review"]["note"], "reviewed by reviewer; LGTM");
     assert!(get_node(&ev1, &finding_id).get("review").is_none() || get_node(&ev1, &finding_id)["review"].is_null());
     // gate artifacts and verdict untouched by human review
     assert_eq!(fs::read(root.join(".autoatlas/assessment.json")).unwrap(), before_assess);

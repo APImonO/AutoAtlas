@@ -51,7 +51,7 @@ commands:
 & $atlas assess $clean --json | ConvertFrom-Json | Select-Object verdict,verification
 & $atlas gate $clean --run-commands --quiet; "run exit=$LASTEXITCODE"  # 0 (PASS)
 ```
-口播：clean + 没跑 required 证据 → UNKNOWN，不是假 PASS。这是 opt-in（默认 strict=false 兼容旧行为）。
+口播：clean + 没跑 required 证据 → UNKNOWN，不是假 PASS。这是 opt-in（默认 strict=false）。
 
 ## 4. Auto Rewrite / Trust Guard（可选，2 分钟；用假 agent 不连模型）
 - 用 `tests/rewrite.rs` 的夹具或一个 2 文件循环 fixture；`--agent-cmd` 用 Node 假 agent 按 prompt 改文件。
@@ -67,9 +67,9 @@ commands:
 - 展示文件编辑：改一行 → Ctrl+S → dirty 消失；外部改盘再保存 → 409 冲突框；重载/覆盖；历史版本恢复。
 - 结构画布：编译计划；`planHash` 归档。
 - 截图见 `studio/screenshots/24-conflict-dialog.png`、`26-history-dialog.png`、`28-search-replace.png`。
-- 口播：Windows preview，未签名；安装包/单实例属于 Phase 2 未做。
+- 口播：Windows preview，未签名；安装包/单实例未做。
 
 ## 6. 收尾（30 秒）
 - 链接：源 <https://github.com/APImonO/AutoAtlas> · 下载 <https://github.com/APImonO/AutoAtlas-releases/releases>
-- 诚实边界：281 本地测试；无真实 LLM E2E；Guardian runner / MCP 客户端未实测；Apache-2.0。
+- 诚实边界：Windows 本机 281 测试（Linux hosted CI 280）；无真实 LLM E2E；Guardian / 消费方 Action 与 MCP 客户端未实测；Apache-2.0。
 - 行动：`atlas audit <你的仓库>`，把最烦的误报/最缺的证据发 issue。

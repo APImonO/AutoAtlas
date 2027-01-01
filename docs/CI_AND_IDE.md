@@ -1,18 +1,14 @@
 # AutoAtlas CI 与 IDE / Harness 接入指南
 
-> **2026-12-31 更新 — `atlas link` CLI 已提供。** 本文 §7 与 §10 中「当前 CLI 没有 `atlas link`」等表述记录的是脚本交付时的状态，
-> 现已被新的核心子命令取代：`atlas link [PATH] [--dry-run] [--check] [--json]`（旧 `scripts/atlas-link.*` 保留不动，与 CLI 共用同一 canonical 块）。
-> 新入口的用法、退出码、字节保留规则与限制见 [`ATLAS_LINK.md`](ATLAS_LINK.md)。
-
-> 适用：本仓库当前工作树（CLI `atlas`；`Cargo.toml` 版本 0.3.0，2026-12-31）。
-> 命令与退出码以 `atlas --help` / `atlas gate --help` 与 [`src/main.rs`](../src/main.rs) 为准。
+> 适用：AutoAtlas `0.3.0`（CLI `atlas`；`Cargo.toml`）。命令与退出码以 `atlas --help` / `atlas gate --help` 与 [`src/main.rs`](../src/main.rs) 为准。
 >
-> **状态总声明**
-> - **本仓库 CI 已在 GitHub-hosted runner 实测通过（2027-01-01）。** [`ci.yml`](../.github/workflows/ci.yml) 在 `ubuntu-latest` 成功完成：run **53087828484**（commit `db317dc`，1m31s；`cargo test` 280 passed / 0 failed、release build、demo analyze/assess、gate 断言 exit 1、artifact `autoatlas-assessment`）。首次 3 个失败 run 暴露并修复了 3 个 Linux-only 问题（evidence 测试 fixture、link NotADirectory 文案、Studio 测试 stdout SIGPIPE）。
+> **状态与实测范围**
+> - **本仓库 CI 已在 GitHub-hosted runner 通过。** [`ci.yml`](../.github/workflows/ci.yml) 在 `ubuntu-latest` 成功完成：run **53087828484**（`cargo test` 280 passed / 0 failed（Linux 适用测试）、release build、demo analyze/assess、gate 断言 exit 1、artifact `autoatlas-assessment`）。Windows 本机 `cargo test` 为 **281 passed**，多出的 1 个是 `#[cfg(windows)]` 的 badge 测试。
 > - **仍未实测**：[`action.yml`](../action.yml) 的消费方 Action / AI-PR Guardian 在真实 PR 上的行为、Windows/macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3`；本地 YAML 校验与消费示例仍不能替代这些。
-> - **MCP 未在具体 harness 客户端实测。** `atlas mcp` 只通过原始 stdio JSON-RPC 验证过
+> - **MCP 未在具体 harness 客户端实测。** `atlas mcp` 只通过原始 stdio JSON-RPC 验证
 >   （`initialize` / `tools/list`）；Claude Code、Codex、Cursor、DeepSeek Harness 的配置只是常见写法示例。
 > - **没有真实 IDE 扩展 / LSP，也没有 AI 执行器。** 详见[当前限制](#10-当前限制)。
+> - **`atlas link` 是核心 CLI 子命令**：`atlas link [PATH] [--dry-run] [--check] [--json]`，与 `scripts/atlas-link.*` 共用同一 canonical 托管块；用法、退出码、字节保留规则与限制见 [`ATLAS_LINK.md`](ATLAS_LINK.md)。
 
 相关文件：
 
@@ -33,18 +29,18 @@
 
 ## 0. 能力与验证状态速查
 
-| 能力 | 入口 | 本次本地验证 | 仍需注意 |
+| 能力 | 入口 | 验证状态 | 仍需注意 |
 |---|---|---|---|
-| 本仓库 CI | `.github/workflows/ci.yml` | ✅ GitHub-hosted `ubuntu-latest` 真实全绿：run 53087828484，db317dc，1m31s；280/280 Linux 适用 tests、release build、analyze/assess、gate 断言 exit 1、artifact 上传；3 个 Linux-only 测试问题已修 | Windows/macOS hosted runner 未跑；fork PR 策略未验证；`codeql-action/upload-sarif@v3` 未在本 CI 运行 |
+| 本仓库 CI | `.github/workflows/ci.yml` | ✅ GitHub-hosted `ubuntu-latest` 通过：run 53087828484；280/280 Linux 适用测试、release build、analyze/assess、gate 断言 exit 1、artifact 上传 | Windows/macOS hosted runner 未跑；fork PR 策略未验证；`codeql-action/upload-sarif@v3` 未在本 CI 运行 |
 | 消费仓库门禁 Action | `action.yml` | YAML 解析通过；Run 步骤的 bash 逻辑用 MinGit bash 5.3 模拟（gate→1、assess→0、缺二进制→2） | **未在 GitHub 托管 runner / 真实 PR 实测**；`cargo build` 步骤未在 bash 下模拟（本仓库 CI 不调用该 action） |
-| 规则文件写入（Auto Link） | `scripts/atlas-link.ps1` | PowerShell 5.1 临时目录：**58 断言 / 10 场景全过**（含幂等、-WhatIf、CRLF、异常标记） | 只在本机 PowerShell 5.1 实测 |
-| 规则文件写入（bash 版） | `scripts/atlas-link.sh` | MinGit bash 5.3 临时目录：**49 项检查全过**（临时测试脚本，未入库） | 未在 Linux / macOS 真机跑过 |
+| 规则文件写入（推荐） | `atlas link [PATH] [--dry-run\\|--check]` | 本地 Rust 集成测试与临时 root 冒烟通过（见 [`ATLAS_LINK.md`](ATLAS_LINK.md)） | 未在 Linux / macOS 真机运行；Cursor 是否自动加载 `.mdc` 未验证 |
+| 规则文件写入（脚本） | `scripts/atlas-link.ps1` / `.sh` | PowerShell 5.1 临时目录：58 断言 / 10 场景通过（含幂等、-WhatIf、CRLF、异常标记）；bash 版：MinGit bash 5.3 下 49 项检查通过 | 脚本仅在本机对应 shell 实测；bash 版未在 Linux / macOS 真机跑过 |
 | pre-commit 示例 | `scripts/pre-commit` | MinGit bash 5.3 + 临时 demo 副本：BLOCKED→1、baseline 后→0、缺二进制→2 | 未真正 `git commit` 触发过；无 `--staged`/diff-only |
 | baseline 流程 | `atlas baseline set / status`、`gate --no-baseline` | 临时 demo 副本：gate 1 → set(9 fingerprints) → gate 0 → `--no-baseline` 1 | `.autoatlas/baseline.json` 默认被 `.gitignore` 忽略，CI 要用需显式跟踪 |
-| MCP stdio server | `atlas mcp --root <repo>` | 原始 JSON-RPC：initialize 正常、notification 无响应、`tools/list` 返回 6 个工具 | **未在具体 harness 客户端实测**；只实现 4 个方法；无 resources/prompts |
+| MCP stdio server | `atlas mcp --root <repo>` | 原始 JSON-RPC：initialize 正常、notification 无响应、`tools/list` 返回 **10** 个工具 | **未在具体 harness 客户端实测**；只实现 4 个方法；无 resources/prompts |
 | VS Code 任务 | `examples/harness/tasks.json` | 仅 JSON 结构校验 | 未在 VS Code 里实际运行；不是扩展 |
 | IDE 扩展 / LSP | — | 无 | 不要按 LSP 文档配置 |
-| AI 执行器 | — | 无 | `prompt` / `fix-prompt` 只产出提示词 |
+| AI 执行器 | — | 无 | `prompt` / `fix-prompt` 只产出提示词；`rewrite` 的本地 agent 闭环见 [`AUTO_REWRITE.md`](AUTO_REWRITE.md) |
 
 ---
 
@@ -78,14 +74,13 @@ target/
 
 - `gate --quiet` 不向 stdout 打印 verdict（实测输出为空）；判断结果看退出码，细节看
   `assessment.json` / `passport.md`，或去掉 `--quiet` 重跑。
-- 当前工作树还给 `assess` / `gate` 增加了两个**可选、默认不启用**的开关（`gate --help` 实测存在）：
+- `assess` / `gate` 还有两个**可选、默认不启用**的开关（`gate --help` 可查）：
   - `--run-commands`：仅当传入时才执行 `.autoatlas/quality.yaml` 中 `commands:` 配置的外部命令；
   - `--sarif <FILE>`（可重复）：导入 SARIF 2.1.0 结果转成 findings。
   本指南的 CI / Action 示例**没有启用**它们；需要时把它们加进 `args`（例如 `args: gate --quiet --run-commands`）。
 - `cargo build --release` 产出 `target/release/atlas`（Windows 为 `atlas.exe`）。
-  若 `Cargo.lock` 落后于 `Cargo.toml`（当前工作树 `Cargo.toml` 已升到 0.3.0，锁文件里可能仍是旧版本号），
-  带 `--locked` 的 cargo 会直接拒绝运行；因此 CI / Action 使用**不带 `--locked`** 的 cargo 命令，让 Cargo
-  在 runner 上自行刷新锁文件。提交前建议本地跑一次 `cargo build --release` 更新并提交 `Cargo.lock`。
+  如果 `Cargo.lock` 落后于 `Cargo.toml`，带 `--locked` 的 cargo 会直接拒绝运行；因此 CI / Action 使用**不带 `--locked`** 的 cargo 命令，让 Cargo
+  在 runner 上自行刷新锁文件。提交前建议本地跑一次 `cargo build --release` 确认并提交 `Cargo.lock` 更新。
 
 ---
 
@@ -113,11 +108,10 @@ target/
   artifacts 尚不存在，该步骤会按 `if-no-files-found: warn` 发出警告，不掩盖前面的失败。
 - 在 GitHub 上查看：仓库 **Actions → CI → build-test → Artifacts → autoatlas-assessment**。
   job 的结论由 `cargo test` / `cargo build` / `analyze` / `assess` / gate 断言决定。
-- **真实 hosted 运行记录（2027-01-01）**：`ubuntu-latest`，run **53087828484**（<https://github.com/APImonO/AutoAtlas/actions/runs/53087828484>），commit `db317dc`，事件 push，耗时 1m31s：
-  - `cargo test` → **280 passed / 0 failed**（27 个 result 行；Linux 上 `#[cfg(windows)]` 的 1 个 badge 测试不编译，Windows 本机为 281）；
+- **GitHub-hosted 运行记录**：`ubuntu-latest`，run **53087828484**（<https://github.com/APImonO/AutoAtlas/actions/runs/53087828484>）：
+  - `cargo test` → **280 passed / 0 failed**（Linux 上 `#[cfg(windows)]` 的 1 个 badge 测试不编译；Windows 本机 `cargo test` 为 281 passed，含该测试）；
   - `cargo build --release`、`analyze`、`assess`（exit 0，BLOCKED）、`gate --quiet`（断言 exit 1）全部成功；
-  - `upload-artifact@v4` 上传 `autoatlas-assessment`（3 个 artifact，6006 B）。
-- **首次 3 个失败 run 的收获（已修复并复跑全绿）**：① `tests/evidence.rs` 的 missing-map 测试假设 `project.map.json` 已在工作树（干净 checkout 只有 tracked `quality.yaml`）→ 改用 `audited_demo()` 先生成；② `src/link.rs` 在 Linux 对父路径为文件返回 `NotADirectory` 而非 `NotFound`，文案落到 `cannot inspect target` → 先分类 parent 问题；③ `tests/studio_evidence.rs` helper 读取 URL 后丢掉子进程 stdout，Unix 下服务下一次 `println!` 触发 SIGPIPE 退出 → 返回并持有 reader 到测试结束。这正是 hosted runner 能发现、Windows 本机漏掉的平台差异。
+  - `upload-artifact@v4` 上传 `autoatlas-assessment`（3 个 artifact）。
 - **仍未实测**：`action.yml` 消费方 Action / AI-PR Guardian 真实 PR、Windows/macOS hosted runner、fork PR 策略。
 
 本地 equivalents（Git Bash / Linux）：
@@ -302,7 +296,7 @@ atlas gate . --no-baseline --quiet   # 忽略 baseline（严格全量审计）
    ```gitignore
    !**/.autoatlas/baseline.json
    ```
-   然后 `git add .autoatlas/baseline.json` 并提交。本次交付**没有**修改 `.gitignore`。
+   然后 `git add .autoatlas/baseline.json` 并提交（仓库当前 `.gitignore` 未包含该例外，需要自行添加）。
 2. 或单文件强制跟踪：`git add -f .autoatlas/baseline.json`（之后 `.gitignore` 不再拦它，但注意别误提交
    其它被忽略的报告文件）。
 
@@ -379,8 +373,16 @@ ATLAS_BIN=/abs/path/to/atlas sh /path/to/AutoAtlas/scripts/pre-commit
 
 ## 7. Auto Link：写入 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc`
 
-当前 CLI **没有** `atlas link` 子命令；仓库提供两个等价脚本（PowerShell 为主、bash 为备）把同一段
-**托管块**写入下列文件（仅这三个，位于 `-Root` 下）：
+**首选入口是核心 CLI 子命令 `atlas link`**：
+
+```bash
+atlas link . --dry-run     # 只读预览，不写文件
+atlas link .               # 写入 / 更新三个托管文件
+atlas link . --check       # CI 检查：0 全部最新 / 1 有过期或缺失 / 2 错误
+```
+
+完整参数、退出码、JSON 输出与字节保留规则见 [`ATLAS_LINK.md`](ATLAS_LINK.md)。
+仓库同时保留两个等价脚本（PowerShell 与 bash）把同一段 **托管块** 写入下列文件（仅这三个）：
 
 | 目标文件 | 用途 |
 |---|---|
@@ -397,7 +399,7 @@ ATLAS_BIN=/abs/path/to/atlas sh /path/to/AutoAtlas/scripts/pre-commit
 <!-- END AutoAtlas managed block -->
 ```
 
-### 7.1 用法
+### 7.1 用法（脚本）
 
 ```powershell
 # 在 AutoAtlas 仓库根执行；-Root 指向要写入的仓库（必须已存在）
@@ -405,6 +407,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/atlas-link.ps1 -Root
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/atlas-link.ps1 -Root D:\path\to\your-repo
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/atlas-link.ps1 -Root .          # 默认 -Root 是当前目录
 ```
+
 
 ```bash
 # bash 版（Linux / macOS / Git Bash）——同一套标记与块内容
@@ -430,7 +433,7 @@ scripts/atlas-link.sh --root=/path/to/your-repo
 - 托管块之外的任何内容都不动；已有文件保持自己的换行风格（LF / CRLF）与编码（PowerShell 版：UTF-8
   带/不带 BOM、UTF-16 LE/BE 带 BOM 都能保持 BOM；新文件永远 UTF-8 无 BOM）。bash 版按行读取，原样保留
   每行的 CR（所以 CRLF 文件追加、替换后仍是 CRLF，块也使用该文件的换行风格）。
-- **幂等**：第二次运行三个文件都应输出 `unchanged`，字节级不变（见 §12 实测）。
+- **幂等**：第二次运行三个文件都应输出 `unchanged`，字节级不变（见 §12 的校验）。
 - **异常保护**（PowerShell 版会报错并以非零退出）：
   - 多于一个完整块 → 报错，文件保持原样（不会猜该替换哪一个）；
   - 只有 BEGIN 或只有 END、或标记出现在行内 / 不完整 → 报错，文件保持原样；
@@ -441,10 +444,7 @@ scripts/atlas-link.sh --root=/path/to/your-repo
 - 删除托管块：手工删掉从 `<!-- BEGIN ... -->` 到 `<!-- END ... -->` 的行即可（或删掉整个文件，如果该文件
   只有托管块）。
 
-> 本次交付**没有**在 AutoAtlas 仓库自身运行 Auto Link（没有生成仓库根的 `AGENTS.md` / `CLAUDE.md` /
-> `.cursor/`）；所有测试都在系统临时目录进行并清理。
-
-### 7.3 实测（PowerShell 5.1，临时目录）
+### 7.3 脚本验证（PowerShell 5.1，临时目录）
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-atlas-link.ps1
@@ -464,14 +464,14 @@ bash 版额外用 MinGit 的 bash 5.3 + GNU awk 在临时目录跑了 49 项检�
 
 ### 7.4 托管块里写了什么
 
-块内容见 [`examples/harness/AGENTS.atlas.md`](../examples/harness/AGENTS.atlas.md)（两个脚本内嵌同一份文本，
+块内容见 [`examples/harness/AGENTS.atlas.md`](../examples/harness/AGENTS.atlas.md)（两个脚本与 CLI 使用同一份文本，
 自测会校验 PowerShell 版生成的字节与该快照一致）。摘要：
 
 - 改码前：`atlas analyze .` 读图 → `atlas prompt . --goal "<目标>" --module <模块>`（或 `--scope <glob>`）
   生成并遵守任务卡约束；
 - 改码后：`atlas assess .` → `atlas gate . --quiet`（0/1/2 的含义）→ 失败时 `atlas fix-prompt . --print`；
 - 不要用删测试 / 放宽配置 / 随手 `baseline set` 来过门禁；
-- MCP：`atlas mcp --root <repo>`、6 个工具名与参数、产物与"不是 AI 执行器"的边界；
+- MCP：`atlas mcp --root <repo>`、工具名与参数（托管块列出 6 个基础工具；完整 10 个见 [`MCP_TOOLS.md`](MCP_TOOLS.md)）、产物与"不是 AI 执行器"的边界；
 - 边界：默认只有内置静态规则，`unknowns` 的未测项不代表通过。
 
 Cursor 的 `.mdc` 规则在不同版本里对 frontmatter / 激活方式的支持可能不同；本脚本写的是普通 Markdown 托管块。
@@ -543,20 +543,26 @@ printf '%s\n' \
 ```
 
 实测输出：2 行响应；第 1 行 `result.protocolVersion = "2024-11-05"`、`result.serverInfo.name = "autoatlas"`；
-第 2 行 `result.tools` 共 **6** 个。
+第 2 行 `result.tools` 共 **10** 个。
 
-### 8.3 6 个 MCP 工具
+### 8.3 MCP 工具（当前 10 个）
+
+完整 schema、返回值示例与边界见 [`MCP_TOOLS.md`](MCP_TOOLS.md)。
 
 | 工具 | 参数 | 行为 / 副作用 |
 |---|---|---|
 | `atlas_get_project_map` | 无 | 运行 analyze（写 `project.map.json`、`dependency.graph.json`、`report.md`），返回 project map JSON |
 | `atlas_get_dependency_graph` | 无 | 运行 analyze，返回依赖图 JSON |
-| `atlas_get_quality_passport` | 无 | 运行 assess（写 `assessment.json`、`passport.md`、`assessment.sarif`），返回完整 assessment JSON |
-| `atlas_run_gate` | 无 | 运行 assess（尊重 baseline）；返回 JSON 文本：`verdict`、`blockingCount`、`advisoryCount`、`baselineUsed`、`blocking[]`（`ruleId` / `message` / `file` / `line` / `fingerprint`）。**MCP 调用没有进程退出码**，调用方必须读 `verdict` 判断；同时写出 assessment 产物 |
+| `atlas_get_quality_passport` | `runCommands?`、`sarifFiles?` | analyze + assess，返回完整 assessment JSON；写评估产物。`runCommands=true` 才执行 `quality.yaml` 的命令；`sarifFiles` 相对 `--root` |
+| `atlas_run_gate` | `runCommands?`、`sarifFiles?` | 运行 gate（尊重 baseline）；返回 `verdict`、`blockingCount`、`advisoryCount`、`baselineUsed`、`blocking[]`、`unknowns`、`verification` 等。**MCP 调用没有进程退出码**，调用方必须读 `verdict` 判断；同时写出 assessment 产物 |
 | `atlas_generate_task_prompt` | `goal`（**必填**，非空字符串）、`modules`（string[]，完整路径或唯一短名）、`scopes`（glob string[]）、`id`（可选） | 生成任务卡 + 提示词，写 `.autoatlas/tasks/<id>.yaml`、`prompts/<id>.md`、`prompts/<id>.context.json`；返回提示词文本 + `ARTIFACTS:` 路径 |
-| `atlas_generate_fix_prompt` | `id`（可选） | 先 assess，再把当前 blocking findings 转成修复提示词并写上述三类产物；没有 blocking（已绿或被 baseline 隐藏）时返回 `isError:true` 的 `Error: No blocking findings — nothing to fix. ...` |
+| `atlas_generate_fix_prompt` | `id?`、`runCommands?`、`sarifFiles?` | 先 assess，再把当前 blocking findings 转成修复提示词并写上述三类产物；没有 blocking（已绿或被 baseline 隐藏）时返回 `isError:true` 的 `Error: No blocking findings — nothing to fix. ...` |
+| `atlas_compile_structure` | `ops`（**必填**，StudioOp[]：`forbidEdge` / `allowEdge` / `renameModule` / `lockContract` / `extractModule` / `moveFile`） | 重新 analyze，只在 `.autoatlas/**` 写策略、prompts、tasks、structure-plan(s) 与归档；**不改源码，不运行 agent / rewrite / shell** |
+| `atlas_get_structure_policy` | 无 | 只读：读 `.autoatlas/structure-policy.yaml` 并返回规范化策略 JSON；缺失 / 空白 → 默认空策略；坏 YAML → tool error |
+| `atlas_list_plans` | 无 | 只读：读 `.autoatlas/structure-plans/index.json` 并原样返回数组；缺失 → `[]` |
+| `atlas_list_rewrite_runs` | `limit?`（1–50，默认 10） | 只读：读 `.autoatlas/runs/*/run.json` 概要，按时间倒序；缺失 → `[]`；不启动或恢复 rewrite |
 
-边界：所有工具**只读源码、写 `.autoatlas/` 产物**，不会修改源码、不会提交、不会开 PR；没有 AI 执行器。
+边界：工具会写 `.autoatlas/**` 产物（`atlas_compile_structure` 会持久化结构策略；带 `runCommands=true` 的调用会执行仓库 `quality.yaml` 里的命令），不会修改源码、不会提交、不会开 PR；没有 AI 执行器。所有工具的错误以 tool result 的 `isError:true` 返回（不是 JSON-RPC error）。
 `atlas_generate_task_prompt` 缺少 `goal` 时会返回 `isError:true`（`argument "goal" is required`）。
 
 ---
@@ -579,7 +585,7 @@ printf '%s\n' \
 
 - 只想看图形化结构 / 护照：已有 `atlas studio . --port 4317`（打开 `http://127.0.0.1:4317/`）是本地网页
   UI，不是 IDE 扩展；本项目未改动也不在此验收它。
-- 任意编辑器：直接在终端运行 §1 的命令即可；规则片段用 `scripts/atlas-link.ps1` 写入。
+- 任意编辑器：直接在终端运行 §1 的命令即可；规则片段用 `atlas link .` 写入（或使用 `scripts/atlas-link.*`）。
 - 未在 VS Code 里实际执行过 `tasks.json`；仅做了 JSON 解析与任务标签/字段校验。
 
 ---
@@ -599,13 +605,13 @@ printf '%s\n' \
   SARIF 上传；没有专门的 PR 摘要评论机器人，没有把 finding 映射到行内 GitHub annotation。
 - **gate 无增量模式**：没有 `--staged` / `--fast` / `--diff` / `--base`，`pre-commit` 做的是工作树全量扫描；
   `baseline` 是当前唯一的"存量债务"机制，且需显式跟踪 baseline 文件。
-- **CLI 没有 `atlas ci`、`atlas link`、`atlas hook install`、`atlas hook`**：对应的能力由本仓库的
-  workflow / `scripts/*` 示例承担，不是 CLI 子命令。
-- **规则写入脚本的验证范围**：PowerShell 版仅在 Windows PowerShell 5.1 的临时目录实测；bash 版仅在
-  MinGit 的 bash 5.3 临时目录实测（未在 Linux / macOS / dash 上跑）。Cursor 规则的自动加载未验证。
+- **CLI 没有 `atlas ci`、`atlas hook install`、`atlas hook`**：CI 与 hook 的能力由本仓库的
+  workflow / `scripts/*` 示例承担，不是 CLI 子命令；`atlas link` 已是核心子命令（§7）。
+- **规则写入的验证范围**：PowerShell 脚本仅在 Windows PowerShell 5.1 的临时目录实测；bash 脚本仅在
+  MinGit 的 bash 5.3 临时目录实测（未在 Linux / macOS / dash 上跑）；`atlas link` 的测试见 [`ATLAS_LINK.md`](ATLAS_LINK.md)。Cursor 规则的自动加载未验证。
 - **检查深度有限**：默认只跑内置静态规则（循环依赖、架构边界、未解析导入、大文件、密钥等）；
-  `--run-commands` 外部命令 gates 与 `--sarif` 导入是当前工作树新增的 opt-in 能力，本指南的 CI / Action
-  示例未启用、也未由本次验收实测。适配器仍是轻量静态解析（以 regex 为主，不是 tree-sitter / LSP 语义）；
+  `--run-commands` 外部命令 gates 与 `--sarif` 导入是 opt-in 能力，本指南的 CI / Action
+  示例未启用。适配器仍是轻量静态解析（以 regex 为主，不是 tree-sitter / LSP 语义）；
   `unknowns` / `UNKNOWN` 必须人工看，不代表通过。是否执行 build / tests / SAST 取决于配置，不是默认保证。
 - **未在真实 `git commit` 中触发 hook**；未实际调用过 `upload-sarif`；未在 VS Code 内运行 `tasks.json`；
   未实际把 `action.yml` 作为远端 action 引用（`uses: <owner>/AutoAtlas@<ref>` 是占位符）。
@@ -632,90 +638,41 @@ printf '%s\n' \
 
 ---
 
-## 12. 本次验证记录（本地）
+## 12. 本地验证摘要（非 GitHub-hosted）
 
-环境：Windows；PowerShell 5.1.26100；`target\release\atlas.exe`（由队友重建，`atlas version` 自报 0.2.1，
-当前 `Cargo.toml` 为 0.3.0）；MinGit（bash 5.3 + GNU awk/grep）仅作 shell 测试运行时，位于系统临时目录，
-未安装到系统；PyYAML 6 用于 YAML 解析。**没有**在 GitHub 托管 runner、真实 harness 客户端、VS Code 或
-真实 git 提交中执行。
+以下为 Windows 本机（PowerShell 5.1 / MinGit bash 5.3、PyYAML 6）上与 CI 接入相关的结构与行为校验；它们不能替代
+GitHub-hosted runner、真实 harness 客户端、VS Code 或真实 git 提交中的验证。
 
-### 12.1 CLI（在 demo 或临时副本上）
+- **CLI（demo 或临时副本）**：`atlas analyze examples/polyglot-demo` 退出 0；`atlas assess … --json` 退出 0、`verdict=BLOCKED`
+  （8 blocking / 1 advisory，9 findings）；`atlas gate … --quiet` 退出 1 且无 stdout；flags 在 path 前、路径带空格时同样正常。
+  临时副本上 `gate → baseline set → gate → gate --no-baseline` 为 `1 → 0（9 fingerprints）→ 0 → 1`；baseline 后 `fix-prompt --print` 退出 2。
+  `--run-commands` 与 `--sarif` 是 opt-in（`--help` 中存在），本指南的 CI 示例未启用。
+- **YAML / JSON 结构**：`.github/workflows/ci.yml`（`build-test`、`ubuntu-latest`、8 个 step、gate 断言、artifact 3 个文件）、
+  `action.yml`（composite、2 个 input、3 个 step）、`examples/harness/tasks.json`（4 个任务标签）用 PyYAML / JSON 解析校验通过。
+- **Action 的 Run 步骤本地模拟（MinGit bash）**：`gate --quiet` → 退出 1；`assess --json` → 退出 0；二进制缺失 → 退出 2
+  并输出 `::error::AutoAtlas binary not found or not executable: ...`。未模拟 `cargo build` 步骤本身。
+- **脚本（临时目录）**：`scripts/test-atlas-link.ps1` → 58 assertions / 10 scenarios 全过；bash 版 49 项检查通过；
+  `scripts/pre-commit` 在 demo 副本上 BLOCKED → 1、baseline 后 → 0、缺二进制 → 2。
+- **MCP raw stdio**：`initialize` + `notifications/initialized` + `tools/list` → 3 行请求得到 2 行响应；
+  `serverInfo.name=autoatlas`、`tools` 10 个（§8.3 一致）。真实客户端连接未验证。
 
-| 检查 | 结果 |
-|---|---|
-| `atlas analyze examples/polyglot-demo` | 退出 0；写出 `project.map.json`、`dependency.graph.json`、`report.md` |
-| `atlas assess examples/polyglot-demo --json` | 退出 0；`verdict=BLOCKED`，`blockingCount=8`，`advisoryCount=1`，`findings=9`；写出 3 个评估产物 |
-| `atlas gate examples/polyglot-demo --quiet` | 退出 1；无 stdout；写出 3 个评估产物 |
-| `atlas gate --quiet examples/polyglot-demo`（flags 在 path 前，Action 的传参顺序） | 退出 1 |
-| `atlas gate --quiet "<带空格的临时副本路径>"` | 退出 1（路径带引号安全传递） |
-| 临时副本：gate → `baseline set` → gate → `gate --no-baseline` | 1 → 0（9 fingerprints）→ 0 → 1 |
-| baseline 后 `fix-prompt <copy> --print` | 退出 2；stderr 首行 `error: No blocking findings — nothing to fix. ...` |
-| 临时副本：`prompt <copy> --module python/app/billing --id T-ci-link-test --goal "..."` | 退出 0；写出 `tasks/T-ci-link-test.yaml`、`prompts/T-ci-link-test.md`、`prompts/T-ci-link-test.context.json` |
-| 临时副本：`fix-prompt <copy> --id T-ci-link-fix`（无 baseline） | 退出 0；8 blocking → 13 scope files；写出对应任务/提示词 |
-| 原始 MCP stdio（`initialize` + `notifications/initialized` + `tools/list`） | 3 行请求 → 2 行响应；`serverInfo.name=autoatlas`；`tools` 6 个（名字与 §8.3 一致）；含 `goal` 必填 schema |
-| `atlas gate --help` / `assess --help` | 存在 `--run-commands` 与 `--sarif <FILE>`（opt-in；本指南 CI 示例未启用） |
-
-### 12.2 YAML / JSON 结构
-
-用 PyYAML 6 `compose` + `safe_load` / `json.load` 校验（42 条断言全过）：
-
-- `.github/workflows/ci.yml`：顶层键 `name, on, permissions, concurrency, jobs`；`on` 含 `push` 与
-  `pull_request`；job `build-test` 在 `ubuntu-latest`；共 8 个 step；包含 `cargo test`、`cargo build --release`、
-  analyze & assess demo；gate 断言 step 存在；`actions/upload-artifact@v4` 带 `if: always()` 且 path 含全部
-  3 个文件；注释含"未在 GitHub 托管 runner 实测"。
-- `action.yml`：`name: AutoAtlas Gate`；`inputs.path.default = "."`；`inputs.args.default = "gate --quiet"`；
-  `runs.using = composite`；3 个 step（rust-toolchain@stable → Build → Run）；两个 run step 都带 `shell: bash`；
-  Build 用 `cargo build --release ... --manifest-path` 且经 `github.action_path` 传入；Run 通过 env 接收
-  `inputs.args` / `inputs.path`；注释含未实测声明。
-- `examples/harness/tasks.json`：`version: 2.0.0`，4 个任务标签齐全。
-- （未用 `actionlint`；没有真正让 GitHub 解析 / 运行过这些 YAML。）
-
-### 12.3 Action 的 Run 步骤本地模拟（MinGit bash 5.3）
-
-把 `action.yml` 中 "Run AutoAtlas" 的 `run` 脚本原样抽出，用 env 注入 `inputs` 等价物（`ATLAS_ARGS` /
-`ATLAS_PATH`）、`CARGO_TARGET_DIR` 指向放了 `atlas.exe` 副本的临时目录、`GITHUB_WORKSPACE` 指向本仓库：
-
-| `ATLAS_ARGS` / `ATLAS_PATH` | 结果 |
-|---|---|
-| `gate --quiet` / `examples/polyglot-demo` | 退出 **1**；打印 `Running: ... gate --quiet examples/polyglot-demo` 与 `AutoAtlas exit code: 1` |
-| `assess --json` / `examples/polyglot-demo` | 退出 **0**；输出 JSON |
-| `gate --quiet`，但二进制目录不存在 | 退出 **2**；`::error::AutoAtlas binary not found or not executable: ...` |
-
-未模拟：`cargo build` 步骤本身（需在真实 runner 上由 Cargo 执行）；Windows runner 的 `.exe` 分支在
-MinGit 下走了 `RUNNER_OS=Windows` 路径但不等同于真实 Windows runner 验证。
-
-### 12.4 脚本（临时目录）
-
-| 测试 | 结果 |
-|---|---|
-| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-atlas-link.ps1` | `ALL PASS: 58 assertions in 10 scenarios (temporary directories only).`，退出 0 |
-| bash 版临时测试（MinGit bash 5.3，49 项检查；新文件/已有 LF、CRLF/旧块替换/无结尾换行/WhatIf/重复块/半截与行内标记/空文件/相对根/缺失根/带空格根） | `SH TESTS PASS: 49 checks`，退出 0 |
-| `scripts/pre-commit`（MinGit bash 5.3，临时 demo 副本，`ATLAS_BIN` 指向本机 atlas.exe） | BLOCKED 时退出 **1**；副本 `baseline set` 后退出 **0**；空目录缺二进制时退出 **2**（fail closed） |
-
-临时目录在测试后均已清理；未改动仓库根或任何队友文件（也未生成仓库根的 `AGENTS.md` / `CLAUDE.md` / `.cursor`）。
-
-### 12.5 未验证（明确列出）
-
-- GitHub 托管 `ubuntu-latest` 上 workflow / action 的端到端运行；第三方 actions 的下载与执行。
-- `upload-sarif` 与 GitHub code scanning 的实际接收；required check 在 GitHub 分支保护中的实际拦截。
-- Claude Code / Codex / Cursor / DeepSeek Harness 的真实 MCP 客户端连接（只验证原始 JSON-RPC）。
-- Linux / macOS 上的 bash 版 `atlas-link.sh`、真实 `git commit` 触发 pre-commit、VS Code 内运行 `tasks.json`。
-- `--run-commands` 外部命令 gates 与 `--sarif` 导入（只确认 `--help` 中存在；未纳入本次 CI / 测试）。
-- `cargo test`：本次交付没有重跑（由主任务的 Rust 改动方验证；workflow 中按任务要求保留该步）。
+**仍未验证**：`action.yml` 在 GitHub-hosted runner 的下载 / 构建 / 真实退出码传播；`upload-sarif` 与 code scanning 接收；
+fork PR 策略与 required check 的实际拦截；Claude Code / Codex / Cursor / DeepSeek Harness 等真实 MCP 客户端；
+Linux / macOS 上的 `atlas link` 与 bash 脚本真机运行（本仓库 CI 的 `ubuntu-latest` `cargo test` 已通过）；真实 `git commit` 触发
+pre-commit；VS Code 内运行 `tasks.json`；Windows / macOS hosted runner。
 
 ---
 
-## 13. AI-PR Guardian（Bot PR 门禁示例，T0-3，⚠ 未在 GitHub 托管 runner 实测）
+## 13. AI-PR Guardian（Bot PR 门禁示例，⚠ 未在 GitHub 托管 runner 实测）
 
-> 上面的 §0–§12 记录的是常规 CI / Action 接入；本节是新增的 Bot PR 示例入口，未改动前文。
-> 顶部的「状态总声明」与旧的验证记录仍适用于常规接入；本节的新增内容单独在下面标注验证状态。
+> 本节是 Bot PR 的示例入口；常规 CI / Action 接入见 §2–§5。`action.yml` 本身也未在 GitHub-hosted runner 实测。
 
 - 说明文档：[`AI_PR_GUARDIAN.md`](AI_PR_GUARDIAN.md)
 - workflow 示例：[`examples/workflows/ai-pr-guardian.yml`](../examples/workflows/ai-pr-guardian.yml)
-  —— 复制到消费仓库 `.github/workflows/`，并把 `your-org/AutoAtlas@v0.3.0` 换成已发布的真实 `owner/repo@ref`（未发布前无法解析）。
+  —— 复制到消费仓库 `.github/workflows/`，并把 `APImonO/AutoAtlas@v0.3.0-preview` 换成你的 `owner/repo@ref`（或固定 commit SHA）。
 - 结构：`on: pull_request` → job `if: github.event.pull_request.user.type == 'Bot'` → `actions/checkout@v4`
   （PR head，`persist-credentials: false`）→ 清旧产物（不删 `quality.yaml` / baseline）→
-  `uses: your-org/AutoAtlas@v0.3.0` + `args: gate --quiet`（`continue-on-error: true`）→ 从 `.autoatlas/passport.md`
+  `uses: APImonO/AutoAtlas@v0.3.0-preview` + `args: gate --quiet`（`continue-on-error: true`）→ 从 `.autoatlas/passport.md`
   生成评论摘要 → `github/codeql-action/upload-sarif@v3`（`if: always() && hashFiles('.autoatlas/assessment.sarif') != ''`，
   `continue-on-error: true`）→ `gh pr comment`（`GH_TOKEN: ${{ github.token }}`，`continue-on-error: true`）→
   最后的 `Enforce gate result` 在 gate 步骤不是 `success` 时 `exit 1`。
@@ -728,12 +685,8 @@ MinGit 下走了 `RUNNER_OS=Windows` 路径但不等同于真实 Windows runner 
 - Guardian 本地验证：仅用 PyYAML 6.0 `safe_load` 做了 YAML 解析 + 结构断言（7 个 step、权限、`if`、`continue-on-error`、
   最后 fail-closed 步骤均存在）。**没有在 GitHub 托管 runner 实测**；`gh pr comment`、`upload-sarif`、AutoAtlas Action 均未执行。
   详细安全边界与未验证项见 [`AI_PR_GUARDIAN.md`](AI_PR_GUARDIAN.md) §7–§8。
-- `audit` / `badge` 的新契约测试 `tests/audit.rs` 10 项 + `tests/badge.rs` 14 项在本地通过（本轮 docs 核对时用隔离 debug
-  target 复跑；demo `audit` → `BLOCKED`/exit 1、干净临时仓库 → `PASS`/exit 0、badge 两次输出哈希一致；`--from-json`
-  还通过了 PowerShell 5.1 `>` 写出的 UTF-16LE BOM 文件与 `Out-File -Encoding UTF8` 的 UTF-8 BOM 用例）。完整 `cargo test`
-  以当前实跑为准。
 
-### 13.1 新入口速查（audit / badge / link）
+### 13.1 补充入口速查（audit / badge / link）
 
 | 命令 | 作用 | 退出码 |
 |---|---|---|
@@ -741,7 +694,6 @@ MinGit 下走了 `RUNNER_OS=Windows` 路径但不等同于真实 Windows runner 
 | `atlas badge [PATH] [--out <FILE>] [--from-json <FILE>]` | 确定性 shields 风格 SVG（verdict 配色 + blocking 数）；默认 stdout，`--out` 写文件（自动建父目录），`--from-json` 接 `audit --json` / `assessment.json`（`-` 读 stdin；UTF-8 可带 BOM，或带 BOM 的 UTF-16LE/BE，无 BOM 按 UTF-8，不猜编码） | 成功写出 `0`（**即使 verdict 是 BLOCKED**）；出错 `2`。它不是门禁 |
 | `atlas link [PATH] [--dry-run] [--check] [--root DIR] [--json]` | 既有 Auto Link：写/更新 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc` 托管块 | `--check` 有变更 `1`；语义与限制见 [`ATLAS_LINK.md`](ATLAS_LINK.md) |
 
-- 新命令的完整用法、示例与最新构建 / 测试状态以 `atlas --help` 与 [`README.md`](../README.md) 首屏为准；本节 §0–§12 的旧测试数字
-  （144 等）是 audit / badge 新增前的记录，未把它们计入。
+- 各命令的完整用法与示例以 `atlas --help` 与 [`README.md`](../README.md) 首屏为准。
 - `atlas audit` / `atlas badge` 的用法见 [README 的 5 分钟快速开始](../README.md)；workflow 里的 `hashFiles`
-  守卫依赖 gate 写出的 `.autoatlas/assessment.sarif`，SARIF 上传的既有说明见本文件 §3.2。
+  守卫依赖 gate 写出的 `.autoatlas/assessment.sarif`，SARIF 上传说明见本文件 §3.2。

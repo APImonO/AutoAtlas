@@ -1,6 +1,6 @@
 # English launch drafts
 
-> Status: **drafts for manual/credentialed posting**. This session has not submitted them to Hacker News / Reddit / Lobsters. Adapt to each community's self-promotion rules.
+> Status: **drafts for manual posting**. Adapt to each community's self-promotion rules.
 
 ## Show HN
 
@@ -18,11 +18,11 @@ AutoAtlas is my attempt at that layer. It is a language-agnostic codebase compil
 - `atlas rewrite . --agent-cmd "<your agent>"` — agent-agnostic loop: gate → fix prompt → run your agent → verify. Works in an isolated copy by default; `--in-place` snapshots and rolls back on failure. Trust Guard rejects runs where the agent tampers with policy/baseline/structure policy, goes out of SCOPE, or exceeds budgets. SARIF inputs are snapshotted before the agent runs.
 - Atlas Studio — a Tauri desktop shell with a structure canvas, prompts, file editor with hash-based 409 save conflicts, backups/history/restore, and an execute-rewrite dialog.
 
-It currently has 7 language adapters (TypeScript/JavaScript, Python, Java/Kotlin, C/C++, Go, Rust, C#), 281 local tests, MCP stdio tools, an `atlas link` command for AGENTS.md/CLAUDE.md/Cursor rules, and an AI-PR Guardian workflow example.
+It currently has 7 language adapters (TypeScript/JavaScript, Python, Java/Kotlin, C/C++, Go, Rust, C#), 281 local tests on Windows (280 on the Linux CI runner), MCP stdio tools, an `atlas link` command for AGENTS.md/CLAUDE.md/Cursor rules, and an AI-PR Guardian workflow example.
 
 **What is NOT proven yet (be skeptical):**
 - No built-in LLM. The rewrite loop was tested with a Node fake agent, not a real Claude Code/Codex session.
-- The AI-PR Guardian workflow is checked locally as YAML only — not run on a GitHub-hosted runner.
+- The repo's own `.github/workflows/ci.yml` passed on GitHub-hosted `ubuntu-latest` (run 53087828484; 280 Linux-applicable tests, 281 on Windows locally). The AI-PR Guardian workflow and the `action.yml` consumer action are checked locally as YAML/step simulation only — not run on a GitHub-hosted runner.
 - MCP was tested over raw stdio, not in a real MCP client.
 - Windows x64 preview only; unsigned; no installer/auto-update. Apache-2.0.
 - It is a static + command-gate layer, not a sandbox or a replacement for SAST.
@@ -43,7 +43,7 @@ AutoAtlas compiles a repo into an import graph + quality passport; `atlas audit 
 
 There are also Studio (Tauri desktop), 10 MCP tools, `atlas link`, and an AI-PR Guardian workflow example.
 
-Honest limits: 281 local tests, no real third-party benchmark; fake agent only (no real Claude/Codex E2E); CI workflow not run on a hosted runner; MCP not tested in a real client; Windows preview, unsigned; Apache-2.0.
+Honest limits: 281 local tests on Windows (280 on Linux CI), no real third-party benchmark; fake agent only (no real Claude/Codex E2E); the repo CI runs on a hosted runner, but the consumer action and AI-PR Guardian are not hosted-runner tested; MCP not tested in a real client; Windows preview, unsigned; Apache-2.0.
 
 Source: https://github.com/APImonO/AutoAtlas
 Windows preview: https://github.com/APImonO/AutoAtlas-releases/releases

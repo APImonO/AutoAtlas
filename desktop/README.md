@@ -2,7 +2,6 @@
 
 AutoAtlas Studio 的原生桌面壳。`desktop/` 是一个**独立的 Rust crate**，复用主 crate 的
 `autoatlas::studio::serve(root, port)` 本地 HTTP server，并用 Tauri v2 打开一个无边框窗口加载它。
-本目录之外的文件（主 crate `Cargo.toml` / `src/**` / `studio/**` / `docs/**` / `README.md`）均未改动。
 
 ![AutoAtlas Studio 桌面窗口（2422×1513 的 OS 截屏，150% DPI，无系统标题栏）](screenshots/desktop-window.png)
 
@@ -22,22 +21,20 @@ AutoAtlas Studio 的原生桌面壳。`desktop/` 是一个**独立的 Rust crate
 
 ## 前置条件
 
-- Windows 10/11 x64，已安装 Microsoft Edge WebView2 Runtime（本机实测 159.x）。
+- Windows 10/11 x64，已安装 Microsoft Edge WebView2 Runtime。
 - Rust + Cargo。本机：`rustc 1.101.0` / `cargo 1.101.0`，工具链 `stable-x86_64-pc-windows-gnu`。
 - MinGW-w64 UCRT 工具链（`gcc` / `windres` / `ar` / `ld`）和 `cargo` 在 `PATH` 中。
 - 首次构建需要访问 crates.io（409 个锁定依赖；`tauri 2.13.1`、`tauri-build 2.8.1`、`wry 0.58.3`、`tao 0.38.1`，见 `Cargo.lock`）。
 
-本机 PowerShell 的 `PATH` 前缀：
+把 `cargo` 与 MinGW-w64（UCRT）的 `bin` 目录加入 `PATH`，例如（路径按本机安装位置替换）：
 
 ```powershell
-$env:Path = "$env:USERPROFILE\.cargo\bin;C:\Users\ASUS\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.MCF.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:Path"
+$env:Path = "$env:USERPROFILE\.cargo\bin;<mingw64>\bin;$env:Path"
 ```
-
-MinGW 装在别处时，把第二段换成自己的 `...\mingw64\bin` 即可。
 
 ## 构建与启动
 
-在仓库根目录（`D:\Project\repository\AutoAtlas`）执行：
+在仓库根目录执行：
 
 ```powershell
 # 构建（独立产物：desktop/target/ 与 desktop/Cargo.lock）
@@ -82,7 +79,7 @@ AutoAtlas Studio desktop
 
 ## 桌面窗口与前端 Tauri API
 
-`studio/` 页面已由前端负责人接入 Tauri 全局 API（本 crate 不修改 `studio/`）：检测到
+`studio/` 页面检测 Tauri 全局 API：检测到
 `window.__TAURI__.window.getCurrentWindow()` 时给 `<html>` 加 `is-desktop`，显示标题栏右侧的
 最小化 / 最大化 / 关闭按钮；按住标题栏空白拖动、双击空白切换最大化。调用的 Tauri API：
 
@@ -105,7 +102,7 @@ await appWindow.close();
   - `app.withGlobalTauri: true`：注入 `window.__TAURI__`。
   - `app.windows: []`：窗口不在静态配置里创建，而由 `src/main.rs` 按动态端口创建，label 固定 `main`（capability 按此 label 匹配）。
   - `build.frontendDist: "../studio"`：为 Tauri 构建上下文提供现有的 Studio 资源目录；**窗口实际加载的是内嵌 HTTP server 的地址**，不是 `tauri://localhost` 资源，因此前端仍与 `/api/*` 同源。
-  - `bundle.active: false`：本阶段只产出一个可执行文件，不生成安装包；`icons` 列表仍用于 exe 图标/窗口默认图标。
+  - `bundle.active: false`：当前只产出可执行文件，不生成安装包；`icons` 列表仍用于 exe 图标/窗口默认图标。
   - `app.security.csp: null`：不额外注入 CSP，沿用本地 Studio 页面现有资源。
 - `desktop/capabilities/default.json`
   - `windows: ["main"]`，`remote.urls: ["http://127.0.0.1:*"]`。
@@ -149,11 +146,11 @@ await appWindow.close();
 `start_studio_server`（后台线程 + `mpsc` 提前退出检测）→ `studio_health_ok`（真实 HTTP `GET /api/health`）→
 `tauri::Builder::setup`（创建窗口、设默认图标、`show/unminimize/set_focus`）→ `app.run` 阻塞至窗口关闭。
 
-## 实测记录（2026-12-31，本机 150% DPI，2560×1600 屏幕）
+## 已验证行为（Windows，150% DPI，2560×1600 屏幕）
 
 构建与启动：
 
-- `cargo build --manifest-path desktop/Cargo.toml` → **exit 0**。首次 8m53s（含 409 个依赖解析/下载/编译）；改动后增量 17.79s。
+- `cargo build --manifest-path desktop/Cargo.toml` → **exit 0**。冷构建约 8m53s（含 409 个依赖解析/下载/编译）；增量约 17.79s。
 - 唯一构建告警（首次与增量均出现，GNU toolchain）：
   `linker stderr: ... ld.exe: .rsrc merge failure: multiple non-default manifests` →
   Rust `linker_messages` warning；exe 正常生成、图标/DPI/窗口均正常，属 MinGW `ld` 合并默认 manifest 资源时的良性告警，未阻断。
@@ -173,18 +170,18 @@ await appWindow.close();
 | `toggleMaximize()` | 连续两次：`true` → `false` |
 | `minimize()` | 返回成功；Win32 `IsIconic = true`（测试用 `ShowWindow(SW_RESTORE)` 恢复） |
 | `close()` | Promise 触发 `target_closed`；后台任务以 **exit code 0** 结束；进程消失、4317 端口释放 |
-| 最小尺寸 | 向窗口发送 `WM_GETMINMAXINFO`：`ptMinTrackSize = (1942, 1153)` 物理 px（= 1280×760 逻辑内尺寸 1920×1140 + undecorated 阴影偏移 22×13）。即 Windows 交互式缩放的最小约束正确。注：测试用 `SetWindowPos(900,600)` 可绕过 `WM_GETMINMAXINFO` 强改小（Win32 程序化行为），不代表用户拖拽；真实边缘拖拽留给 lead 手动复核 |
-| 启动可见性 | 从隐藏后台控制台启动时曾出现初始 `IsIconic = true`；在 `setup` 中显式 `show() + unminimize() + set_focus()` 后重新构建，后台启动 `IsIconic = 0`、窗口可见 |
+| 最小尺寸 | 向窗口发送 `WM_GETMINMAXINFO`：`ptMinTrackSize = (1942, 1153)` 物理 px（= 1280×760 逻辑内尺寸 1920×1140 + undecorated 阴影偏移 22×13）。即 Windows 交互式缩放的最小约束正确。注：测试用 `SetWindowPos(900,600)` 可绕过 `WM_GETMINMAXINFO` 强改小（Win32 程序化行为），不代表用户拖拽；真实边缘拖拽需人工在真实窗口上复核（自动化未覆盖） |
+| 启动可见性 | 从隐藏后台控制台启动时窗口仍可见：`setup` 中显式 `show() + unminimize() + set_focus()`，后台启动 `IsIconic = 0` |
 
-**未自动化验证（需 lead 真实鼠标复核）**：`startDragging()` 按下标题栏空白实际拖动窗口；从窗口边缘的交互式缩放至最小尺寸。
+**未自动化验证**：`startDragging()` 按下标题栏空白实际拖动窗口；从窗口边缘的交互式缩放至最小尺寸（需真实鼠标操作复核）。
 `core:window:allow-start-dragging` 已在同一 capability 中并通过构建期权限解析（不存在的 permission 会使 Tauri 构建失败），其余同批窗口命令均已通过远程页面实测。
 
 ## 已知限制与后续
 
-- **未打包安装器**：`bundle.active = false`，未做 NSIS/MSI、代码签名、自动更新、单实例插件。需要安装包时再启用 `bundle.active` 并配置 Tauri CLI / 图标 / 签名；当前 GNU 工具链下仅验证了 debug 二进制；release 未实测。
-- **端口竞态**：`pick_free_port` 探测后释放监听，再由 `serve` 重新 bind；极短窗口内若被别的进程抢占，`serve` 会返回错误、壳以明确错误退出（不会加载错误页面），重跑即可。彻底消除需改 `serve` 接收预绑定 listener（涉及主 crate，本任务不改）。
+- **未打包安装器**：`bundle.active = false`，未做 NSIS/MSI、代码签名、自动更新、单实例插件。需要安装包时再启用 `bundle.active` 并配置 Tauri CLI / 图标 / 签名。当前 GNU 工具链下 debug 与 release 二进制均已构建并启动验证（release 见 [`docs/DESKTOP_RELEASE.md`](../docs/DESKTOP_RELEASE.md)）；安装器本身未验证。
+- **端口竞态**：`pick_free_port` 探测后释放监听，再由 `serve` 重新 bind；极短窗口内若被别的进程抢占，`serve` 会返回错误、壳以明确错误退出（不会加载错误页面），重跑即可。彻底消除需改 `serve` 接收预绑定 listener（涉及主 crate 的 `serve`）。
 - **单实例**：未启用 single-instance；多开时各自选端口开窗、互不共享状态。
 - **无边框窗口**：窗口操作依赖 Studio 页面与 Tauri 权限；若页面 JS 出错或资源加载失败，窗口没有系统标题栏兜底（仍可 Alt+F4）。测试中页面加载正常。
 - **仅 Windows GNU 实测**：代码以 `cfg(windows)` 保护原生错误对话框/控制台子系统；Tauri 本身跨平台，但未在 MSVC 或其它系统验证。
 - **构建告警**：GNU `ld` 的 `.rsrc merge failure: multiple non-default manifests` 告警保留（见上），不影响运行。
-- **未修改主 crate / `studio/**` / docs / 根 README**：全部交付物都在 `desktop/**`。
+- 桌面壳是独立 crate，主要文件都在 `desktop/**`；主 crate 与 `studio/**` 不在本目录的构建范围内。

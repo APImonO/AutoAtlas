@@ -243,7 +243,7 @@
           <section class="editor-view file-view" id="view-file" role="tabpanel" aria-label="文件编辑器" hidden>
             <div class="file-toolbar" id="file-toolbar"></div>
             <div class="file-banner" id="file-banner" role="alert" hidden></div>
-            <!-- task-27: in-file find / replace (non-modal IDE-style bar) -->
+            <!-- in-file find / replace (non-modal IDE-style bar) -->
             <div class="file-find" id="file-find" role="search" aria-label="在当前文件中查找和替换" hidden>
               <div class="ff-row">
                 <span class="ff-ico" aria-hidden="true"><svg class="ico"><use href="#i-search"/></svg></span>
@@ -408,7 +408,7 @@
               <li><b>提取模块</b>：勾选文件后点「提取为新模块…」，输入新的模块路径。</li>
               <li><b>重命名 / 锁定</b>：在 Inspector 或右键菜单中操作；再次点击锁可解除待定锁定。</li>
               <li><b>编译</b>：点右上角「编译计划」。结果在右侧「构建计划」中查看，点击任务会把 Prompt 打开成编辑器标签。</li>
-              <li><b>当前文件查找 / 替换（task-27）</b>：编辑源代码文件时按 <kbd>Ctrl</kbd>+<kbd>F</kbd>（或工具栏「查找」）打开查找条，<kbd>Ctrl</kbd>+<kbd>H</kbd> 打开并聚焦替换框。<kbd>Enter</kbd> 下一个、<kbd>Shift</kbd>+<kbd>Enter</kbd> 上一个（在查找框内）；<kbd>Esc</kbd> 关闭并回到编辑器。字面量、区分大小写可切换；「替换当前」/「全部替换」只改当前文件（dirty 保持正确，不会自动保存）；替换后可用 <kbd>Ctrl</kbd>+<kbd>S</kbd> 保存。只搜当前文件，不是全项目搜索，不支持正则。</li>
+              <li><b>当前文件查找 / 替换</b>：编辑源代码文件时按 <kbd>Ctrl</kbd>+<kbd>F</kbd>（或工具栏「查找」）打开查找条，<kbd>Ctrl</kbd>+<kbd>H</kbd> 打开并聚焦替换框。<kbd>Enter</kbd> 下一个、<kbd>Shift</kbd>+<kbd>Enter</kbd> 上一个（在查找框内）；<kbd>Esc</kbd> 关闭并回到编辑器。字面量、区分大小写可切换；「替换当前」/「全部替换」只改当前文件（dirty 保持正确，不会自动保存）；替换后可用 <kbd>Ctrl</kbd>+<kbd>S</kbd> 保存。只搜当前文件，不是全项目搜索，不支持正则。</li>
               <li><b>保存冲突与历史版本</b>：保存会携带 <code>baseHash</code>；若磁盘文件已被外部修改，弹出「磁盘文件已被外部修改」——<b>取消</b>（保留本地未保存编辑，不写盘）、<b>重新载入磁盘版本</b>（丢弃本地编辑并清除未保存）、<b>用我的内容覆盖</b>（以当前磁盘 hash 为基准重发；再次冲突会重新提示而不会自动重试）。文件工具栏「历史版本」可查看保存前的备份并恢复（恢复前若本地有未保存编辑会先确认；当前版本也会先备份）。</li>
               <li><b>菜单 / 面板 / 浮窗</b>：菜单栏支持 <kbd>↑</kbd>/<kbd>↓</kbd>/<kbd>Enter</kbd>/<kbd>Esc</kbd>；拖左右分隔条可调宽边栏（双击重置），<kbd>Alt</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 开关 Project / Problems / 右侧面板；对话框与快速打开的标题栏可拖动，双击标题栏复位居中。</li>
               <li><b>执行改写（Auto Rewrite）</b>：打开一个 Prompt 标签 → 头部「执行改写」或「构建」→「执行改写…」。需要本地引擎与外部 agent 命令；默认隔离运行，原位（--in-place）会直接改源文件（失败 / 违规 / 超预算才尝试自动回滚，成功后请人工检查）。整次运行同步阻塞、无法取消；结果面板显示 status / attempts / changedFiles / policyViolations / summary。</li>
