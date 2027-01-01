@@ -12,6 +12,7 @@
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-281%20passed-brightgreen)](#测试)
+[![CI](https://github.com/APImonO/AutoAtlas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/APImonO/AutoAtlas/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
 
 > **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-256 校验）
@@ -462,7 +463,7 @@ commands:
 
 - **Auto Rewrite 已提供 agent-agnostic 的 `atlas rewrite` 闭环**（隔离副本 / `--in-place` 备份回滚 / 重验 / 有限重试 / `run.json` / summary / Trust Guard：quality + baseline + structure-policy 防篡改、SCOPE 强制、墙钟与改动文件预算），且 **Studio 已有「执行改写」入口**（`POST /api/rewrite`，需用户提供 agent 命令）。但尚无内置 LLM provider、无真实 Agent 实测、无 git worktree / commit / PR、无 token/模型成本预算、无强沙箱；同步调用无取消/流式进度；**Auto Scaffold / Auto Host 仍未实现**。
 - 图形化 **Atlas Studio 画布 + StudioOp → StructurePlan** 已实现（`studio/` + `src/structure.rs`）；`forbidEdge` / `allowEdge` / `lockContract` 现在会落 `.autoatlas/structure-policy.yaml` 并在 `assess/gate` 生效（见 [docs/STRUCTURE_POLICY.md](docs/STRUCTURE_POLICY.md)），`moveFile` / `renameModule` / `extractModule` 仍只生成任务与 Prompt。
-- 已提供 GitHub Action 模板 / CI workflow / Auto Link 脚本与文档（见 `docs/CI_AND_IDE.md`），但**尚未在 GitHub 托管 runner 实测**；无 PR 行内注释 / GitLab 集成 / LSP / VS Code 扩展；MCP 服务器只通过原始 stdio JSON-RPC 测试，尚未在具体 harness 实测。
+- 已提供 GitHub Action 模板 / CI workflow / Auto Link 脚本与文档（见 `docs/CI_AND_IDE.md`），；本仓库 CI workflow 已在 GitHub-hosted `ubuntu-latest` 真实通过（run 53087828484，2027-01-01：280 个 Linux 适用测试 + release build + demo analyze/assess/gate 合约 + artifact）；**`action.yml` 消费方示例 / AI-PR Guardian 与 Windows/macOS hosted runner 尚未实测**；无 PR 行内注释 / GitLab 集成 / LSP / VS Code 扩展；MCP 服务器只通过原始 stdio JSON-RPC 测试，尚未在具体 harness 实测。
 - 质量语义：`verification.strict: true` 时 required 命令未测/未配置 → `UNKNOWN`（blocking 优先）；**默认 `strict: false` 仍是兼容的旧行为**。仅 `commands` 的 required entries 计入 evidence；dimensions 仍是旧 checked/partial/not_run（五态未做）；coverage / mutation / 内建 SAST 未实现。`--run-commands` / `--sarif` 已 opt-in 接到 CLI assess/gate/fix-prompt、MCP 三工具、Studio state query/rewrite API、rewrite CLI（Studio UI 仅 rewrite dialog 的 runCommands 勾选；state 级无 UI 开关）。`command.*` 无文件位置时不能生成 scoped fix prompt。
 - 适配器是 **v0.3.0 轻量静态版本**（regex / tokenizer 级），不是 tree-sitter / LSP 语义级：动态 import、宏展开、反射、Kotlin 顶层函数 / 别名等可能漏或误判。TS 已支持最近配置的 `baseUrl` + 单 `*` `paths` 别名；仍不解析 `extends` / project references / package exports，多 `*` pattern 跳过。
 - 复杂度、exports、package graph 未实现；`languageCoverage.checksNotApplied` 明示。

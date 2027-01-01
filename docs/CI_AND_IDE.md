@@ -8,10 +8,8 @@
 > 命令与退出码以 `atlas --help` / `atlas gate --help` 与 [`src/main.rs`](../src/main.rs) 为准。
 >
 > **状态总声明**
-> - **未在 GitHub 托管 runner 实测。** [`ci.yml`](../.github/workflows/ci.yml) 与 [`action.yml`](../action.yml)
->   只做了本地 YAML 结构校验、相关 bash 逻辑的本地模拟，以及底层 `atlas` 命令的本地实跑；
->   `actions/checkout@v4`、`dtolnay/rust-toolchain@stable`、`actions/upload-artifact@v4`、
->   `github/codeql-action/upload-sarif@v3` 都没有在这个环境里实际运行过。
+> - **本仓库 CI 已在 GitHub-hosted runner 实测通过（2027-01-01）。** [`ci.yml`](../.github/workflows/ci.yml) 在 `ubuntu-latest` 成功完成：run **53087828484**（commit `db317dc`，1m31s；`cargo test` 280 passed / 0 failed、release build、demo analyze/assess、gate 断言 exit 1、artifact `autoatlas-assessment`）。首次 3 个失败 run 暴露并修复了 3 个 Linux-only 问题（evidence 测试 fixture、link NotADirectory 文案、Studio 测试 stdout SIGPIPE）。
+> - **仍未实测**：[`action.yml`](../action.yml) 的消费方 Action / AI-PR Guardian 在真实 PR 上的行为、Windows/macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3`；本地 YAML 校验与消费示例仍不能替代这些。
 > - **MCP 未在具体 harness 客户端实测。** `atlas mcp` 只通过原始 stdio JSON-RPC 验证过
 >   （`initialize` / `tools/list`）；Claude Code、Codex、Cursor、DeepSeek Harness 的配置只是常见写法示例。
 > - **没有真实 IDE 扩展 / LSP，也没有 AI 执行器。** 详见[当前限制](#10-当前限制)。
@@ -37,8 +35,8 @@
 
 | 能力 | 入口 | 本次本地验证 | 仍需注意 |
 |---|---|---|---|
-| 本仓库 CI | `.github/workflows/ci.yml` | YAML 解析通过（42 条结构断言）；底层命令实跑 | **未在 GitHub 托管 runner 实测**；第三方 actions 未执行 |
-| 消费仓库门禁 Action | `action.yml` | YAML 解析通过；Run 步骤的 bash 逻辑用 MinGit bash 5.3 模拟（gate→1、assess→0、缺二进制→2） | **未在 GitHub 托管 runner 实测**；`cargo build` 步骤未在 bash 下模拟 |
+| 本仓库 CI | `.github/workflows/ci.yml` | ✅ GitHub-hosted `ubuntu-latest` 真实全绿：run 53087828484，db317dc，1m31s；280/280 Linux 适用 tests、release build、analyze/assess、gate 断言 exit 1、artifact 上传；3 个 Linux-only 测试问题已修 | Windows/macOS hosted runner 未跑；fork PR 策略未验证；`codeql-action/upload-sarif@v3` 未在本 CI 运行 |
+| 消费仓库门禁 Action | `action.yml` | YAML 解析通过；Run 步骤的 bash 逻辑用 MinGit bash 5.3 模拟（gate→1、assess→0、缺二进制→2） | **未在 GitHub 托管 runner / 真实 PR 实测**；`cargo build` 步骤未在 bash 下模拟（本仓库 CI 不调用该 action） |
 | 规则文件写入（Auto Link） | `scripts/atlas-link.ps1` | PowerShell 5.1 临时目录：**58 断言 / 10 场景全过**（含幂等、-WhatIf、CRLF、异常标记） | 只在本机 PowerShell 5.1 实测 |
 | 规则文件写入（bash 版） | `scripts/atlas-link.sh` | MinGit bash 5.3 临时目录：**49 项检查全过**（临时测试脚本，未入库） | 未在 Linux / macOS 真机跑过 |
 | pre-commit 示例 | `scripts/pre-commit` | MinGit bash 5.3 + 临时 demo 副本：BLOCKED→1、baseline 后→0、缺二进制→2 | 未真正 `git commit` 触发过；无 `--staged`/diff-only |
@@ -115,9 +113,12 @@ target/
   artifacts 尚不存在，该步骤会按 `if-no-files-found: warn` 发出警告，不掩盖前面的失败。
 - 在 GitHub 上查看：仓库 **Actions → CI → build-test → Artifacts → autoatlas-assessment**。
   job 的结论由 `cargo test` / `cargo build` / `analyze` / `assess` / gate 断言决定。
-- **未在 GitHub 托管 runner 实测**；这里只验证了 YAML 结构（解析为 8 个 step、job 为 `build-test`）
-  以及同样的 `atlas` 命令在本机的退出码。首次真正运行可能暴露 runner 环境差异（工具链下载、缓存、
-  权限等），请以第一次 Actions 运行结果为准。
+- **真实 hosted 运行记录（2027-01-01）**：`ubuntu-latest`，run **53087828484**（<https://github.com/APImonO/AutoAtlas/actions/runs/53087828484>），commit `db317dc`，事件 push，耗时 1m31s：
+  - `cargo test` → **280 passed / 0 failed**（27 个 result 行；Linux 上 `#[cfg(windows)]` 的 1 个 badge 测试不编译，Windows 本机为 281）；
+  - `cargo build --release`、`analyze`、`assess`（exit 0，BLOCKED）、`gate --quiet`（断言 exit 1）全部成功；
+  - `upload-artifact@v4` 上传 `autoatlas-assessment`（3 个 artifact，6006 B）。
+- **首次 3 个失败 run 的收获（已修复并复跑全绿）**：① `tests/evidence.rs` 的 missing-map 测试假设 `project.map.json` 已在工作树（干净 checkout 只有 tracked `quality.yaml`）→ 改用 `audited_demo()` 先生成；② `src/link.rs` 在 Linux 对父路径为文件返回 `NotADirectory` 而非 `NotFound`，文案落到 `cannot inspect target` → 先分类 parent 问题；③ `tests/studio_evidence.rs` helper 读取 URL 后丢掉子进程 stdout，Unix 下服务下一次 `println!` 触发 SIGPIPE 退出 → 返回并持有 reader 到测试结束。这正是 hosted runner 能发现、Windows 本机漏掉的平台差异。
+- **仍未实测**：`action.yml` 消费方 Action / AI-PR Guardian 真实 PR、Windows/macOS hosted runner、fork PR 策略。
 
 本地 equivalents（Git Bash / Linux）：
 
@@ -592,9 +593,8 @@ printf '%s\n' \
   格式按版本可能不同。若客户端要求 resources / prompts 等能力，可能无法使用。
 - **无 AI 执行器**：`prompt` / `fix-prompt` 只生成提示词（写到 `.autoatlas/tasks|prompts` 或 `--print`），
   不调用模型、不改代码、不自动回写、不建 PR / worktree。修复仍由人或外部 coding agent 完成。
-- **未在 GitHub 托管 runner 实测**：`.github/workflows/ci.yml` 与 `action.yml` 仅本地静态校验 + 本地命令
-  /bash 模拟。GitHub Actions 的平台行为（工具链下载、runner 预装版本、权限、fork PR 策略、artifact 保留、
-  code scanning 可用性）未验证。
+- **GitHub-hosted 覆盖范围**：本仓库 `.github/workflows/ci.yml` 已在 `ubuntu-latest` 实测通过（run 53087828484，280/280 Linux 适用测试）。仍未验证：`action.yml` 消费方 Action / AI-PR Guardian 真实 PR、Windows/macOS hosted runner、fork PR 策略、`codeql-action/upload-sarif@v3`、code scanning 可用性。
+- Node.js 20 deprecation 警告：run 日志提示 `actions/checkout@v4`、`actions/upload-artifact@v4` 被强制跑在 Node 24 上（不失败，仅 warning）；未来需升级 action 版本。
 - **没有 PR 评论 / Checks API 行内 annotation / GitHub App**：门禁信号是退出码 + artifacts + 可选的通用
   SARIF 上传；没有专门的 PR 摘要评论机器人，没有把 finding 映射到行内 GitHub annotation。
 - **gate 无增量模式**：没有 `--staged` / `--fast` / `--diff` / `--base`，`pre-commit` 做的是工作树全量扫描；

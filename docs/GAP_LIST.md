@@ -2,22 +2,22 @@
 
 > **截止时间**：2027-01-01 上午（Asia/Shanghai）｜**基线**：`main` 附近 `d4f8f62` + 本轮未提交改动｜**本文件是唯一写入文件**
 > **口径**：本清单只写**尚未完成 / 有限制 / 未证实**的真实缺口，不是功能清单；以当前仓库代码、测试、文档与本机可核对的事实为准。**外部渠道未发或未测 ≠ 坏了**；未实测统一标 ⚠。优先级是建议，不是承诺；估算/成本仅作排序参考。
-> **收口补记（2027-01-01 中午）**：本稿为 11:03 快照；随后已交付并验收：`atlas studio --open`、task-45 C 面板 3 步向导（auto-flow 30/30）、task-46 安装器 `-Lite`（152 checks）、task-48/53 可选 `-AutoUpdate` 自动更新（updater 133 / installer 218 checks）、task-49/50/52/54 English Edition 文档、完整双语 Studio UI（英文 E2E 25/25）。这些不再属于「进行中」，但 G-07…G-21 中提到的更长期缺口（真实进度/取消、签名更新根、C3、B5 等）仍成立。
+> **收口补记（2027-01-01 中午）**：本稿为 11:03 快照；随后已交付并验收：`atlas studio --open`、task-45 C 面板 3 步向导（auto-flow 30/30）、task-46 安装器 `-Lite`（152 checks）、task-48/53 可选 `-AutoUpdate` 自动更新（updater 133 / installer 218 checks）、task-49/50/52/54 English Edition 文档、完整双语 Studio UI（英文 E2E 25/25）。这些不再属于「进行中」，但 G-07…G-21 中提到的更长期缺口（真实进度/取消、签名更新根、C3、B5 等）仍成立。；**再更新（12:20）**：G-01 已关闭——GitHub-hosted ubuntu-latest run [53087828484](https://github.com/APImonO/AutoAtlas/actions/runs/53087828484) 全绿（commit db317dc，1m31s，280/280 Linux 适用 tests；本机 281 含 1 个 `#[cfg(windows)]`）；3 次失败修复 3 个 Linux-only 问题。
 > **关联文档**：[RESULTS_SUMMARY.md](RESULTS_SUMMARY.md) · [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [CHANGE_PROOF.md](CHANGE_PROOF.md) · [AUTO_PROMPT.md](AUTO_PROMPT.md) · [AUTO_REWRITE.md](AUTO_REWRITE.md) · [MCP_TOOLS.md](MCP_TOOLS.md) · [INSTALL.md](INSTALL.md) · [plan.md](../plan.md) · [advice.md](../advice.md)（外部评估报告，未跟踪，**非用户确认路线**）。
 
 ---
 
 ## 0. 一句话总判断 + 最高优先的 5 个缺口
 
-**产品已经有一套本地可运行、可复现的「确定性验证 + 证据链 + 人工审批式自动改写 + 自校验 Change Proof」预览版**：281 tests 本地通过，demo/Studio/CLI 有实测记录，C1/C2/C4、B1–B4、C Studio UI、`atlas proof` MVP、安装脚本都已交付。**但它还没有被外部环境证实的交付信任**：没有 hosted CI 的真实 run、没有真实 agent 的 E2E、Change Proof 只是无密钥自校验、C3 / MCP 真客户端 / 跨平台分发 / 强安全边界 / 分析深度仍未完成。**下一阶段应优先补齐「可验证的信任证据」，而不是继续加新功能。**
+**产品已经有一套本地可运行、可复现的「确定性验证 + 证据链 + 人工审批式自动改写 + 自校验 Change Proof」预览版**：281 tests 本地通过，demo/Studio/CLI 有实测记录，C1/C2/C4、B1–B4、C Studio UI、`atlas proof` MVP、安装脚本都已交付。**但它还没有被外部环境证实的完整交付信任**：已有一次 hosted CI 真实全绿 run（ubuntu-latest，53087828484），但没有真实 agent 的 E2E、Change Proof 只是无密钥自校验、C3 / MCP 真客户端 / 跨平台分发 / 强安全边界 / 分析深度仍未完成。**下一阶段应优先补齐「可验证的信任证据」，而不是继续加新功能。**
 
 | 排名 | 缺口 | ID | 为什么在最前 |
 |---:|---|---|---|
-| 1 | **A2：GitHub 托管 CI 未跑**（workflow 文件是本地文件，gh token 缺 `workflow` scope） | G-01 | 最快、成本最低的外部可信证据；Phase A 的硬性退出项 |
-| 2 | **真实 agent 的 E2E 未做**（仅 Node 假 agent；本机无 gemini / claude / codex / opencode） | G-02 | 核心「修复闭环」对真实 CLI / 模型的有效性未证 |
-| 3 | **Change Proof 成熟度**（只自校验 hash；无签名 / 身份 / 外部验证器 / 来源绑定） | G-03 | 「可信证明」目前是 tamper-evident，不是 tamper-proof；最易被误读 |
-| 4 | **C3 外部 LLM 改写 prompt 未实现**（无真实 CLI；LLM 永不参与 verdict 的边界未定） | G-04 | 计划 C3 未做；需先定安全边界与真实 CLI |
-| 5 | **MCP 仅 raw stdio 验证 + 工具面缺 evidence / proof / auto-prompt** | G-05 / G-06 | 外部 harness 接入未证；已有 10 工具但没有这些消费面工具 |
+| ✓ | ~~A2：GitHub 托管 CI 未跑~~ → **已关闭 2027-01-01**：`ubuntu-latest` run 53087828484 success | G-01 | 真实 run：280/280 Linux 适用 tests + release build + demo 合约 + artifact；3 次先失败暴露的 Linux-only 问题已修 |
+| 1 | **真实 agent 的 E2E 未做**（仅 Node 假 agent；本机无 gemini / claude / codex / opencode） | G-02 | 核心「修复闭环」对真实 CLI / 模型的有效性未证 |
+| 2 | **Change Proof 成熟度**（只自校验 hash；无签名 / 身份 / 外部验证器 / 来源绑定） | G-03 | 「可信证明」目前是 tamper-evident，不是 tamper-proof；最易被误读 |
+| 3 | **C3 外部 LLM 改写 prompt 未实现**（无真实 CLI；LLM 永不参与 verdict 的边界未定） | G-04 | 计划 C3 未做；需先定安全边界与真实 CLI |
+| 4 | **MCP 仅 raw stdio 验证 + 工具面缺 evidence / proof / auto-prompt** | G-05 / G-06 | 外部 harness 接入未证；已有 10 工具但没有这些消费面工具 |
 
 ---
 
@@ -42,7 +42,7 @@
 
 | ID | 领域 | 缺口 | 当前状态 / 事实证据 | 影响 | 优先级 | 建议下一步 + 验收标准 | 阻塞条件 |
 |---|---|---|---|---|---|---|---|
-| **G-01** | 托管 CI / 发布证据 | **A2：GitHub-hosted runner 没有真实运行记录** | `gh auth status`：token scopes = `gist, read:org, repo`（**无 `workflow`**）；`.github/workflows/ci.yml` 本地存在，但被 `.git/info/exclude` 排除，`git ls-files .github` 为空；只有本地 YAML 解析/等价命令；无 run URL。见 [CI_AND_IDE.md](CI_AND_IDE.md)、[TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md) | Phase A「CI 真实跑通」未过；外部无法以 hosted run 相信 281 tests 在干净 runner 成立；PR 无强制门禁 | **P0** | 用户执行 `gh auth refresh -h github.com -s workflow` 并完成浏览器授权 → 推 workflow → 触发/修复 → 把 run URL、runner、结论写入 `CI_AND_IDE.md` / `TRUST_BENCHMARKS.md`；同时确认 `action.yml` 在无本地路径依赖下可用。**验收**：一次真实 hosted run 全绿、`cargo test` ≥281、run 链接入档；失败也如实记录 | **workflow scope 未生效（需用户授权）**；GitHub 网络/账号 |
+| **G-01** ✅ | 托管 CI / 发布证据 | **A2：已关闭（2027-01-01）** | GitHub-hosted `ubuntu-latest` run [53087828484](https://github.com/APImonO/AutoAtlas/actions/runs/53087828484) 全绿：commit db317dc，1m31s；`cargo test` 280/280（27 suites；本机 281 含 1 个 `#[cfg(windows)]`）、release build、analyze/assess/gate 合约、artifact `autoatlas-assessment`（6006 B）均成功。前 3 次失败修复 3 个 Linux-only 问题：evidence 测试 fixture、link NotADirectory 文案、Studio 测试 stdout SIGPIPE。证据见 [CI_AND_IDE.md](CI_AND_IDE.md)、[RESULTS_SUMMARY.md](RESULTS_SUMMARY.md) | Phase A「CI 真实跑通」已过（ubuntu）；外部可引用真实 run URL | **已关闭（P0）** | 后续：Windows/macOS hosted runner、`action.yml` 消费方 / AI-PR Guardian 真实 PR 实测（仍未做，见 G-13 / G-22 邻近项） | 无（ubuntu 部分）；Windows/macOS runner 未跑 |
 | **G-02** | 真实 agent 集成（A5） | **真实 Claude Code / Codex / Gemini CLI 未实测；只有 Node 假 agent** | `Get-Command gemini,claude,codex,opencode` 为空；`tests/rewrite.rs` 29、`tests/auto_prompt.rs` 11、`tests/proof.rs` 13 与 Studio `auto-flow` / rewrite E2E 全用 Node 假 agent；`AUTO_REWRITE.md`、`RESULTS_SUMMARY.md` 多处 ⚠ | 无法证明 `--agent-cmd` 的 stdin / cwd / 退出语义对真实 CLI 有效；真实模型效果/成本无任何证据；核心差异仍只有「假 agent 闭环」 | **P0** | 用户提供真实 CLI 的绝对路径与非交互命令（Gemini CLI / 其他）→ 在临时 fixture 上实跑 `atlas rewrite --agent-cmd …`（必要时写 wrapper 适配 stdin→cwd 改文件）→ 记录 CLI 版本、命令、run.json、attempt 日志、结果/失败样本。**验收**：≥1 条可复现真实 agent run（成功或失败均入档）；不宣称通过率/成本 | **无真实 CLI / 凭据 / 网络；需用户提供命令** |
 
 ### 2.2 P1 —— 近期重要（13 条）

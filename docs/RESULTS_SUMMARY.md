@@ -1,7 +1,7 @@
 # AutoAtlas 成果汇总（main `70374d3` + C Studio UI / Change Proof 提交 · plan v3.0 / v0.3.0-preview）
 
 > 面向用户与新贡献者的执行摘要。对应源码：`main` `70374d3` + C Studio UI / Change Proof 提交（lead 收口 commit 后以新 main 为准）· 更新：2027-01-01 上午（Asia/Shanghai）
-> **2027-01-01 中午增量**：新增 -Lite 轻量安装（约 3.5 MB，浏览器 Studio，无桌面/WebView2）、tlas studio . --open、C 面板渐进 3 步向导、完整双语 Studio UI（中文/English 切换；英文真实 E2E 25/25、UI CJK 残留 0）、可选 -AutoUpdate 每日自动更新（安装器 218 checks / updater 133 checks）、English Edition 文档（README.en.md + docs/en/*）与 [GAP_LIST.md](GAP_LIST.md)（31 条）。Rust tests 仍 **281**。
+> **2027-01-01 中午增量**：新增 `-Lite` 轻量安装（约 3.5 MB，浏览器 Studio，无桌面/WebView2）、`atlas studio . --open`、C 面板渐进 3 步向导、完整双语 Studio UI（中文/English 切换；英文真实 E2E 25/25、UI CJK 残留 0）、可选 `-AutoUpdate` 每日自动更新（安装器 218 checks / updater 133 checks）、English Edition 文档（`README.en.md` + `docs/en/*`）与 [GAP_LIST.md](GAP_LIST.md)（31 条）。Rust tests 仍 **281**。2027-01-01 中午后：GitHub-hosted CI 首次全绿（run 53087828484，`ubuntu-latest`，commit db317dc；280/280 Linux 适用测试 + release build + demo 合约 + artifact；本机 281 含 1 个 `#[cfg(windows)]` 测试）；前 3 次失败修复了 3 个 Linux-only 问题（evidence 测试 fixture、link NotADirectory 文案、Studio 测试 stdout SIGPIPE）。
 > 本文只写**真实已交付、且有测试或本地实测记录**的部分；未做与未验证项集中在 §6。数字来源：[TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)、[studio/README.md](../studio/README.md)、[CHANGE_PROOF.md](CHANGE_PROOF.md) 与本机复跑（见 §3）。
 > 系统结构图：[`assets/autoatlas-architecture.svg`](assets/autoatlas-architecture.svg)（PNG 预览：[`assets/autoatlas-architecture.png`](assets/autoatlas-architecture.png)）。
 
@@ -30,14 +30,14 @@ AutoAtlas 是**语言无关的代码库编译器 / 证据链 / 质量门禁 + ag
 | C 阶段审批式自动化（CLI + Studio UI） | `src/auto_prompt.rs`、`atlas auto-prompt` / `auto-rewrite`；Studio `#auto-section` | **C1/C2**：从证据生成**确定性草稿**（默认只读、无 LLM）；CLI `--write` 只写 `.autoatlas/auto/prompts/<id>.md` + `<id>.json`（带 hash / evidenceHash）；`--apply <ID> --expect-hash <HASH> --yes` 精确匹配且 evidence 未过期才写 active prompt `.autoatlas/prompts/<id>.md`；stale/hash 不符 → exit 2。**C4**：`auto-rewrite --approve ID:HASH` 要 draft hash = active prompt hash = 批准值、evidenceHash 未过期，才调用既有隔离 rewrite；永远隔离、无 in-place / out-of-scope；`--max-attempts` 1..5 默认 2、总时长 ≤3600 默认 900、改文件 ≤200 默认 20；`--run-commands` 仅显式；无批准/失败 exit 2 不启 agent。**Studio（task-41）**：同一后端约束下，证据加载/刷新时自动只读预览 → 显式保存 → 显式 apply → 显式勾选批准并填 agent 命令/上限 → `POST /api/auto/rewrite`；除只读预览外不会自动写盘、apply 或运行。 | [AUTO_PROMPT.md](AUTO_PROMPT.md) |
 | Change Proof MVP | `src/proof.rs`、`atlas proof` / `atlas proof verify` | 只读把一次 rewrite 的 `run.json` + evidence（经 `build_evidence(root, Some(run))`）+ prompt/applied 记录与 artifact sha256 投影为 `autoatlas.change_proof` **schema v1**；`proofHash = sha256(canonical-json(body without proofHash))`；`outcome.verified` 仅当 `run.status=passed`、`finalVerdict ∈ {PASS, PASS_WITH_ADVISORY}`、`policyViolations` / `outOfScopeFiles` 为空、`budget.exceeded=false` 才 true（缺字段 → false + reason；旧 run 缺 before/after → `null` + gap，不伪造）；`atlas proof verify <FILE>`：合法 exit 0 / 篡改或无效 exit 1 / 不可读或用法 exit 2。**自校验（tamper-evident），不是签名、认证、来源证明或重新验证**。 | [CHANGE_PROOF.md](CHANGE_PROOF.md) |
 | MCP / 接入 | `src/mcp.rs`、`src/link.rs`、`desktop/` | stdio MCP **10 工具**（只读 / 受控写；没有执行任意 agent 的工具）；`atlas link` 写 AGENTS.md / CLAUDE.md / Cursor 规则的托管块（不动块外内容）；Tauri 桌面壳（`desktop/`，WebView2）。 | [MCP_TOOLS.md](MCP_TOOLS.md)、[ATLAS_LINK.md](ATLAS_LINK.md)、[DESKTOP_RELEASE.md](DESKTOP_RELEASE.md) |
-| CI / 集成模板 | `.github/workflows/ci.yml`（**本地文件，未上传**）、`action.yml`、`docs/AI_PR_GUARDIAN.md` | 本仓库 CI workflow 与 composite action、AI-PR Guardian 示例、MCP/GitHub Action 集成文档与配置样例。**仅本地 YAML 解析/结构断言，未在 GitHub 托管 runner 跑过**。 | [CI_AND_IDE.md](CI_AND_IDE.md)、[AI_PR_GUARDIAN.md](AI_PR_GUARDIAN.md)、[INTEGRATIONS.md](INTEGRATIONS.md) |
+| CI / 集成模板 | `.github/workflows/ci.yml`、`action.yml`、`docs/AI_PR_GUARDIAN.md` | 本仓库 CI workflow 已上传并在真实 GitHub-hosted `ubuntu-latest` 运行通过：run **53087828484**（2027-01-01，commit db317dc，1m31s；`cargo test` 280/280 Linux 适用 + release build + analyze/assess/gate 合约 + artifact `autoatlas-assessment`）。另有 composite action、AI-PR Guardian 示例与集成文档；**`action.yml` 消费方示例 / AI-PR Guardian 尚未在真实 PR 上实测**。 | [CI_AND_IDE.md](CI_AND_IDE.md)、[AI_PR_GUARDIAN.md](AI_PR_GUARDIAN.md)、[INTEGRATIONS.md](INTEGRATIONS.md) |
 
 ### 计划项速览（plan v3）
 
 | 计划项 | 状态 |
 |---|---|
 | A1（导入置信度 T1-1、集成文档 T1-2、Apache-2.0） | ✅ 已交付 |
-| A2（真实 GitHub hosted CI） | ❌ 未生效：token 缺 `workflow` scope，workflow 仅本地文件 |
+| A2（真实 GitHub hosted CI） | ✅ 已生效：GitHub-hosted `ubuntu-latest` run **53087828484** 全绿（2027-01-01，db317dc，1m31s；280/280 Linux 适用 tests、release build、demo analyze/assess/gate、artifact）。前 3 次失败暴露并修复 3 个 Linux 平台问题。Windows/macOS hosted runner 未跑 |
 | A3（evidence 投影） | ✅ 已交付 |
 | A4（ARCHITECTURE 文档） | ✅ 文档已写；`src/core/` 抽象（`audit_service` 等）**未做**，当前仍由 `src/evidence.rs` 等直接提供 |
 | A5（真实 agent / 用户提供 Gemini CLI） | ❌ 待用户提供；真实 agent 未实测 |

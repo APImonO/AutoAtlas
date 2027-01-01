@@ -85,7 +85,7 @@
 
 - 不能推出“在任意真实仓库零误报/零漏报”；import 级分析不等于完整语义/LSP；7 语言之外未覆盖。
 - 不能推出“对真实 LLM agent 有效”；只测了确定性假 agent。
-- 不能推出“GitHub Actions 工作流可直接运行成功”；Guardian 只本地 YAML 校验 + 文档，**未跑托管 runner**。
+- 不能推出“GitHub Actions 工作流可直接运行成功”在**所有** runner/消费仓库成立：本仓库 CI 已在 GitHub-hosted `ubuntu-latest` 实测通过（run 53087828484，2027-01-01；280/280 Linux 适用 tests + release build + demo 合约 + artifact）；但 `action.yml` 消费方 Action、AI-PR Guardian 示例、Windows/macOS hosted runner、fork PR 策略仍未实测。
 - 不能推出“MCP 兼容所有客户端”；仅原始 stdio 协议测试。
 - 不能推出“安全认证/签名/合规”；未签名、无认证、无强沙箱，无第三方 security audit。
 - 不构成第三方 benchmark/排名；数字为本地测试快照，复现环境与命令见本页。

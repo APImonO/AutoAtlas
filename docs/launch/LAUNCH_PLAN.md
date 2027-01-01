@@ -62,7 +62,7 @@
 
 - **v0.3.0-preview**：Windows x64 预构建；未签名；无安装器/自动更新/单实例；桌面版需传项目路径。
 - **无内置 LLM**：`rewrite` 需自带外部 agent CLI；真实 Claude Code/Codex 等未实测（用 Node 假 agent 测）。
-- **CI/Guardian 未在 GitHub 托管 runner 实测**；源码公开后示例已指向 `APImonO/AutoAtlas@v0.3.0-preview`（若 fork/改名改自己的 `owner/repo@ref`；首次使用先在测试 PR 验证）。
+- **本仓库 CI workflow 已在 GitHub-hosted `ubuntu-latest` 实测通过（run 53087828484）；AI-PR Guardian / `action.yml` 消费方示例仍未在真实 PR 实测**；源码公开后示例已指向 `APImonO/AutoAtlas@v0.3.0-preview`（若 fork/改名改自己的 `owner/repo@ref`；首次使用先在测试 PR 验证）。
 - **MCP 未在真实客户端实测**（仅 raw stdio）。
 - **无强沙箱、无 git/PR 自动化、无 token/成本预算、无 coverage/mutation**；strict 默认 false（兼容旧行为，需显式开启）。
 - **许可证 Apache-2.0**；第三方依赖各自许可；不是法律意见。
