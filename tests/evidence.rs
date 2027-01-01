@@ -533,7 +533,11 @@ fn missing_artifacts_exit_2_with_clear_hints() {
     assert!(err.contains("assessment.json"), "stderr names the missing file: {err}");
     assert!(err.contains("atlas audit") || err.contains("atlas assess"), "stderr hints how to create it: {err}");
 
-    let (_tmp, root) = demo_copy();
+    // Generate a fresh map first: a clean git checkout only contains the tracked
+    // `.autoatlas/quality.yaml` seed (generated artifacts are ignored), so relying on
+    // a pre-existing project.map.json made this test pass only on already-audited
+    // working trees (found by the first GitHub-hosted CI run on Linux).
+    let (_tmp, root) = audited_demo();
     fs::remove_file(root.join(".autoatlas").join("project.map.json")).unwrap();
     let out = atlas(&root, &["evidence", ".", "--json"]);
     assert_exit(&out, 2, "missing project.map.json");
