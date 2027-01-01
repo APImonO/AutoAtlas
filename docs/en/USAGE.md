@@ -91,7 +91,7 @@ atlas studio .                      # do not auto-open a browser: only start the
 ```
 
 - `--open`: after starting the server, opens the default browser (implemented on Windows; macOS uses `open`, Linux uses `xdg-open`, not tested in this preview). If auto-open fails it prints `warning: could not open the default browser ...; open <url> manually` — **open the URL printed in the terminal manually** (default `http://127.0.0.1:4317/`); `--port` changes the port.
-- **`--open` is a flag added in this source refresh and takes effect with the next release's CLI build**; if your binary is an old snapshot (reports `unexpected argument '--open'`), use `atlas studio .` and manually open the `http://127.0.0.1:4317/` it prints.
+- **`--open` is included in the final `f05b15c` preview CLI build** and was verified on Windows (it launched the default browser; the 5 bundled `ui/` files served correctly). If your binary is an old snapshot (reports `unexpected argument '--open'`), use `atlas studio .` and manually open the `http://127.0.0.1:4317/` URL it prints. macOS/Linux auto-open remain untested.
 - The server listens only on loopback `127.0.0.1`; `Ctrl+C` stops it. It uses the `bin\ui\` static assets bundled with the CLI zip: **no source repo, no WebView2**.
 - The browser and desktop editions share the same Studio UI (the capabilities below apply to both).
 
@@ -277,7 +277,7 @@ atlas link . --check        # optional: managed block out of date → exit 1; up
 | Where are generated prompts? | Regular tasks: `.autoatlas/prompts/<ID>.md`; auto-prompt drafts: `.autoatlas/auto/prompts/<ID>.md` + `<ID>.json`. |
 | How do I choose between `-Lite` and the default `full`? | **Lite** is recommended (`-Lite`, about 3.5 MB download): installs only the CLI + bundled `ui\`, uses browser Studio `atlas studio . --open`, needs no WebView2, and the directory has only `bin\` + `install.json`. For a native desktop window / offline desktop app choose default **Full** (about 19.4 MB, adds `studio\` desktop shell and WebView2). After a Full install, rerunning `-Lite` removes the old `studio\`. See [INSTALL.md §2.1](INSTALL.md). |
 | Studio says it cannot find assets? | Confirm `bin\ui\index.html` exists (Lite has only that copy; Full also has `studio\ui\index.html`); when manually extracting do not omit `ui\`; or set `$env:AUTOATLAS_STUDIO_DIR` to a directory containing `index.html`. |
-| `atlas studio . --open` reports `unexpected argument '--open'` / does not open a browser? | `--open` requires a CLI refreshed by the next release (the old snapshot in the current dist may not have it); use `atlas studio .` and manually open the printed `http://127.0.0.1:4317/`; or, if `--open` fails, open the URL printed in the warning manually (`--port` changes the port). |
+| `atlas studio . --open` reports `unexpected argument '--open'` / does not open a browser? | `--open` is in the final `f05b15c` build; only an old snapshot lacks it. Use `atlas studio .` and manually open the printed `http://127.0.0.1:4317/`; or, if `--open` fails, open the URL printed in the warning manually (`--port` changes the port). |
 | How do I enable / disable auto-update? | **Off by default.** At install time add `-AutoUpdate` (e.g. `install.ps1 -Lite -AutoUpdate`; default task `AutoAtlas Auto Update`, daily at 09:00; `-TaskName` / `-TaskTime` can change these); registration failure only warns and the install still succeeds (exit 0). Cancel with `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate` (does not uninstall files). You can also manually run `scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`. See §8 and [docs/en/UPDATES.md](UPDATES.md). |
 | Is auto-update a resident background service / does it show notifications? | No: it is only a daily scheduled task for the **current user, running while signed in** (Windows Task Scheduler). At the scheduled time `update.ps1 -Quiet -NoPath` reads the release feed and, only when a higher version exists, invokes `install.ps1` to update per the original `installMode`; no tray/notifications/progress/resident service; missed times do not catch up; same-origin SHA-256 is not a signature. |
 | Where do I read about install / uninstall / offline verification? | [INSTALL.md](INSTALL.md). |
@@ -291,7 +291,7 @@ atlas evidence [PATH] [--json] [--out <FILE>] [--run <ID>]
 atlas proof [PATH] [--run <ID>] [--json] [--out <FILE>]
 atlas proof verify <FILE> [--json]
 atlas badge [PATH] [--out <FILE>] [--from-json <FILE|->]
-atlas studio [PATH] [--port <PORT>] [--open]             # default 4317; --open needs the next release's refreshed CLI (old snapshots lack it)
+atlas studio [PATH] [--port <PORT>] [--open]             # default 4317; final f05b15c build includes --open (old snapshots may lack it)
 atlas auto-prompt [PATH] [--id <ID>] [--json] [--write]
 atlas auto-prompt [PATH] --apply <ID> --expect-hash <HASH> --yes [--json]
 atlas auto-rewrite [PATH] --approve <ID>:<HASH> [--agent-cmd <SHELL_CMD>] [--max-attempts 2] [--max-total-seconds 900] [--max-changed-files 20] [--run-commands] [--json]
