@@ -40,7 +40,7 @@
 
 > Order: by priority (P0 → P1 → P2 → P3); within the same priority roughly "main line → dependencies". Eight columns per row: ID, Area, Gap, Current status / factual evidence, Impact, Priority, Suggested next step + acceptance criteria, Blockers.
 
-### 2.1 P0 — blocks the main line (2 items)
+### 2.1 P0 — blocks the main line (originally 2; G-01 closed, 1 open)
 
 | ID | Area | Gap | Current status / factual evidence | Impact | Priority | Suggested next step + acceptance criteria | Blockers |
 |---|---|---|---|---|---|---|---|
