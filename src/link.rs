@@ -317,7 +317,17 @@ fn plan_target(root: &Path, rel: &'static str) -> Result<TargetPlan, String> {
     let meta = match fs::metadata(&path) {
         Ok(meta) => Some(meta),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(format!("cannot inspect target: {error}")),
+        Err(error) => {
+            // On Linux a path whose ancestor is a regular file fails with
+            // NotADirectory (os error 20), while Windows reports NotFound and
+            // reaches the ensure_parent_creatable check below. Classify the
+            // parent problem first so both platforms give the same actionable
+            // message instead of a bare "cannot inspect target".
+            if let Err(parent_error) = ensure_parent_creatable(&path) {
+                return Err(parent_error);
+            }
+            return Err(format!("cannot inspect target: {error}"));
+        }
     };
 
     match meta {

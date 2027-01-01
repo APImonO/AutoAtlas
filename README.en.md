@@ -18,10 +18,8 @@
 > Source homepage: <https://github.com/APImonO/AutoAtlas> · Distribution repo: <https://github.com/APImonO/AutoAtlas-releases>
 > Launch/outreach: [docs/launch/LAUNCH_PLAN.md](docs/launch/LAUNCH_PLAN.md) (Chinese) · Trust benchmarks: [docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) (Chinese) · Evidence chain: [docs/EVIDENCE_CHAIN.md](docs/EVIDENCE_CHAIN.md) (Chinese) · Integrations: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) (Chinese) · Architecture: [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md) · Updates: [docs/en/UPDATES.md](docs/en/UPDATES.md) · Gap ledger: [docs/en/GAP_LIST.md](docs/en/GAP_LIST.md) · License: [Apache-2.0](LICENSE)
 
-- Implementation language: **Rust** (per your confirmation after evaluation)
 - 7 language families integrated: **TypeScript / JavaScript, Python, Java / Kotlin, C / C++, Go, Rust, C#**
 - The earlier TypeScript v0.1 prototype is archived under `prototype/ts-v0.1/`, for reference only; it is no longer the main line.
-- Language evaluation: [LANGUAGE_EVALUATION.md](LANGUAGE_EVALUATION.md) (Chinese) (Rust ≈ Go in the first tier; Rust was chosen for this project)
 
 ## Install (Windows x64 preview)
 
@@ -40,14 +38,16 @@ atlas audit .          # current repo → quality verdict (exit 0 pass / 1 block
 atlas studio . --open  # automatically open the default browser at http://127.0.0.1:4317/ (prints the URL on failure)
 ```
 
-- `atlas studio . --open`: starts the browser edition of Atlas Studio using the CLI's bundled `ui\` assets and automatically opens the default browser (`--open` is a new flag in this refreshed build; if auto-open fails or your build does not recognize it yet, the script/terminal prints the URL — open it manually). Change the port: `atlas studio . --open --port 4320`; without `--open` it still only starts the server and prints the address.
+- `atlas studio . --open`: starts the browser edition of Atlas Studio using the CLI's bundled `ui\` assets and automatically opens the default browser (the current `f05b15c` build includes `--open`). If auto-open fails, the terminal prints a warning and the URL so you can open it manually; an old build reports `unexpected argument '--open'` — run `atlas studio .` and open the printed address manually. Change the port: `atlas studio . --open --port 4320`; without `--open` it still only starts the server and prints the address.
 - **The desktop shell is an optional full install**: only without `-Lite` (default full) does it also download and install the CLI + Studio desktop shell (`%LOCALAPPDATA%\AutoAtlas\studio\autoatlas-desktop.exe <project>`, requires the WebView2 Runtime).
-- **Auto-update is off by default (optional opt-in)**: add `-AutoUpdate` at the end of the install command (e.g. `... -Lite -AutoUpdate`); only after installation succeeds and `install.json` is written does it register a daily scheduled task for the **current user** (default **09:00** every day, task name `AutoAtlas Auto Update`; `-TaskName` / `-TaskTime` can change these). Registration failure only produces a warning and the install still succeeds (exit 0); registering does not fetch the feed or update immediately. Cancel with: `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate`. You can also enable/check manually with `scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`. Authoritative details (mechanism, task, limitations, security boundary): [docs/UPDATES.md](docs/UPDATES.md) ([English](docs/en/UPDATES.md)).
+- **Auto-update is off by default (optional opt-in)**: add `-AutoUpdate` at the end of the install command (e.g. `... -Lite -AutoUpdate`); only after installation succeeds and `install.json` is written does it register a daily scheduled task for the **current user** (default **09:00** every day, task name `AutoAtlas Auto Update`; `-TaskName` / `-TaskTime` can change these). Registration failure only produces a warning and the install still succeeds (exit 0); registering does not fetch the feed or update immediately. Cancel with: `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate`. **After `-AutoUpdate` is enabled** that `update.ps1` is copied into the install directory and can be run manually with `-CheckOnly` / `-RegisterAutoUpdate`; without it there is no `update.ps1` in the install directory — run `scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly` from the source/release scripts instead. Authoritative details (mechanism, task, limitations, security boundary): [docs/UPDATES.md](docs/UPDATES.md) ([English](docs/en/UPDATES.md)).
+
+> All paths below are relative to the install root `%LOCALAPPDATA%\AutoAtlas` (change it with `-InstallDir`).
 
 | | **Lite (recommended, `-Lite`)** | **Full (default, without `-Lite`)** |
 |---|---|---|
-| Download size | about **3.5 MB** (CLI zip only, 3.46 MB; contains `atlas.exe` + `ui\` web assets) | about **18.8 MB** (CLI zip 3.46 MB + Studio zip 15.3 MB) |
-| Installed content | `bin\atlas.exe`, `bin\ui\`, LICENSE/README, `install.json` (`installMode:"lite"`); **no** `studio\` desktop components | the CLI above + `studio\autoatlas-desktop.exe`, `WebView2Loader.dll`, `studio\ui\` (`installMode:"full"`) |
+| Download size | about **3.5 MB** (CLI zip only, 3.50 MB; contains `atlas.exe` + 5 `ui\` web asset files) | about **19.4 MB** (CLI zip 3.50 MB + Studio zip 15.9 MB) |
+| Installed content | `bin\atlas.exe`, `bin\LICENSE.txt`, `bin\README.txt`, `bin\ui\` (5 files: `index.html`, `style.css`, `app.js`, `demo-state.js`, `i18n.js`), `install.json` (`installMode:"lite"`); **no** `studio\` desktop components | everything in Lite + `studio\autoatlas-desktop.exe`, `studio\WebView2Loader.dll`, `studio\LICENSE.txt`, `studio\README.txt`, `studio\ui\` (the same 5 files); `install.json` has `installMode:"full"` |
 | Studio | Browser edition: `atlas studio . --open` (modern browser; `--port` changes the port) | Browser edition **or** native desktop window (offline, no address bar) |
 | Extra dependencies | None (no WebView2 / desktop shell needed) | Microsoft Edge WebView2 Runtime |
 | Best for | Most users who only want audit / evidence / badge / browser Studio | A full install with a standalone desktop window |

@@ -18,10 +18,8 @@
 > 源码主页：<https://github.com/APImonO/AutoAtlas> · 分发仓库：<https://github.com/APImonO/AutoAtlas-releases>
 > 发布/宣发：[docs/launch/LAUNCH_PLAN.md](docs/launch/LAUNCH_PLAN.md) · 信任基准：[docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) · 证据链：[docs/EVIDENCE_CHAIN.md](docs/EVIDENCE_CHAIN.md) · 接入：[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) · 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · 自动更新：[docs/UPDATES.md](docs/UPDATES.md) · 空缺清单：[docs/GAP_LIST.md](docs/GAP_LIST.md) · [English](README.en.md) · 许可证：[Apache-2.0](LICENSE)
 
-- 实现语言：**Rust**（按你在评估后的确认）
 - 已接入 7 个语言 family：**TypeScript / JavaScript、Python、Java / Kotlin、C / C++、Go、Rust、C#**
 - 之前的 TypeScript v0.1 原型已归档到 `prototype/ts-v0.1/`，只作参考，不再是主线。
-- 语言评估：[LANGUAGE_EVALUATION.md](LANGUAGE_EVALUATION.md)（Rust ≈ Go 第一梯队；本项目选 Rust）
 
 ## 安装（Windows x64 preview）
 
@@ -40,14 +38,16 @@ atlas audit .          # 当前仓库 → 质量结论（退出码 0 通过 / 1 
 atlas studio . --open  # 自动打开默认浏览器 http://127.0.0.1:4317/（失败时打印 URL）
 ```
 
-- `atlas studio . --open`：启动用 CLI 内置 `ui\` 资源的浏览器版 Atlas Studio，并自动打开默认浏览器（`--open` 是本次刷新构建的新参数；若自动打开失败或你的构建还不认识它，脚本/终端会打印 URL，手动打开即可）。换端口：`atlas studio . --open --port 4320`；不带 `--open` 仍只启动服务并打印地址。
+- `atlas studio . --open`：启动用 CLI 内置 `ui\` 资源的浏览器版 Atlas Studio，并自动打开默认浏览器（当前 f05b15c 构建已包含 `--open`）。自动打开失败时终端会打印 warning 与 URL，可手动打开；旧构建不认识 `--open` 会报 `unexpected argument '--open'`，用 `atlas studio .` 起服务后手动打开打印的地址。换端口：`atlas studio . --open --port 4320`；不带 `--open` 仍只启动服务并打印地址。
 - **桌面壳是可选完整安装**：不带 `-Lite`（默认 full）才同时下载并安装 CLI + Studio 桌面壳（`%LOCALAPPDATA%\AutoAtlas\studio\autoatlas-desktop.exe <项目>`，需要 WebView2 Runtime）。
-- **自动更新默认关闭（可选启用）**：在安装命令末尾加 `-AutoUpdate`（如 `... -Lite -AutoUpdate`），安装成功并写好 `install.json` 后才会登记**当前用户**的每日计划任务（默认每天 **09:00**，任务名 `AutoAtlas Auto Update`；`-TaskName` / `-TaskTime` 可改）。登记失败只会 warning，安装仍算成功（exit 0）；注册不会立刻拉 feed 或更新。取消：`powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate`。也可手动启用/检查：`scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`。权威说明（机制、任务、限制、安全边界）：[docs/UPDATES.md](docs/UPDATES.md)（[English](docs/en/UPDATES.md)）。
+- **自动更新默认关闭（可选启用）**：在安装命令末尾加 `-AutoUpdate`（如 `... -Lite -AutoUpdate`），安装成功并写好 `install.json` 后才会登记**当前用户**的每日计划任务（默认每天 **09:00**，任务名 `AutoAtlas Auto Update`；`-TaskName` / `-TaskTime` 可改）。登记失败只会 warning，安装仍算成功（exit 0）；注册不会立刻拉 feed 或更新。取消：`powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate`。**`-AutoUpdate` 启用后**该 `update.ps1` 会被复制到安装目录，可手动 `-CheckOnly` / `-RegisterAutoUpdate`；未启用时安装目录里没有它——可在源码/发布仓库里运行 `scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`。权威说明（机制、任务、限制、安全边界）：[docs/UPDATES.md](docs/UPDATES.md)（[English](docs/en/UPDATES.md)）。
+
+> 下表与安装路径均相对安装根目录 `%LOCALAPPDATA%\AutoAtlas`（可用 `-InstallDir` 改）。
 
 | | **Lite（推荐，`-Lite`）** | **Full（默认，不带 `-Lite`）** |
 |---|---|---|
 | 下载量 | 约 **3.5 MB**（仅 CLI zip 3.50 MB；内含 `atlas.exe` + `ui\` 网页资源 5 个文件） | 约 **19.4 MB**（CLI zip 3.50 MB + Studio zip 15.9 MB） |
-| 安装内容 | `bin\atlas.exe`、`bin\ui\`、LICENSE/README、`install.json`（`installMode:"lite"`）；**没有** `studio\` 桌面组件 | 上述 CLI + `studio\autoatlas-desktop.exe`、`WebView2Loader.dll`、`studio\ui\`（`installMode:"full"`） |
+| 安装内容 | `bin\atlas.exe`、`bin\LICENSE.txt`、`bin\README.txt`、`bin\ui\`（5 文件：`index.html`、`style.css`、`app.js`、`demo-state.js`、`i18n.js`）、`install.json`（`installMode:"lite"`）；**没有** `studio\` 桌面组件 | Lite 全部内容 + `studio\autoatlas-desktop.exe`、`studio\WebView2Loader.dll`、`studio\LICENSE.txt`、`studio\README.txt`、`studio\ui\`（同上 5 文件）；`install.json` 的 `installMode` 为 `"full"` |
 | Studio | 浏览器版：`atlas studio . --open`（现代浏览器；可 `--port` 换端口） | 浏览器版 **或** 原生桌面窗口（离线、无地址栏） |
 | 额外依赖 | 无（不需要 WebView2 / 桌面壳） | Microsoft Edge WebView2 Runtime |
 | 适合 | 只想 audit / evidence / badge / 浏览器 Studio 的大多数用户 | 想要独立桌面窗口的完整安装 |
