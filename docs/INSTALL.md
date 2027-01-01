@@ -1,6 +1,6 @@
 # 安装 AutoAtlas（Windows x64 preview）
 
-> 适用版本：**v0.3.0-preview**（源码 main `995dc91`，267 tests；2027-01-01 刷新构建，tag 与 GitHub Release 对齐）。
+> 适用版本：**v0.3.0-preview**（源码 main `636a704`，281 tests；2027-01-01 最终刷新构建，tag 与 GitHub Release 对齐）。
 > 相关：[README](../README.md) · [USAGE.md](USAGE.md)（3 分钟上手） · [RESULTS_SUMMARY.md](RESULTS_SUMMARY.md) · [结构图](assets/autoatlas-architecture.svg) · [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)
 
 ## 1. 支持范围与前置条件
@@ -183,7 +183,7 @@ Get-ChildItem "$env:LOCALAPPDATA\AutoAtlas\bin\ui" -Name | Select-Object -First 
   ```powershell
   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-install.ps1 -FromDirectory D:\Project\repository\AutoAtlas-releases\releases\v0.3.0
   ```
-  该脚本**全部用 `-FromDirectory` + `-NoPath`**，不联网、不改 User PATH（仅比较运行前后的 User PATH 值）。覆盖：全新安装、zip 内全部文件（含 `ui\` 静态资源）保留、`bin\ui` / `studio\ui` 布局、`install.json`、幂等重装、篡改 zip、篡改/缺失校验和、缺 zip、`-SkipCli` / `-SkipStudio`、用法错误 exit 2、安装后验证失败回滚、安装后的 `bin\atlas.exe studio` 能启动并对外提供自带 UI（`/api/health` → `ok:true`，`assets:` 指向 `<InstallDir>\bin\ui`）、User PATH 未变、无暂存/备份残留。预期最后一行 `ALL PASS: 90 checks passed`（Windows PowerShell 5.1 + 2027-01-01 带 `ui\` 的刷新 zip 实测）。
+  该脚本**全部用 `-FromDirectory` + `-NoPath`**，不联网、不改 User PATH（仅比较运行前后的 User PATH 值）。覆盖：全新安装、zip 内全部文件（含 `ui\` 静态资源）保留、`bin\ui` / `studio\ui` 布局、`install.json`、幂等重装、篡改 zip、篡改/缺失校验和、缺 zip、`-SkipCli` / `-SkipStudio`、用法错误 exit 2、安装后验证失败回滚、安装后的 `bin\atlas.exe studio` 能启动并对外提供自带 UI（`/api/health` → `ok:true`，`assets:` 指向 `<InstallDir>\bin\ui`）、User PATH 未变、无暂存/备份残留。预期最后一行 `ALL PASS: 90 checks passed`（Windows PowerShell 5.1 + 2027-01-01 最终 `636a704` / 281-test zip 实测）。
 
 ## 8. 从源码构建
 
@@ -192,7 +192,7 @@ Get-ChildItem "$env:LOCALAPPDATA\AutoAtlas\bin\ui" -Name | Select-Object -First 
 ```powershell
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 cargo build --release                                    # → target\release\atlas.exe
-cargo test                                               # 当前 main：267 tests（以本地实跑为准）
+cargo test                                               # 当前 main：281 tests（以本地实跑为准）
 cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\release\autoatlas-desktop.exe（+ WebView2Loader.dll）
 ```
 
@@ -228,7 +228,7 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 | 启动桌面端后它检查的不是我的项目 | 桌面端第一个参数是项目根：`autoatlas-desktop.exe D:\path\to\project`，或设 `AUTOATLAS_PROJECT_ROOT`；未给时默认指向构建机的示例仓库（通常不存在）。 |
 | 端口 4317 被占用 | `atlas studio . --port 4320`（或其它空闲端口），打开对应 URL。 |
 | 下载失败 / 连不上 GitHub | 换网络或走离线：手动下载三个附件到同一目录，再 `install.ps1 -FromDirectory <dir>`。 |
-| 装完后没有 `bin\ui` / `studio\ui`，或缺少 `auto-prompt` / `auto-rewrite` / `evidence` 等命令 | GitHub Release 附件可能滞后于分发仓库（拿到的是旧快照）。从分发仓库取最新的 `SHA256SUMS.txt` + 两个 zip，用 `-FromDirectory` 安装；或等维护者更新 release 附件。不要绕过 SHA-256 校验。 |
+| 装完后没有 `bin\ui` / `studio\ui`，或缺少 `auto-prompt` / `auto-rewrite` / `evidence` / `proof` 等命令，或 Studio 没有自动草稿区（`#auto-section`） | GitHub Release 附件可能滞后于分发仓库（拿到的是旧快照，如 226/267-test 包）。从分发仓库取最新的 `SHA256SUMS.txt` + 两个 zip，用 `-FromDirectory` 安装；或等维护者更新 release 附件。不要绕过 SHA-256 校验。 |
 | `SHA256 mismatch` / `does not list ...` / `missing release asset` | 附件不完整或不是同一批：从同一 release 重新下载 `SHA256SUMS.txt` 与两个 zip。不要绕过校验。 |
 | 重装时旧 exe 被占用 | 关闭正在运行的 `atlas studio` / `autoatlas-desktop.exe` 后重试。安装失败会回滚；残留 `.autoatlas-backup-*` 可在关闭后删除。 |
 | 校验通过但 `--version` 不是预期 / 验证失败 | 脚本 exit 1 并回滚；核对 `-Tag` 与资产是否对应、`install.json.versionOutput`，把完整输出反馈给维护者。 |
@@ -238,7 +238,7 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 - Windows x64 **preview**：仅此平台有预编译包；行为与 CLI 契约可能变化。
 - **未签名**：无 Authenticode 签名，SmartScreen 可能拦截；`SHA256SUMS.txt` 不是签名。
 - **无自动更新 / 无 MSI/NSIS 安装包 / 无系统级安装 / 无单实例 / 无卸载程序**（卸载见 §9）。
-- 默认在线下载路径已实测：从 GitHub Release `v0.3.0-preview` 下载 `SHA256SUMS.txt` + 两个 zip → 校验 → 解压 → 安装 → `atlas --version` 成功（2027-01-01，约 11s，`-NoPath`、临时目录）。**以 GitHub Release 实际附件为准**：若发布页附件滞后于分发仓库（例如缺少 `ui\` 或缺少 `auto-prompt` 等新命令），拿到的就是旧快照；请从分发仓库取新的 `SHA256SUMS.txt` + zip 用 `-FromDirectory` 安装，或等维护者更新附件。
+- 默认在线下载路径已实测：从 GitHub Release `v0.3.0-preview` 下载 `SHA256SUMS.txt` + 两个 zip → 校验 → 解压 → 安装 → `atlas --version` 成功（2027-01-01，约 11s，`-NoPath`、临时目录）。**以 GitHub Release 实际附件为准**：若发布页附件滞后于分发仓库（例如缺少 `ui\`、`atlas proof` 或 Studio 的自动草稿区，或仍是 226/267-test 旧快照），拿到的就是旧包；请从分发仓库取最新 `SHA256SUMS.txt` + zip 用 `-FromDirectory` 安装，或等维护者更新附件。最终 `636a704` / 281-test 包已分别实测：在线默认安装 exit 0（约 10s，得到 CLI sha256 `2290f668…d590c` / Studio `a9946839…f28b0`，`bin\ui`、`studio\ui` 齐全，`atlas --help` 含 `proof` / `auto-prompt` / `auto-rewrite` / `evidence`）；离线 `-FromDirectory` 90 项通过。上传中途若 `SHA256SUMS.txt` 已更新而 zip 尚未传完，脚本会按预期 `SHA256 mismatch` exit 1、不解压、不留安装目录（实测过一次）。
 - 离线 `-FromDirectory` 路径已用刷新后的 release zip（带 `ui\`）实跑 **90 项通过**（含 `bin\ui` / `studio\ui` 与安装后 Studio 启动）。
 - 仅在本机 Windows PowerShell 5.1.26100 实测；脚本避开 PowerShell 7 专有语法，但本机没有 pwsh 7 可实跑。
 - raw 安装脚本 URL 需在脚本推送到源码 `main` 后有效（推送前是 404）。

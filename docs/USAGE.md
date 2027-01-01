@@ -240,6 +240,7 @@ atlas link . --check        # 可选：托管块过期 → exit 1，已最新 �
 - **`gate` 当前没有 `--json`**：机器可读请用 `atlas audit . --json`（`kind: "autoatlas.audit"`）或 `atlas evidence . --json`；门禁判定看 `audit` / `gate` 的退出码。
 - `atlas audit . --json` 的 stdout 是单个 JSON；别把 stderr 混进去。PowerShell 5.1 的 `>` 写 UTF-16LE BOM，`badge --from-json` 可读；其它消费者请用 `atlas evidence . --out <file>`（UTF-8）或自己控制编码。
 - **CI 中不要调用 `auto-rewrite` / `rewrite`**（它们会尝试启动 agent）。CI 也可以只跑 `gate`（可选 `--run-commands` / `--sarif`）。
+- `atlas proof` / `atlas proof verify` 是「把一次已完成的 rewrite run 记录成 proof」与离线自校验工具，**不是新门禁，也不是签名**；门禁仍是 `audit` / `gate`（详见 §3.3.1）。
 - 集成文档与示例 workflow：[docs/CI_AND_IDE.md](CI_AND_IDE.md)、[docs/AI_PR_GUARDIAN.md](AI_PR_GUARDIAN.md)、根目录 [action.yml](../action.yml)。示例 workflow 只做过 YAML/结构断言，**未在 GitHub 托管 runner 实测**。
 
 ## 7. 常见问题 & 命令速查
@@ -255,6 +256,8 @@ atlas link . --check        # 可选：托管块过期 → exit 1，已最新 �
 | `auto-rewrite` 改了原项目吗？ | 不会。永远隔离在 `.autoatlas/runs/<run-id>/workspace`；需要你审阅后自己合并。 |
 | 为什么 `auto-prompt` exit 2？ | 先 `atlas audit .` 生成 artifacts；需要至少一个带文件的 blocking finding；hash/evidence 过期要重新生成并重新审阅；原因看 stderr。 |
 | 怎么知道 run 的结果 / 前后对比？ | `.autoatlas/runs/<id>/run.json`、`summary.md`；`atlas evidence . --run <id>`；Studio 的 run 选择器（只显示真实记录，没有就 "not recorded"）。 |
+| `atlas proof` / `verify` 能当签名或新的验证吗？ | 不能。`proof` 把已记录 rewrite run 投影成 `autoatlas.change_proof`（报告器：成功产出即 exit 0，即使 `outcome.verified=false`）；`verify` 重算 `proofHash` 检查文件自身一致性（合法 0 / 篡改或无效 1 / 不可读或用法 2）。**self-integrity only：不是密码学签名、不是来源/身份证明、不重新验证记录的事实**；也不是新门禁（门禁看 `audit` / `gate`）。见 §3.3.1、[docs/CHANGE_PROOF.md](CHANGE_PROOF.md)。 |
+| Studio 能批准 auto-rewrite 吗？ | 能，但必须显式：`#auto-section` 只读预览 → 保存草稿 → apply（需精确 hash）→ 勾选批准 + 填 agent 命令/上限 → 才运行；不勾选 / 不填不会启动任何 run。无登录/角色/多签，批准不是身份签名；同步长 POST，无进度/取消。见 §3.1.1。 |
 | 如何冻结/查看 baseline？ | `atlas baseline set .` 冻结当前 findings 的 fingerprint；`atlas baseline status .` 查看数量。 |
 | 生成的 prompt 在哪？ | 普通任务：`.autoatlas/prompts/<ID>.md`；auto-prompt 草稿：`.autoatlas/auto/prompts/<ID>.md` + `<ID>.json`。 |
 | Studio 说找不到 assets？ | 确认 `bin\ui\index.html` / `studio\ui\index.html` 存在；手动解压时不要漏 `ui\`；或设 `$env:AUTOATLAS_STUDIO_DIR` 指向含 `index.html` 的目录。 |
@@ -266,6 +269,8 @@ atlas link . --check        # 可选：托管块过期 → exit 1，已最新 �
 atlas audit [PATH] [--json]
 atlas gate [PATH] [--no-baseline] [--quiet] [--run-commands] [--sarif <FILE>]...
 atlas evidence [PATH] [--json] [--out <FILE>] [--run <ID>]
+atlas proof [PATH] [--run <ID>] [--json] [--out <FILE>]
+atlas proof verify <FILE> [--json]
 atlas badge [PATH] [--out <FILE>] [--from-json <FILE|->]
 atlas studio [PATH] [--port <PORT>]                      # 默认 4317
 atlas auto-prompt [PATH] [--id <ID>] [--json] [--write]
@@ -281,11 +286,11 @@ atlas init [PATH] [--force]
 atlas version
 ```
 
-> `atlas --help` / `atlas <cmd> --help` 是最终准绳。若你的二进制里没有 `auto-prompt` / `auto-rewrite` / `evidence`，说明装到的是旧 zip（首版 226-test 构建）；用 [INSTALL.md](INSTALL.md) 的脚本重装为 `v0.3.0-preview` 刷新后的附件。当前源码 main=`995dc91`，267 tests。
+> `atlas --help` / `atlas <cmd> --help` 是最终准绳。若你的二进制里没有 `auto-prompt` / `auto-rewrite` / `evidence` / `proof`（或 Studio 没有 `#auto-section`），说明装到的是旧快照（226-test 首版 / 267-test 01:49 包）；用 [INSTALL.md](INSTALL.md) 的脚本重装 `v0.3.0-preview` 最终刷新附件。当前源码 main=`636a704`，281 tests。GitHub Release 附件若滞后于分发仓库，以分发仓库 `releases/v0.3.0/SHA256SUMS.txt` 为准（用 `-FromDirectory` 从本地目录安装）。
 
 ## 8. 继续读
 
-- 证据链：[docs/EVIDENCE_CHAIN.md](EVIDENCE_CHAIN.md) · Auto Prompt / 审批式 Auto Rewrite：[docs/AUTO_PROMPT.md](AUTO_PROMPT.md) · Trust Guard：[docs/AUTO_REWRITE.md](AUTO_REWRITE.md)
+- 证据链：[docs/EVIDENCE_CHAIN.md](EVIDENCE_CHAIN.md) · Auto Prompt / 审批式 Auto Rewrite：[docs/AUTO_PROMPT.md](AUTO_PROMPT.md) · Trust Guard：[docs/AUTO_REWRITE.md](AUTO_REWRITE.md) · Change Proof：[docs/CHANGE_PROOF.md](CHANGE_PROOF.md)
 - 链接块：[docs/ATLAS_LINK.md](ATLAS_LINK.md) · MCP：[docs/MCP_TOOLS.md](MCP_TOOLS.md) · CI/IDE：[docs/CI_AND_IDE.md](CI_AND_IDE.md)
 - 质量规则：[docs/QUALITY_GATES.md](QUALITY_GATES.md) · 结构策略：[docs/STRUCTURE_POLICY.md](STRUCTURE_POLICY.md) · 架构：[docs/ARCHITECTURE.md](ARCHITECTURE.md)
 - 结果摘要：[docs/RESULTS_SUMMARY.md](RESULTS_SUMMARY.md) · 结构图：[docs/assets/autoatlas-architecture.svg](assets/autoatlas-architecture.svg) · 安装：[INSTALL.md](INSTALL.md)
