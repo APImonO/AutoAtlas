@@ -1,0 +1,79 @@
+# AutoAtlas CI — repository's own build / test / demo pipeline.
+#
+# This workflow runs on pushes / pull requests (and can be dispatched manually).
+# The same atlas commands are verified locally; the hosted run URL is recorded
+# in docs/CI_AND_IDE.md / docs/TRUST_BENCHMARKS.md once available.
+#
+# What it does
+#   1. cargo test                    (all Rust tests)
+#   2. cargo build --release
+#   3. ./target/release/atlas analyze examples/polyglot-demo   -> exit 0
+#   4. ./target/release/atlas assess  examples/polyglot-demo   -> exit 0, verdict BLOCKED
+#   5. ./target/release/atlas gate examples/polyglot-demo --quiet must exit 1
+#      (the demo ships deliberate blockers; this step asserts that contract
+#      instead of expecting the demo gate to pass)
+#   6. upload assessment.sarif / passport.md / assessment.json (if: always())
+#
+# This workflow is AutoAtlas' own CI. To gate *your* repository with the
+# composite action, see the consumer example in docs/CI_AND_IDE.md.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run cargo tests
+        run: cargo test
+
+      - name: Build release CLI
+        run: cargo build --release
+
+      - name: Analyze polyglot demo
+        run: ./target/release/atlas analyze examples/polyglot-demo
+
+      - name: Assess polyglot demo (expected exit 0; verdict BLOCKED)
+        run: ./target/release/atlas assess examples/polyglot-demo
+
+      - name: "Gate polyglot demo (expected exit 1: intentionally BLOCKED)"
+        shell: bash
+        run: |
+          set +e
+          ./target/release/atlas gate examples/polyglot-demo --quiet
+          code=$?
+          set -e
+          echo "atlas gate exit code: $code (expected 1 = BLOCKED for the demo)"
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected examples/polyglot-demo to exit 1 from gate (BLOCKED), got $code"
+            exit 1
+          fi
+
+      - name: Upload AutoAtlas assessment artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoatlas-assessment
+          path: |
+            examples/polyglot-demo/.autoatlas/assessment.sarif
+            examples/polyglot-demo/.autoatlas/passport.md
+            examples/polyglot-demo/.autoatlas/assessment.json
+          if-no-files-found: warn
+          retention-days: 14
