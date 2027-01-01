@@ -28,7 +28,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas
 
 - PowerShell 7 把 `powershell` 换成 `pwsh` 即可。
 - 建议先 `Get-Content "$env:TEMP\install-autoatlas.ps1"` 读一遍再运行；脚本就是仓库里的 [scripts/install.ps1](../scripts/install.ps1)。
-- 该 raw URL 在安装脚本推送到 `main` 之后才有效；若暂时 404，用 §6 的手动 zip 或克隆仓库后直接跑 `scripts\install.ps1`。
+- 该 raw URL 已随 `main` 生效：2027-01-01 实测 `Invoke-WebRequest` 下载成功，所得脚本字节与仓库 `scripts/install.ps1` 一致（23,856 B，sha256 `e80e942d…c5022`）。若 `Invoke-WebRequest` 因网络临时失败可重试，或按 §6 手动 zip / 克隆仓库后直接跑 `scripts\install.ps1`。
 
 默认行为（`-Tag v0.3.0-preview`）：
 
@@ -241,7 +241,7 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 - 默认在线下载路径已实测：从 GitHub Release `v0.3.0-preview` 下载 `SHA256SUMS.txt` + 两个 zip → 校验 → 解压 → 安装 → `atlas --version` 成功（2027-01-01，约 11s，`-NoPath`、临时目录）。**以 GitHub Release 实际附件为准**：若发布页附件滞后于分发仓库（例如缺少 `ui\`、`atlas proof` 或 Studio 的自动草稿区，或仍是 226/267-test 旧快照），拿到的就是旧包；请从分发仓库取最新 `SHA256SUMS.txt` + zip 用 `-FromDirectory` 安装，或等维护者更新附件。最终 `636a704` / 281-test 包已分别实测：在线默认安装 exit 0（约 10s，得到 CLI sha256 `2290f668…d590c` / Studio `a9946839…f28b0`，`bin\ui`、`studio\ui` 齐全，`atlas --help` 含 `proof` / `auto-prompt` / `auto-rewrite` / `evidence`）；离线 `-FromDirectory` 90 项通过。上传中途若 `SHA256SUMS.txt` 已更新而 zip 尚未传完，脚本会按预期 `SHA256 mismatch` exit 1、不解压、不留安装目录（实测过一次）。
 - 离线 `-FromDirectory` 路径已用刷新后的 release zip（带 `ui\`）实跑 **90 项通过**（含 `bin\ui` / `studio\ui` 与安装后 Studio 启动）。
 - 仅在本机 Windows PowerShell 5.1.26100 实测；脚本避开 PowerShell 7 专有语法，但本机没有 pwsh 7 可实跑。
-- raw 安装脚本 URL 需在脚本推送到源码 `main` 后有效（推送前是 404）。
+- raw 安装脚本 URL 已生效：实测 `Invoke-WebRequest` 下载成功（23,856 B，sha256 `e80e942d…c5022`，与仓库脚本字节一致），并用该下载文件以 `-FromDirectory` 安装最终包 exit 0；在线安装（仓库内同一脚本）也在最终包上 exit 0（约 10s）。构建机对 `github.com` / `raw.githubusercontent.com` 的网络偶发抖动，未能把「raw 下载 → 在线安装」作为单条命令连续跑完；两者分别实测成功且脚本文节一致。
 - 使用层面的 preview 限制（真实 LLM C3 未实现、auto-rewrite 需本地 agent 等）见 [USAGE.md](USAGE.md)；Studio 的完整功能与边界见 [studio/README.md](../studio/README.md)、[desktop/README.md](../desktop/README.md)。
 
 ## 12. 相关链接
