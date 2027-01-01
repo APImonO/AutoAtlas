@@ -87,6 +87,23 @@ enum Commands {
         #[arg(long, value_name = "ID")]
         run: Option<String>,
     },
+    /// Build a deterministic Change Proof from a recorded rewrite run, or verify an existing proof file (self-integrity only)
+    Proof {
+        #[command(subcommand)]
+        action: Option<ProofAction>,
+        /// Repository root (default: current directory)
+        #[arg(value_name = "PATH", default_value = ".")]
+        path: PathBuf,
+        /// Run id under .autoatlas/runs/<ID> (default: the newest run by startedAt)
+        #[arg(long, value_name = "ID")]
+        run: Option<String>,
+        /// Emit the Change Proof JSON on stdout
+        #[arg(long)]
+        json: bool,
+        /// Write the pretty-printed Change Proof JSON to this file (parent directories are created); the only write
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
     /// Render a deterministic shields-style SVG verdict badge
     Badge {
         /// Repository to audit (default: current directory); not allowed with --from-json
@@ -273,6 +290,19 @@ enum Commands {
 }
 
 #[derive(Subcommand)]
+enum ProofAction {
+    /// Verify the structure, internal consistency and self-integrity hash of a Change Proof JSON file
+    /// (exit 0 valid, 1 invalid/tampered, 2 unreadable or usage error; read-only; NOT a signature check)
+    Verify {
+        #[arg(value_name = "FILE")]
+        file: PathBuf,
+        /// Emit a machine-readable verification report on stdout
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum BaselineAction {
     /// Freeze current findings as baseline
     Set {
@@ -371,6 +401,20 @@ fn run(cli: Cli) -> Result<i32> {
             // A reporter, not a gate: producing evidence is success (exit 0)
             // regardless of verdict. Input/IO problems bubble up as exit 2.
             Ok(0)
+        }
+        Commands::Proof { action, path, run, json, out } => {
+            // Read-only projection of an existing rewrite run; the only write is the
+            // explicit --out target. `verify` checks proof self-integrity only.
+            match action {
+                Some(ProofAction::Verify { file, json }) => autoatlas::proof::run_verify(&file, json),
+                None => {
+                    let root = resolved(&path);
+                    autoatlas::proof::run_create(
+                        &root,
+                        &autoatlas::proof::ProofOptions { run, json, out },
+                    )
+                }
+            }
         }
         Commands::Badge { path, out, from_json } => {
             let input = match from_json {

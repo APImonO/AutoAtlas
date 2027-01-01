@@ -1,14 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1340" width="100%" font-family="system-ui, sans-serif" role="img" aria-labelledby="atlas-arch-title-glnxo">
-  <title id="atlas-arch-title-glnxo">AutoAtlas 系统结构与数据流：确定性核心、证据链、人工审批的本地修复闭环（main 995dc91）</title>
-  <desc>入口层（CLI / Studio / CI / MCP / Link）→ adapters/analyze/graph → assess/quality/policy → evidence projection → auto-prompt 草稿 → 人工 apply → 显式批准 → rewrite（Trust Guard / 隔离 / 预算）→ 外部 coding agent → isolated verify → before/after 快照 → 回到 evidence。产物 .autoatlas/*；CI 只读，不自动修。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1362" width="100%" font-family="system-ui, sans-serif" role="img" aria-labelledby="atlas-arch-title-6oyma">
+  <title id="atlas-arch-title-6oyma">AutoAtlas 系统结构与数据流：确定性核心、证据链、人工审批的本地修复闭环、Change Proof 自校验（main 70374d3 + C Studio UI / Change Proof 提交）</title>
+  <desc>入口层（CLI / Studio / CI / MCP / Link）→ adapters/analyze/graph → assess/quality/policy → evidence projection → auto-prompt 草稿 → 人工 apply → 显式批准 → rewrite（Trust Guard / 隔离 / 预算）→ 外部 coding agent → isolated verify → before/after 快照 → 回到 evidence。Studio C 面板提供只读预览 → 显式保存 → apply → 显式勾选批准 → 运行。atlas proof 只读投影 run.json + evidence → autoatlas.change_proof；atlas proof verify 只做 sha256 自校验（非签名、非重验）。产物 .autoatlas/*；CI 只读，不自动修。</desc>
   <defs>
-    <marker id="arw-blue-glnxo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#0C447C"/></marker>
-    <marker id="arw-green-glnxo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#085041"/></marker>
-    <marker id="arw-orange-glnxo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#633806"/></marker>
-    <marker id="arw-purple-glnxo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#3C3489"/></marker>
+    <marker id="arw-blue-6oyma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#0C447C"/></marker>
+    <marker id="arw-green-6oyma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#085041"/></marker>
+    <marker id="arw-orange-6oyma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#633806"/></marker>
+    <marker id="arw-purple-6oyma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#3C3489"/></marker>
   </defs>
   <text x="40" y="50" font-size="24" font-weight="700" style="fill:var(--dsw-alias-label-primary,#1F2937)">AutoAtlas 系统结构与数据流</text>
-  <text x="40" y="76" font-size="13" style="fill:var(--dsw-alias-label-primary,#1F2937)">语言无关的代码库编译 · 可信度证据链 · 质量门禁 · agent-agnostic 修复闭环　｜　main 995dc91 · v0.3.0-preview · Apache-2.0</text>
+  <text x="40" y="76" font-size="13" style="fill:var(--dsw-alias-label-primary,#1F2937)">语言无关的代码库编译 · 可信度证据链 · 质量门禁 · agent-agnostic 修复闭环　｜　main 70374d3 + C UI/proof 提交 · v0.3.0-preview · Apache-2.0</text>
   <rect x="40" y="92" width="12" height="12" rx="3" fill="#B5D4F4"/>
   <text x="60" y="104" font-size="12" style="fill:var(--dsw-alias-label-primary,#1F2937)">确定性核心 / 主流程</text>
   <rect x="190.72" y="92" width="12" height="12" rx="3" fill="#9FE1CB"/>
@@ -17,9 +17,9 @@
   <text x="361.44" y="104" font-size="12" style="fill:var(--dsw-alias-label-primary,#1F2937)">人工确认 / 审批 / 人审</text>
   <rect x="504.88" y="92" width="12" height="12" rx="3" fill="#CECBF6"/>
   <text x="524.88" y="104" font-size="12" style="fill:var(--dsw-alias-label-primary,#1F2937)">入口 / 外部工具</text>
-  <line x1="631.6" y1="100" x2="657.6" y2="100" stroke="#0C447C" stroke-width="2" marker-end="url(#arw-blue-glnxo)"/>
+  <line x1="631.6" y1="100" x2="657.6" y2="100" stroke="#0C447C" stroke-width="2" marker-end="url(#arw-blue-6oyma)"/>
   <text x="665.6" y="104" font-size="12" style="fill:var(--dsw-alias-label-primary,#1F2937)">实线 = 同步依赖 / 数据流</text>
-  <line x1="819.04" y1="100" x2="845.04" y2="100" stroke="#3C3489" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arw-purple-glnxo)"/>
+  <line x1="819.04" y1="100" x2="845.04" y2="100" stroke="#3C3489" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arw-purple-6oyma)"/>
   <text x="853.04" y="104" font-size="12" style="fill:var(--dsw-alias-label-primary,#1F2937)">虚线 = 受控外部调用</text>
   <text x="1144" y="104" font-size="12" text-anchor="end" style="fill:var(--dsw-alias-label-primary,#1F2937)">编号 ①–⑩ = 主流程顺序</text>
   <rect x="40" y="128" width="1120" height="108" rx="16" fill="var(--dsw-alias-bg-layer-2,#F6F8FA)" stroke="var(--dsw-alias-border-l1,#D0D7DE)" stroke-width="1"/>
@@ -30,7 +30,7 @@
   <text x="168" y="204" font-size="12" text-anchor="middle" fill="#3C3489">诊断 · 门禁 · 证据 · 修复 · 接入</text>
   <rect x="292" y="162" width="220" height="58" rx="10" fill="#CECBF6" stroke="#AFA9EC" stroke-width="1.2"/>
   <text x="402" y="185" font-size="14" font-weight="700" text-anchor="middle" fill="#3C3489">Studio · Web / Tauri</text>
-  <text x="402" y="204" font-size="12" text-anchor="middle" fill="#3C3489">证据画布 · run 对比 · 人审</text>
+  <text x="402" y="204" font-size="12" text-anchor="middle" fill="#3C3489">画布 · run 对比 · 人审 · 自动草稿</text>
   <rect x="524" y="162" width="216" height="58" rx="10" fill="#CECBF6" stroke="#AFA9EC" stroke-width="1.2"/>
   <text x="632" y="185" font-size="14" font-weight="700" text-anchor="middle" fill="#3C3489">CI / AI-PR Guardian</text>
   <text x="632" y="204" font-size="12" text-anchor="middle" fill="#3C3489">只读 audit · gate · evidence</text>
@@ -54,7 +54,7 @@
   <text x="892" y="346" font-size="12.5" text-anchor="middle" fill="#0C447C">静态规则 · 命令 gates · SARIF 导入 · baseline · strict · coverage</text>
   <text x="892" y="367" font-size="12.5" text-anchor="middle" fill="#0C447C">唯一 verdict 判定 · structure-policy（forbid / allow / lock）· gate exit 0/1/2</text>
   <text x="892" y="388" font-size="12.5" text-anchor="middle" fill="#0C447C">输出 → Assessment · findings · gates · passport.md · assessment.sarif</text>
-  <line x1="560" y1="354" x2="640" y2="354" stroke="#0C447C" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-blue-glnxo)"/>
+  <line x1="560" y1="354" x2="640" y2="354" stroke="#0C447C" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-blue-6oyma)"/>
   <text x="600" y="344" font-size="11.5" text-anchor="middle" style="fill:var(--dsw-alias-label-primary,#1F2937)">评估输入</text>
   <rect x="56" y="446" width="420" height="120" rx="12" fill="#FAC775" stroke="#EF9F27" stroke-width="1.2"/>
   <text x="266" y="473" font-size="15.5" font-weight="700" text-anchor="middle" fill="#633806">review · 人审输入（Studio）</text>
@@ -66,14 +66,14 @@
   <text x="917" y="494" font-size="12.5" text-anchor="middle" fill="#0C447C">只读 · 确定性 · schema v1 · module → finding → evidence</text>
   <text x="917" y="515" font-size="12.5" text-anchor="middle" fill="#0C447C">nodes · evidence · comparisons · gaps · unknowns；缺数据记 gap</text>
   <text x="917" y="536" font-size="12.5" text-anchor="middle" fill="#0C447C">合并 review 字段；消费：Studio / CLI / CI / MCP（不重算）</text>
-  <line x1="476" y1="506" x2="690" y2="506" stroke="#633806" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-orange-glnxo)"/>
+  <line x1="476" y1="506" x2="690" y2="506" stroke="#633806" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-orange-6oyma)"/>
   <text x="583" y="496" font-size="11.5" text-anchor="middle" style="fill:var(--dsw-alias-label-primary,#1F2937)">合并 review · 不改 verdict</text>
-  <line x1="930" y1="410" x2="930" y2="446" stroke="#0C447C" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-blue-glnxo)"/>
+  <line x1="930" y1="410" x2="930" y2="446" stroke="#0C447C" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-blue-6oyma)"/>
   <text x="942" y="433" font-size="11" style="fill:var(--dsw-alias-label-primary,#1F2937)">Assessment · 判定输入</text>
   <text x="56" y="596" font-size="12" style="fill:var(--dsw-alias-label-primary,#1F2937)">落盘 → .autoatlas/project.map.json · dependency.graph.json · assessment.json · assessment.sarif · passport.md</text>
   <text x="56" y="615" font-size="12" style="fill:var(--dsw-alias-label-primary,#1F2937)">注：verdict 只由 assess 判定；evidence / Studio / MCP / CI 不重算。evidence.json 仅 `evidence --out` 才写、可重建；缺数据记 gap / unknowns，不补造。</text>
   <rect x="40" y="656" width="1120" height="344" rx="16" fill="var(--dsw-alias-bg-layer-2,#F6F8FA)" stroke="var(--dsw-alias-border-l1,#D0D7DE)" stroke-width="1"/>
-  <text x="56" y="680" font-size="13" font-weight="600" style="fill:var(--dsw-alias-label-primary,#1F2937)">本地修复闭环 · 仅本地 · 默认关闭 · 显式人工批准（CI 不调用 auto-prompt / auto-rewrite / rewrite / agent）</text>
+  <text x="56" y="680" font-size="13" font-weight="600" style="fill:var(--dsw-alias-label-primary,#1F2937)">本地修复闭环 · 仅本地 · 默认关闭 · 显式人工批准（CLI / Studio C 面板；CI 不调用 auto-prompt / auto-rewrite / rewrite / agent）</text>
   <rect x="860" y="696" width="240" height="116" rx="12" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.2"/>
   <text x="980" y="723" font-size="15.5" font-weight="700" text-anchor="middle" fill="#0C447C">④ auto-prompt 草稿</text>
   <text x="980" y="744" font-size="12.5" text-anchor="middle" fill="#0C447C">确定性 · 无 LLM · 默认只读</text>
@@ -94,15 +94,15 @@
   <text x="177" y="744" font-size="12.5" text-anchor="middle" fill="#0C447C">隔离默认 · 预算：次数/时长/文件数</text>
   <text x="177" y="765" font-size="12.5" text-anchor="middle" fill="#0C447C">保护 policy · baseline · 结构策略</text>
   <text x="177" y="786" font-size="12.5" text-anchor="middle" fill="#0C447C">rewrite / auto-rewrite 共用核心</text>
-  <line x1="860" y1="754" x2="820" y2="754" stroke="#633806" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-orange-glnxo)"/>
+  <line x1="860" y1="754" x2="820" y2="754" stroke="#633806" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-orange-6oyma)"/>
   <text x="840" y="743" font-size="11" text-anchor="middle" style="fill:var(--dsw-alias-label-primary,#1F2937)">审阅</text>
-  <line x1="602" y1="754" x2="562" y2="754" stroke="#633806" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-orange-glnxo)"/>
+  <line x1="602" y1="754" x2="562" y2="754" stroke="#633806" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-orange-6oyma)"/>
   <text x="582" y="743" font-size="11" text-anchor="middle" style="fill:var(--dsw-alias-label-primary,#1F2937)">激活</text>
-  <line x1="338" y1="754" x2="298" y2="754" stroke="#633806" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-orange-glnxo)"/>
+  <line x1="338" y1="754" x2="298" y2="754" stroke="#633806" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-orange-6oyma)"/>
   <text x="318" y="743" font-size="11" text-anchor="middle" style="fill:var(--dsw-alias-label-primary,#1F2937)">启动</text>
-  <line x1="980" y1="566" x2="980" y2="696" stroke="#0C447C" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-blue-glnxo)"/>
+  <line x1="980" y1="566" x2="980" y2="696" stroke="#0C447C" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-blue-6oyma)"/>
   <text x="968" y="646" font-size="11.5" text-anchor="end" style="fill:var(--dsw-alias-label-primary,#1F2937)">仅本地：先生成确定性草稿（默认只读）</text>
-  <line x1="177" y1="812" x2="177" y2="858" stroke="#3C3489" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round" marker-end="url(#arw-purple-glnxo)"/>
+  <line x1="177" y1="812" x2="177" y2="858" stroke="#3C3489" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round" marker-end="url(#arw-purple-6oyma)"/>
   <text x="190" y="845" font-size="11.5" style="fill:var(--dsw-alias-label-primary,#1F2937)">调用用户命令（prompt 经 stdin）</text>
   <rect x="56" y="858" width="312" height="120" rx="12" fill="#CECBF6" stroke="#AFA9EC" stroke-width="1.2"/>
   <text x="212" y="885" font-size="15.5" font-weight="700" text-anchor="middle" fill="#3C3489">⑧ 外部 coding agent</text>
@@ -119,22 +119,23 @@
   <text x="950" y="906" font-size="12.5" text-anchor="middle" fill="#085041">run.json：attempts[].before / after</text>
   <text x="950" y="927" font-size="12.5" text-anchor="middle" fill="#085041">finalVerdict · changedFiles · findings</text>
   <text x="950" y="948" font-size="12.5" text-anchor="middle" fill="#085041">只记真实快照；旧 run 缺失则回退</text>
-  <line x1="368" y1="918" x2="432" y2="918" stroke="#3C3489" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-purple-glnxo)"/>
+  <line x1="368" y1="918" x2="432" y2="918" stroke="#3C3489" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-purple-6oyma)"/>
   <text x="400" y="908" font-size="11" text-anchor="middle" style="fill:var(--dsw-alias-label-primary,#1F2937)">改动产物</text>
-  <line x1="736" y1="918" x2="800" y2="918" stroke="#085041" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-green-glnxo)"/>
+  <line x1="736" y1="918" x2="800" y2="918" stroke="#085041" stroke-width="2" stroke-linecap="round" marker-end="url(#arw-green-6oyma)"/>
   <text x="768" y="908" font-size="11" text-anchor="middle" style="fill:var(--dsw-alias-label-primary,#1F2937)">记录快照</text>
-  <path d="M 1100 918 H 1120 V 566" fill="none" stroke="#085041" stroke-width="2" stroke-linejoin="round" marker-end="url(#arw-green-glnxo)"/>
+  <path d="M 1100 918 H 1120 V 566" fill="none" stroke="#085041" stroke-width="2" stroke-linejoin="round" marker-end="url(#arw-green-6oyma)"/>
   <text x="1108" y="843" font-size="11.5" text-anchor="end" style="fill:var(--dsw-alias-label-primary,#1F2937)">回到 evidence --run：快照 → comparisons</text>
   <rect x="40" y="1024" width="1120" height="124" rx="16" fill="var(--dsw-alias-bg-layer-2,#F6F8FA)" stroke="var(--dsw-alias-border-l1,#D0D7DE)" stroke-width="1"/>
   <text x="56" y="1048" font-size="13" font-weight="600" style="fill:var(--dsw-alias-label-primary,#1F2937)">产物 · .autoatlas/*（磁盘 artifacts 是事实来源；evidence.json 仅 --out 才生成、可重建）</text>
   <text x="56" y="1078" font-size="12" font-family="ui-monospace,SFMono-Regular,Consolas,'Cascadia Mono',monospace" style="fill:var(--dsw-alias-label-primary,#1F2937)">project.map.json · dependency.graph.json · assessment.json · assessment.sarif · passport.md · evidence.json（仅 --out）</text>
   <text x="56" y="1100" font-size="12" font-family="ui-monospace,SFMono-Regular,Consolas,'Cascadia Mono',monospace" style="fill:var(--dsw-alias-label-primary,#1F2937)">runs/&lt;id&gt;/run.json · reviews.json · auto/prompts/&lt;id&gt;.md · prompts/&lt;id&gt;.md</text>
   <text x="56" y="1122" font-size="12" font-family="ui-monospace,SFMono-Regular,Consolas,'Cascadia Mono',monospace" style="fill:var(--dsw-alias-label-primary,#1F2937)">quality.yaml · baseline.json · structure-policy.yaml（后三者受 Trust Guard 保护；reviews.json 只由人审写入）</text>
-  <rect x="40" y="1170" width="1120" height="116" rx="16" fill="var(--dsw-alias-bg-layer-2,#F6F8FA)" stroke="var(--dsw-alias-border-l1,#D0D7DE)" stroke-width="1"/>
-  <text x="56" y="1194" font-size="13" font-weight="600" style="fill:var(--dsw-alias-label-primary,#1F2937)">护栏与诚实边界（main 995dc91）</text>
+  <rect x="40" y="1170" width="1120" height="140" rx="16" fill="var(--dsw-alias-bg-layer-2,#F6F8FA)" stroke="var(--dsw-alias-border-l1,#D0D7DE)" stroke-width="1"/>
+  <text x="56" y="1194" font-size="13" font-weight="600" style="fill:var(--dsw-alias-label-primary,#1F2937)">护栏与诚实边界（main 70374d3 + C UI/proof 提交）</text>
   <text x="56" y="1216" font-size="12.5" style="fill:var(--dsw-alias-label-primary,#1F2937)">▸ CI 边界：CI / AI-PR Guardian 只做确定性 audit · gate · 只读 evidence；不启动 agent、不自动修；auto-rewrite 不属于 CI。</text>
   <text x="56" y="1237" font-size="12.5" style="fill:var(--dsw-alias-label-primary,#1F2937)">▸ 外部 agent：--agent-cmd / ATLAS_AGENT_CMD 由用户提供；未捆绑、无内置 LLM、默认关闭；真实 Claude / Codex / Gemini 未实测。</text>
   <text x="56" y="1258" font-size="12.5" style="fill:var(--dsw-alias-label-primary,#1F2937)">▸ 人工门：apply 需 --expect-hash + --yes；approve 需 ID:HASH 且 draft = active、evidence 未过期；auto-rewrite 永远隔离、无 in-place。</text>
-  <text x="40" y="1314" font-size="11.5" style="fill:var(--dsw-alias-label-primary,#1F2937)">AutoAtlas · Apache-2.0 · Windows x64 preview（未签名、无自动更新）· main 995dc91 · 267 local tests</text>
-  <text x="1160" y="1314" font-size="11.5" text-anchor="end" style="fill:var(--dsw-alias-label-primary,#1F2937)">依据源码模块绘制 · 详见 docs/ARCHITECTURE.md · docs/RESULTS_SUMMARY.md</text>
+  <text x="56" y="1279" font-size="12.5" style="fill:var(--dsw-alias-label-primary,#1F2937)">▸ Change Proof（MVP）：atlas proof 只读投影 → change_proof；atlas proof verify 自校验 sha256 proofHash（非签名、非重验）；verified 仅由 run 记录的 5 个门控字段派生。</text>
+  <text x="40" y="1336" font-size="11.5" style="fill:var(--dsw-alias-label-primary,#1F2937)">AutoAtlas · Apache-2.0 · Windows x64 preview（未签名、无自动更新）· main 70374d3 + C UI/proof · 281 local tests</text>
+  <text x="1160" y="1336" font-size="11.5" text-anchor="end" style="fill:var(--dsw-alias-label-primary,#1F2937)">依据源码模块绘制 · 详见 docs/ARCHITECTURE.md · docs/RESULTS_SUMMARY.md</text>
 </svg>

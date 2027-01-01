@@ -9,7 +9,7 @@
 **当前版本：v0.3.0（Rust 核心 · 7 语言 adapter · Atlas Studio 桌面画布 · 质量深度 · Auto Rewrite 闭环 · SARIF / MCP / CI 模板）**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-267%20passed-brightgreen)](#测试)
+[![Tests](https://img.shields.io/badge/tests-281%20passed-brightgreen)](#测试)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
 
 > **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-256 校验）
@@ -182,6 +182,8 @@ unresolvedImport = pass
 | `atlas rewrite [path] --agent-cmd <cmd> [--task <id>] [--max-attempts 3] [--timeout-secs 600] [--in-place] [--run-commands] [--sarif <file>]... [--allow-out-of-scope] [--max-total-seconds 1800] [--max-changed-files 50] [--id <id>] [--json]` | **Auto Rewrite 闭环**：Gate → Fix Prompt → Agent（stdin）→ 重验 → 反馈重试；默认隔离工作副本，`--in-place` 快照+失败回滚；**Trust Guard**：policy/baseline 防篡改、SCOPE 强制、总时间/改动数预算；`--sarif` 输入快照防 agent 篡改 |
 | `atlas auto-prompt [path] [--id <id>] [--json] [--write]` / `--apply <id> --expect-hash <hash> --yes` | **C1/C2 证据驱动 prompt 草稿**：只读证据生成确定性修复 prompt（无 LLM、不跑 agent）；默认只打印/不写；`--write` 只写 `.autoatlas/auto/prompts/<id>.{md,json}`；`--apply --expect-hash --yes` 才复制到 active `.autoatlas/prompts/<id>.md`（evidence 变更→stale 拒绝） |
 | `atlas auto-rewrite [path] --approve <id>:<hash> --agent-cmd <cmd> ...` | **C4 审批式自动 rewrite**：必须显式 `--approve ID:HASH` 匹配当前草稿与已 apply 的 active prompt；always isolated、不 in-place/out-of-scope、max-attempts 1..5（默认2）、总时长 ≤3600s（默认900）、改文件 ≤200（默认20）；`--run-commands` 才跑命令；失败/无批准 exit2 不启 agent；CI 不应调用 |
+| `atlas proof [path] [--run <id>] [--json] [--out <file>]` | **Change Proof MVP**：只读把一次 rewrite run 的已记录事实写成 `autoatlas.change_proof`（run 状态/verdict/before-after 快照/改动文件/SCOPE/预算/命令/证据 gaps/prompt 与 artifact sha256/limitations）；确定性 `proofHash = sha256(canonical-json(body without proofHash))`；`verified` 仅当五个 recorded 门控全过才 true（缺失 false+reason，不推断）；`--out` 原子写；report 不是 gate（false 仍 exit0）；不改 artifacts、不重跑验证 |
+| `atlas proof verify <file> [--json]` | 离线**自校验** proof 的结构/内部一致性/proofHash：合法 exit0 / 篡改或无效 exit1 / 不可读用法 exit2；**self-integrity only（防无意篡改），不是签名、来源认证或重新执行验证** |
 | `atlas mcp [--root <path>]` | stdio MCP server：项目地图 / 依赖图 / 质量护照 / run gate / 生成任务与修复提示词 |
 | `atlas studio [path] [--port 4317]` | 启动本地 Atlas Studio：JetBrains 风格图形界面（http://127.0.0.1:4317/） |
 | `atlas link [path] [--dry-run] [--check] [--root DIR] [--json]` | **Auto Link CLI**：把托管块写入/更新 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc`（块外逐字节保留、BOM/UTF-16/CRLF 保留、幂等、all-or-nothing；`--check` 有变更 exit 1；`--dry-run` 不写） |
@@ -341,7 +343,7 @@ trait LanguageAdapter {
 
 ---
 
-## R3：Gate truth + 入口一致 + 计划版本 + 文件保存可靠性（2026-12-31；当前全量 267 tests）
+## R3：Gate truth + 入口一致 + 计划版本 + 文件保存可靠性（2026-12-31；当前全量 281 tests）
 
 ### Gate 说真话：`verification.strict`
 
@@ -398,7 +400,7 @@ commands:
 - `atlas link [PATH] [--dry-run | --check] [--root DIR] [--json]`：写/更新 `AGENTS.md`、`CLAUDE.md`、`.cursor/rules/autoatlas.mdc` 的 managed block（`<!-- BEGIN AutoAtlas managed block -->` / END）。
 - 状态 `created / appended / replaced / unchanged`（预览 `would-*`）；块外逐字节保留；保留 UTF-8 BOM、UTF-16 LE/BE BOM、CRLF/LF；新文件 UTF-8 no BOM + LF；幂等；all-or-nothing（任何目标 marker 重复/半截/编码错误 → exit 2 不写任何目标）；`--check` would-change exit 1；`--dry-run` exit 0；`--json` 输出数组。
 - canonical 块 = `examples/harness/AGENTS.atlas.md`（`include_str!` 同一份）；旧的 `scripts/atlas-link.ps1/.sh` 保留；`docs/CI_AND_IDE.md` 已指新 CLI。
-- 测试 `tests/link.rs` 19；当前全量 267；lead 手测：dry-run 3 would-create / no files；写 created 3；check exit0；第二遍 unchanged。文档：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md)。
+- 测试 `tests/link.rs` 19；当前全量 281；lead 手测：dry-run 3 would-create / no files；写 created 3；check exit0；第二遍 unchanged。文档：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md)。
 - **限制**：只写三个固定文件；不支持纯 CR/UTF-32/无 BOM UTF-16/GBK；无锁/并发检测；不装 pre-commit、不改 workflow、不动示例块；未在 Linux/macOS 实机跑。
 
 ---
@@ -461,12 +463,13 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 cargo test
 ```
 
-`cargo test` 共 **267 个测试**全部通过（lib 46 + `tests/adapters_extra.rs` 7 + `tests/audit.rs` 10 + `tests/auto_prompt.rs` 11 + `tests/badge.rs` 14 + `tests/entry_consistency.rs` 10 + `tests/evidence.rs` 14 + `tests/file_safety.rs` 7 + `tests/gate_truth.rs` 10 + `tests/import_confidence.rs` 17 + `tests/link.rs` 19 + `tests/loops.rs` 3 + `tests/mcp_tools.rs` 5 + `tests/pipeline.rs` 4 + `tests/plan_version.rs` 5 + `tests/policy.rs` 15 + `tests/quality.rs` 13 + `tests/review.rs` 3 + `tests/rewrite.rs` 29 + `tests/structure.rs` 4 + `tests/studio.rs` 5 + `tests/studio_evidence.rs` 5 + `tests/studio_file.rs` 4 + `tests/tsconfig_alias.rs` 7）：
+`cargo test` 共 **281 个测试**全部通过（lib 46 + `tests/adapters_extra.rs` 7 + `tests/audit.rs` 10 + `tests/auto_prompt.rs` 11 + `tests/badge.rs` 14 + `tests/entry_consistency.rs` 10 + `tests/evidence.rs` 14 + `tests/file_safety.rs` 7 + `tests/gate_truth.rs` 10 + `tests/import_confidence.rs` 17 + `tests/link.rs` 19 + `tests/loops.rs` 3 + `tests/mcp_tools.rs` 5 + `tests/pipeline.rs` 4 + `tests/plan_version.rs` 5 + `tests/proof.rs` 13 + `tests/policy.rs` 15 + `tests/quality.rs` 13 + `tests/review.rs` 3 + `tests/rewrite.rs` 29 + `tests/structure.rs` 4 + `tests/studio.rs` 5 + `tests/studio_evidence.rs` 6 + `tests/studio_file.rs` 4 + `tests/tsconfig_alias.rs` 7）：
 
-- **证据链投影（A3，2026-12-31）**：`atlas evidence` 只读生成 EvidenceBundle（`schemaVersion:"1"`, `kind:"autoatlas.evidence"`；root → module → finding；`evidence[]`/`gaps[]`/`unknowns[]`）；demo → 25 nodes / 10 evidence / 1 gap；`--run <id>` 支持 attempt 节点与相邻 attempt 序列比较（旧 run 无 before 快照 → 不伪造 diff）；`--out`/`--json`/人读；成功 exit0，坏 artifacts exit2；不修改 artifacts。新 `tests/evidence.rs` 14 + lib 5；全量 267。
-- **证据链画布（B1/B2 + B3 后端，2026-12-31 深夜）**：`GET /api/evidence[?run=]`（same `autoatlas.evidence` v1；Studio 只读加载）+ `GET /api/runs`（最新 run 列表给选择器）；模块节点审计徽标（blocked/advisory/pass/unknown/not_run + finding 数；a11y text/aria）；检查器 **模块 → finding → 证据事件** 原生 button 折叠/展开、全部展开/收起、gaps、空态/错误重试、未记录对比显式提示；新 rewrite run 在 `attempts[].before/after` 记录真实 EvidenceSnapshot（verdict/blocking/advisory/findings 摘要/累计 changedFiles/verificationComplete；旧 run 兼容缺省 None）；`atlas evidence --run` 用真实 before/after → `attempt_before_after` comparison，旧 run 回退 attempt_sequence；不存 patch 文本、不伪造 diff。**B3 UI**：`GET /api/runs` → Studio run 选择器（当前审计/各 run）→ 真实 before/after verdict/blocking/findings/changedFiles 对比（无快照仍 not recorded）；真实 E2E runs-flow 17/17。新 `tests/review.rs` 3 + `tests/rewrite.rs` 29、`tests/evidence.rs` 14、`tests/studio_evidence.rs` 5；全量 **267**。截图 `studio/screenshots/29-node-audit.png`、`30-evidence-chain.png`、`31-run-before-after.png`。
-**B4 人审**：`POST /api/review` + `.autoatlas/reviews.json`（approved/rejected/needs_work/unreviewed + note；独立于 gate artifacts）；evidence nodes 合并 `review`；模块级人审控件（草稿/保存/清除/错误重试/离线不显示）；**只记录、不改 verdict/findings**；坏 reviews.json → `reviews_unreadable` gap；真实 E2E review-flow 28/28、run probe 6/6、stub 18/18；截图 32；新增 tests/review.rs 3 + lib 1 + studio_evidence +1 → **267 tests**。限制：UI 暂无 run 选择器/真实对比展示分支未 E2E；B3 快照仅摘要、无 patch/diff。
+- **证据链投影（A3，2026-12-31）**：`atlas evidence` 只读生成 EvidenceBundle（`schemaVersion:"1"`, `kind:"autoatlas.evidence"`；root → module → finding；`evidence[]`/`gaps[]`/`unknowns[]`）；demo → 25 nodes / 10 evidence / 1 gap；`--run <id>` 支持 attempt 节点与相邻 attempt 序列比较（旧 run 无 before 快照 → 不伪造 diff）；`--out`/`--json`/人读；成功 exit0，坏 artifacts exit2；不修改 artifacts。新 `tests/evidence.rs` 14 + lib 5；全量 281。
+- **证据链画布（B1/B2 + B3 后端，2026-12-31 深夜）**：`GET /api/evidence[?run=]`（same `autoatlas.evidence` v1；Studio 只读加载）+ `GET /api/runs`（最新 run 列表给选择器）；模块节点审计徽标（blocked/advisory/pass/unknown/not_run + finding 数；a11y text/aria）；检查器 **模块 → finding → 证据事件** 原生 button 折叠/展开、全部展开/收起、gaps、空态/错误重试、未记录对比显式提示；新 rewrite run 在 `attempts[].before/after` 记录真实 EvidenceSnapshot（verdict/blocking/advisory/findings 摘要/累计 changedFiles/verificationComplete；旧 run 兼容缺省 None）；`atlas evidence --run` 用真实 before/after → `attempt_before_after` comparison，旧 run 回退 attempt_sequence；不存 patch 文本、不伪造 diff。**B3 UI**：`GET /api/runs` → Studio run 选择器（当前审计/各 run）→ 真实 before/after verdict/blocking/findings/changedFiles 对比（无快照仍 not recorded）；真实 E2E runs-flow 17/17。新 `tests/review.rs` 3 + `tests/rewrite.rs` 29、`tests/evidence.rs` 14、`tests/studio_evidence.rs` 6；全量 **281**。截图 `studio/screenshots/29-node-audit.png`、`30-evidence-chain.png`、`31-run-before-after.png`。
+**B4 人审**：`POST /api/review` + `.autoatlas/reviews.json`（approved/rejected/needs_work/unreviewed + note；独立于 gate artifacts）；evidence nodes 合并 `review`；模块级人审控件（草稿/保存/清除/错误重试/离线不显示）；**只记录、不改 verdict/findings**；坏 reviews.json → `reviews_unreadable` gap；真实 E2E review-flow 28/28、run probe 6/6、stub 18/18；截图 32；新增 tests/review.rs 3 + lib 1 + studio_evidence +1 → **281 tests**。限制：UI 暂无 run 选择器/真实对比展示分支未 E2E；B3 快照仅摘要、无 patch/diff。
 - **C1/C2/C4 证据驱动提示词与审批式 rewrite（2026-12-31 深夜 / 2027-01-01）**：`atlas auto-prompt`（默认只读预览；`--write` 仅草稿；`--apply --expect-hash --yes` 人工确认后激活）；`atlas auto-rewrite --approve ID:HASH`（草稿 hash + active hash + evidence 必须一致，stale/哈希不符/未 apply → exit2 不启 agent；isolated、无 in-place/out-of-scope、有限 attempts/时长/改文件；`--run-commands` 仅显式；CI 禁用）；确定性草稿含 SCOPE/blockers/evidence/gaps；`tests/auto_prompt.rs` 11；未做 C3 外部 LLM 改 prompt；详见 [docs/AUTO_PROMPT.md](docs/AUTO_PROMPT.md)。
+- **C Studio UI + Change Proof MVP（2027-01-01 上午）**：Studio Inspector 新增 `#auto-section`（证据加载后只读预览 `POST /api/auto/draft {write:false}` → 显式保存草稿 → 显式 apply → 显式勾选批准+agent 命令/上限 → `POST /api/auto/rewrite {approve:id:hash,...}`）；真实 E2E auto-flow 22/22（2-file cycle+fake agent，exit0 新 run/前后对比自动出现）、demo 探针 4/4、stub 38/38；截图 33/34；`atlas proof` + `atlas proof verify`：run.json+evidence → `autoatlas.change_proof`（281 tests 中的 13 项 proof 测试）；**自校验不是签名**；`docs/CHANGE_PROOF.md`。
 
 - **导入置信度（T1-1，2026-12-31）**：`src/adapters/mask.rs` 词法掩码（注释/字符串内假 import 不再产生依赖；TS 动态 import/require 为 Medium；代码区 High）；`ImportConfidence` serde 默认 High；`gates.unresolvedImportConfidence: warn|block|off`（默认 warn；仅 High unresolved 走原 block 逻辑）；旧 181 tests 全绿，demo audit 数值不变；限制见 [docs/IMPORT_CONFIDENCE.md](docs/IMPORT_CONFIDENCE.md)。新增 `tests/import_confidence.rs` 17 + mask 单测 28（lib 40）。
 

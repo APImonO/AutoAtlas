@@ -149,6 +149,16 @@ atlas audit . --json | atlas badge --from-json - --out docs/badge.svg
 
 > 记住顺序：**`audit` → `auto-prompt`（看/写草稿）→ `--apply --expect-hash --yes`（激活）→ `--approve ID:HASH`（批准执行）**。少任何一步都不会启动 agent。
 
+#### 3.1.1 在 Studio 里走同一闭环（C UI，推荐新手）
+
+1. `atlas studio .` 打开 Studio，点一个模块（如 `ts/billing`）→ 右侧 Inspector 的 **AI 自动修复（C）** 面板会把证据**只读预览**成确定性草稿（`POST /api/auto/draft {write:false}`；不写盘、不跑 agent）。
+2. 检查 **hash / scope / blockers / gaps / 完整 prompt** → 点「保存草稿」（只写 `.autoatlas/auto/prompts/<id>.*`）→ 点「应用此草稿」（写 active prompt，仍不跑 agent）。
+3. 填写 agent 命令与上限（默认 maxAttempts=2 / maxTotalSeconds=900 / maxChangedFiles=20；runCommands 默认不勾）→ **勾选「我已审阅并批准该 hash」** → 点「批准并运行」。只有这时才 `POST /api/auto/rewrite`，后端再校验 approve hash、active prompt hash 与 evidenceHash 完全一致；任何不一致/过期 → 400 且不启动 agent。
+4. 完成后会自动出现新 run 并选中 → Inspector 里看真实 **before → after** 对比；原项目不改（isolated 副本）。**不会 in-place、不会 out-of-scope、不会自动合并/提 PR；CI 永不调用。**
+5. 证据变了草稿会自动刷新为新的只读预览，旧的 saved/applied/approval 在 UI 清空并要求重新保存/apply/批准（stale）。Studio 不读回磁盘上的旧 saved/applied（reload 后需重新保存/apply）。
+
+> Studio 的 C 面板仅在真实 API evidence 加载后显示；offline/demo 状态没有该面板。真实 E2E：2-file cycle + fake agent 从预览→保存→apply→勾选批准→运行成功，新 run/前后对比自动出现（auto-flow 22/22）；demo 探针 4/4 显示 8 blockers / 5 scope；stub 38/38。
+
 ### 3.2 手动/更宽松的闭环：`atlas rewrite ...`
 
 ```powershell
@@ -165,9 +175,24 @@ atlas rewrite . --agent-cmd "claude -p" --max-attempts 3 --timeout-secs 600
 ### 3.3 未实现 / 限制（诚实标注）
 
 - **C3（用外部 LLM 改写/润色 prompt 本身）未实现**：`auto-prompt` 是确定性草稿（纯字符串拼接；无 LLM、无网络模型、无生成式 API）。
-- 无内置模型、无自动合并/PR 自动化、无 token/成本预算、无强沙箱；Studio 没有 auto-rewrite 审批（`auto-prompt` / `auto-rewrite` 仅 CLI）。
+- 无内置模型、无自动合并/PR 自动化、无 token/成本预算、无强沙箱。Studio 已有 `#auto-section` 同链路（预览→保存→apply→勾选批准→批准并运行；真实 E2E auto-flow 22/22），但它仍是**本地申请制**：无登录/角色/权限/多签，批准不是身份签名；reload 后需重新保存/apply；运行是同步长 POST，无进度/取消。
 - `auto-rewrite` 只接受 `--approve` 强制审批；不要试图在 CI 或无人值守脚本里调用。
 - 真实 LLM agent 的修复效果未在本 release 评测；测试用的是 Node 假 agent。
+
+### 3.3.1 给一次修改开「证据证明」：`atlas proof` / `atlas proof verify`
+
+`atlas proof` 把一次 rewrite run 的**已记录事实**（run 状态、verdict、attempts before/after 快照、changed files/scope/budget、已执行 command_check、gaps、prompt hash 与 artifact sha256）投影为一个 `autoatlas.change_proof` 文件；`atlas proof verify` 离线重算 `proofHash` 并检查内部一致性（防无意篡改）。
+
+```powershell
+atlas proof . --run <RUN_ID> --json --out .autoatlas/change-proof.json
+atlas proof . --json            # 不传 --run 取 startedAt 最新 run
+atlas proof verify .autoatlas/change-proof.json
+# 合法 exit0；篡改/无效 exit1；不可读/用法错误 exit2
+```
+
+- **`verified=true` 只是「已记录的结果满足规则」**：run.status=passed、finalVerdict ∈ {PASS, PASS_WITH_ADVISORY}、policyViolations/outOfScopeFiles 空、budget.exceeded=false；缺一项或未记录 → `false + reason`。它**不代表证据完整、测试真的跑过或代码正确**。
+- **不是签名、不是来源证明、不是重新验证**：没有身份/公钥/时间戳/透明日志；`verify` 只证明 proof 文件内部一致且未变，不重读仓库、不重跑 agent/命令。旧 run 缺 before/after → `null` + gaps，不伪造。
+- 完整 schema / proofHash 算法 / 限制：[docs/CHANGE_PROOF.md](CHANGE_PROOF.md)。
 
 ## 4. 让 coding agent 先读 AutoAtlas：`atlas link .`
 

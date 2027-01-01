@@ -12,6 +12,7 @@ pub mod mcp;
 pub mod model;
 pub mod policy;
 pub mod prompt;
+pub mod proof;
 pub mod quality;
 pub mod review;
 pub mod rewrite;

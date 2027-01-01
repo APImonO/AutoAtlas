@@ -226,6 +226,67 @@ fn review_http_route_persists_but_never_changes_gate_verdict() {
 }
 
 #[test]
+fn auto_routes_preview_write_apply_and_reject_bad_approval() {
+    let tmp = temp_fixture();
+    let root = tmp.path();
+    let (mut child, port) = start_studio(root);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let (s, _) = http_get(port, "/api/state");
+        assert_eq!(s, 200);
+        // preview: read-only, nothing written
+        let (s, body) = http_post(port, "/api/auto/draft", "{}");
+        assert_eq!(s, 200, "{}", body);
+        let v: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["written"], false);
+        let draft = &v["draft"];
+        assert_eq!(draft["kind"], "autoatlas.auto_prompt_draft");
+        let id = draft["id"].as_str().unwrap().to_string();
+        let hash = draft["hash"].as_str().unwrap().to_string();
+        assert_eq!(hash.len(), 64);
+        assert!(draft["blockedFindingCount"].as_u64().unwrap() >= 8);
+        assert!(!root.join(".autoatlas/auto/prompts").join(format!("{}.md", id)).exists());
+        assert!(!root.join(".autoatlas/prompts").join(format!("{}.md", id)).exists());
+        // write: draft only, active prompt untouched
+        let (s, body) = http_post(port, "/api/auto/draft", r#"{"write":true}"#);
+        assert_eq!(s, 200, "{}", body);
+        let v: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["written"], true);
+        assert_eq!(v["draft"]["hash"], hash.as_str());
+        assert!(root.join(".autoatlas/auto/prompts").join(format!("{}.md", id)).exists());
+        assert!(!root.join(".autoatlas/prompts").join(format!("{}.md", id)).exists());
+        // apply requires exact hash; wrong hash -> 400, active not created
+        let wrong = serde_json::json!({"id": id, "hash": "0".repeat(64).as_str()}).to_string();
+        let (s, _) = http_post(port, "/api/auto/apply", &wrong);
+        assert_eq!(s, 400);
+        assert!(!root.join(".autoatlas/prompts").join(format!("{}.md", id)).exists());
+        // apply exact hash -> 200 applied record, active prompt created; no agent
+        let good = serde_json::json!({"id": id, "hash": hash}).to_string();
+        let (s, body) = http_post(port, "/api/auto/apply", &good);
+        assert_eq!(s, 200, "{}", body);
+        let rec: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(rec["kind"], "autoatlas.auto_prompt_applied");
+        assert_eq!(rec["hash"], hash.as_str());
+        assert!(root.join(".autoatlas/prompts").join(format!("{}.md", id)).exists());
+        // auto/rewrite with a bad approval hash is refused before any agent/run is created
+        let bad = serde_json::json!({"approve": format!("{}:{}", id, "f".repeat(64)), "agentCmd": "node -e \"process.exit(0)\"", "maxAttempts": 1}).to_string();
+        let (s, body) = http_post(port, "/api/auto/rewrite", &bad);
+        assert_eq!(s, 400, "{}", body);
+        let e: Value = serde_json::from_str(&body).unwrap();
+        assert!(e["error"].as_str().unwrap().contains("mismatch") || e["error"].as_str().unwrap().contains("approval"));
+        let runs = fs::read_dir(root.join(".autoatlas/runs")).map(|d| d.count()).unwrap_or(0);
+        assert_eq!(runs, 0, "bad approval must not create a run dir");
+        // invalid limits are also refused without starting anything
+        let badlim = serde_json::json!({"approve": format!("{}:{}", id, hash), "agentCmd": "node -e \"process.exit(0)\"", "maxAttempts": 99}).to_string();
+        let (s, _) = http_post(port, "/api/auto/rewrite", &badlim);
+        assert_eq!(s, 400);
+        assert_eq!(fs::read_dir(root.join(".autoatlas/runs")).map(|d| d.count()).unwrap_or(0), 0);
+    }));
+    let _ = child.kill();
+    let _ = child.wait();
+    if let Err(p) = result { std::panic::resume_unwind(p); }
+}
+
+#[test]
 fn runs_summary_lists_newest_first_skips_malformed_and_reports_snapshot_counts() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

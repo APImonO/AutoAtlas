@@ -756,6 +756,13 @@ fn resolve_agent_cmd(cli: Option<&str>) -> Option<String> {
 /// forwarded only when the caller passed it. Return value / stdout is `run_rewrite`'s own
 /// exit code / human summary / `--json` run.json. No auto-approval, no auto-apply, no CI use.
 pub fn run_auto_rewrite(root: &Path, options: &AutoRewriteOptions) -> Result<i32> {
+    run_auto_rewrite_with_id(root, options, None)
+}
+
+/// Same approval-gated flow as [`run_auto_rewrite`], with an optional caller-chosen run id.
+/// Used by Studio so it can return the structured `run.json`/summary of the run it started;
+/// the CLI passes `None`. All approval / stale / active-prompt checks are unchanged.
+pub fn run_auto_rewrite_with_id(root: &Path, options: &AutoRewriteOptions, run_id: Option<&str>) -> Result<i32> {
     let (id, approved_hash) = parse_approval(&options.approve)?;
     validate_auto_rewrite_limits(options)?;
     let agent_cmd = resolve_agent_cmd(options.agent_cmd.as_deref()).ok_or_else(|| {
@@ -812,7 +819,7 @@ pub fn run_auto_rewrite(root: &Path, options: &AutoRewriteOptions) -> Result<i32
         allow_out_of_scope: AUTO_REWRITE_ALLOW_OUT_OF_SCOPE,
         max_total_seconds: options.max_total_seconds,
         max_changed_files: options.max_changed_files,
-        id: None,
+        id: run_id.map(str::to_string),
         json: options.json,
     };
     run_rewrite(root, &rewrite_options)

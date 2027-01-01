@@ -211,6 +211,31 @@ struct ReviewRequest {
     note: Option<String>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct AutoDraftRequest {
+    id: Option<String>,
+    write: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AutoApplyRequest {
+    id: String,
+    hash: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct AutoRewriteRequest {
+    approve: String,
+    agent_cmd: Option<String>,
+    max_attempts: Option<usize>,
+    max_total_seconds: Option<f64>,
+    max_changed_files: Option<usize>,
+    run_commands: bool,
+}
+
 #[derive(Deserialize)]
 struct FileRestoreRequest {
     path: String,
@@ -974,6 +999,89 @@ fn handle_connection(mut stream: TcpStream, root: &Path, studio_dir: &Path) -> R
             match compile_value(root, &req.ops) {
                 Ok(v) => respond_json(&mut stream, 200, &v)?,
                 Err(e) => respond_json(&mut stream, 500, &json!({"error": format!("{:#}", e)}))?,
+            }
+        }
+        ("POST", "/api/auto/draft") => {
+            // C1/C2 Studio: deterministic evidence-driven draft. Default (write=false) is
+            // read-only preview; write=true only persists the draft under .autoatlas/auto/prompts.
+            // Never writes active prompts and never starts an agent.
+            let req: AutoDraftRequest = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(e) => {
+                    return respond_json(&mut stream, 400, &json!({"error": format!("bad request JSON: {}", e)}));
+                }
+            };
+            let result: Result<(Value, bool)> = (|| {
+                let draft = crate::auto_prompt::generate_draft(root, req.id.as_deref())?;
+                if req.write {
+                    crate::auto_prompt::write_draft(root, &draft)?;
+                }
+                Ok((serde_json::to_value(&draft)?, req.write))
+            })();
+            match result {
+                Ok((draft, written)) => respond_json(&mut stream, 200, &json!({"draft": draft, "written": written}))?,
+                Err(e) => respond_json(&mut stream, 400, &json!({"error": format!("{:#}", e)}))?,
+            }
+        }
+        ("POST", "/api/auto/apply") => {
+            // C1: explicit human apply of a reviewed draft hash to the active prompt. This route
+            // itself IS the human confirmation; it never runs an agent.
+            let req: AutoApplyRequest = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(e) => {
+                    return respond_json(&mut stream, 400, &json!({"error": format!("bad request JSON: {}", e)}));
+                }
+            };
+            match crate::auto_prompt::apply_reviewed_draft(root, &req.id, &req.hash) {
+                Ok(record) => respond_json(&mut stream, 200, &serde_json::to_value(&record)?)?,
+                Err(e) => respond_json(&mut stream, 400, &json!({"error": format!("{:#}", e)}))?,
+            }
+        }
+        ("POST", "/api/auto/rewrite") => {
+            // C4 Studio: approval-gated local auto rewrite. The exact draft hash must be supplied
+            // in `approve` and must already match the applied active prompt; validation is done by
+            // auto_prompt::run_auto_rewrite_with_id. Always isolated, bounded, never in-place.
+            let req: AutoRewriteRequest = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(e) => {
+                    return respond_json(&mut stream, 400, &json!({"error": format!("bad request JSON: {}", e)}));
+                }
+            };
+            if REWRITE_RUNNING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+                respond_json(&mut stream, 409, &json!({"error": "a rewrite is already running in this Studio server; wait for it to finish"}))?;
+            } else {
+                let _busy = RewriteBusyGuard;
+                let run_id = new_studio_run_id();
+                let options = crate::auto_prompt::AutoRewriteOptions {
+                    approve: req.approve,
+                    agent_cmd: req.agent_cmd,
+                    max_attempts: req.max_attempts.unwrap_or(crate::auto_prompt::AUTO_REWRITE_DEFAULT_MAX_ATTEMPTS),
+                    max_total_seconds: req.max_total_seconds.unwrap_or(crate::auto_prompt::AUTO_REWRITE_DEFAULT_MAX_TOTAL_SECONDS),
+                    max_changed_files: req.max_changed_files.unwrap_or(crate::auto_prompt::AUTO_REWRITE_DEFAULT_MAX_CHANGED_FILES),
+                    run_commands: req.run_commands,
+                    json: false,
+                };
+                match crate::auto_prompt::run_auto_rewrite_with_id(root, &options, Some(&run_id)) {
+                    Ok(code) => {
+                        let run_dir = root.join(".autoatlas").join("runs").join(&run_id);
+                        let run_value = fs::read_to_string(run_dir.join("run.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+                        match run_value {
+                            Some(run_value) => {
+                                let summary = fs::read_to_string(run_dir.join("summary.md")).unwrap_or_default();
+                                respond_json(&mut stream, 200, &json!({"completed": true, "exitCode": code, "runId": run_id, "run": run_value, "summary": summary}))?;
+                            }
+                            None => {
+                                let msg = format!("auto rewrite finished with exit {} but run.json could not be read", code);
+                                eprintln!("studio auto rewrite: {}", msg);
+                                respond_json(&mut stream, 500, &json!({"error": msg, "exitCode": code, "runId": run_id}))?;
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("studio auto rewrite refused/error: {:#}", e);
+                        respond_json(&mut stream, 400, &json!({"error": format!("{:#}", e), "runId": run_id}))?;
+                    }
+                }
             }
         }
         ("POST", "/api/rewrite") => {
