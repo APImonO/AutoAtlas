@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::time::Duration;
 
 use autoatlas::studio::{evidence_value, runs_summary_value, state_value};
@@ -35,7 +35,11 @@ fn temp_fixture() -> tempfile::TempDir {
     tmp
 }
 
-fn start_studio(root: &Path) -> (Child, u16) {
+// Keep the stdout reader alive for as long as the child runs: dropping it closes
+// the pipe, and the next server `println!` gets SIGPIPE on Unix (default action =
+// terminate). On Windows the process survives and the bug stayed hidden. Found
+// by the first GitHub-hosted Linux CI runs.
+fn start_studio(root: &Path) -> (Child, u16, BufReader<ChildStdout>) {
     let exe = env!("CARGO_BIN_EXE_atlas");
     let mut child = Command::new(exe)
         .args(["studio", root.to_str().unwrap(), "--port", "0"])
@@ -67,7 +71,7 @@ fn start_studio(root: &Path) -> (Child, u16) {
         let _ = child.kill();
         panic!("studio server did not print its listening URL");
     });
-    (child, port)
+    (child, port, reader)
 }
 
 fn http_get(port: u16, path: &str) -> (u16, String) {
@@ -138,7 +142,7 @@ fn evidence_value_projects_demo_modules_and_does_not_rewrite_assessment() {
 fn evidence_http_route_matches_atlas_evidence_and_rejects_unknown_run() {
     let tmp = temp_fixture();
     let root = tmp.path();
-    let (mut child, port) = start_studio(root);
+    let (mut child, port, _stdout) = start_studio(root);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // state first ensures assessment/project.map artifacts exist
         let (s, _) = http_get(port, "/api/state");
@@ -186,7 +190,7 @@ fn http_post(port: u16, path: &str, body: &str) -> (u16, String) {
 fn review_http_route_persists_but_never_changes_gate_verdict() {
     let tmp = temp_fixture();
     let root = tmp.path();
-    let (mut child, port) = start_studio(root);
+    let (mut child, port, _stdout) = start_studio(root);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let (s, _) = http_get(port, "/api/state");
         assert_eq!(s, 200);
@@ -229,7 +233,7 @@ fn review_http_route_persists_but_never_changes_gate_verdict() {
 fn auto_routes_preview_write_apply_and_reject_bad_approval() {
     let tmp = temp_fixture();
     let root = tmp.path();
-    let (mut child, port) = start_studio(root);
+    let (mut child, port, _stdout) = start_studio(root);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let (s, _) = http_get(port, "/api/state");
         assert_eq!(s, 200);
