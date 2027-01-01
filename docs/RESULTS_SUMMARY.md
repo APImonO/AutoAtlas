@@ -1,6 +1,7 @@
 # AutoAtlas 成果汇总（main `70374d3` + C Studio UI / Change Proof 提交 · plan v3.0 / v0.3.0-preview）
 
 > 面向用户与新贡献者的执行摘要。对应源码：`main` `70374d3` + C Studio UI / Change Proof 提交（lead 收口 commit 后以新 main 为准）· 更新：2027-01-01 上午（Asia/Shanghai）
+> **2027-01-01 中午增量**：新增 -Lite 轻量安装（约 3.5 MB，浏览器 Studio，无桌面/WebView2）、tlas studio . --open、C 面板渐进 3 步向导、完整双语 Studio UI（中文/English 切换；英文真实 E2E 25/25、UI CJK 残留 0）、可选 -AutoUpdate 每日自动更新（安装器 218 checks / updater 133 checks）、English Edition 文档（README.en.md + docs/en/*）与 [GAP_LIST.md](GAP_LIST.md)（31 条）。Rust tests 仍 **281**。
 > 本文只写**真实已交付、且有测试或本地实测记录**的部分；未做与未验证项集中在 §6。数字来源：[TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)、[studio/README.md](../studio/README.md)、[CHANGE_PROOF.md](CHANGE_PROOF.md) 与本机复跑（见 §3）。
 > 系统结构图：[`assets/autoatlas-architecture.svg`](assets/autoatlas-architecture.svg)（PNG 预览：[`assets/autoatlas-architecture.png`](assets/autoatlas-architecture.png)）。
 
@@ -14,7 +15,7 @@ AutoAtlas 是**语言无关的代码库编译器 / 证据链 / 质量门禁 + ag
 - **CI 只做确定性验证**（`audit` / `gate` / 只读 `evidence`）；不启 agent、不自动修。
 - **本地自动改写默认关闭**，必须显式人工批准：CLI 为 `--apply --expect-hash … --yes` → `auto-rewrite --approve ID:HASH`；Studio C 面板为只读预览 → 显式保存 → 显式 apply → 显式勾选批准 → 运行（任何一步都不自动执行）。
 - **Change Proof（MVP）**：`atlas proof` 只读投影 run.json + evidence → `atlas proof verify` 仅校验结构 / 内部一致性 / `proofHash`（sha256 自校验；**非签名、非来源证明、非重新验证**）。
-- 许可 **Apache-2.0**；交付形态 **Windows x64 preview**（CLI `atlas` + Studio Web/Tauri 桌面；未签名、无自动更新）。
+- 许可 **Apache-2.0**；交付形态 **Windows x64 preview**（CLI `atlas` + Studio Web/Tauri 桌面；未签名；自动更新默认关闭（可选 `-AutoUpdate` 每日任务））。
 - 版本：`v0.3.0-preview`（`Cargo.toml` / `atlas --version` = `0.3.0`）。
 
 ## 2. 已交付模块（按层）
@@ -104,7 +105,7 @@ cargo run -- evidence examples/polyglot-demo --json
 ## 4. 版本与发布
 
 - **源码**：GitHub `APImonO/AutoAtlas`，`main` = `70374d3` + C Studio UI / Change Proof 提交（lead 收口后以新 main 为准）；许可 Apache-2.0（`LICENSE` + `Cargo.toml`）。
-- **分发**：`APImonO/AutoAtlas-releases`。当前交付形态 **Windows x64 preview**（CLI + Studio 桌面 zip；均含 bundled `ui/`）：**未签名、无自动更新、无 MSI/NSIS 安装器**；提供 **`scripts/install.ps1` 一键安装**（SHA-256 校验、staging/回滚、可选 User PATH；未签名 preview）。
+- **分发**：`APImonO/AutoAtlas-releases`。当前交付形态 **Windows x64 preview**（CLI + Studio 桌面 zip；均含 bundled `ui/`）：**未签名；自动更新默认关闭（可选 `-AutoUpdate` 每日任务）、无 MSI/NSIS 安装器**；提供 **`scripts/install.ps1` 一键安装**（SHA-256 校验、staging/回滚、可选 User PATH；未签名 preview）。
 - **release 资产状态**：已刷新到当前 **281-test** 源码 `636a704`（含 C Studio UI 与 Change Proof MVP）：v0.3.0-preview 的 CLI zip 3,461,188 B / sha256 `2290f668…c7d590c`，Studio zip 15,303,114 B / sha256 `a9946839…bf28b0`，均含 bundled `ui/`；GitHub Release 5 个附件已更新（两个 zip + SHA256SUMS/manifest/RELEASE_NOTES）。**最终以 GitHub Release 当前资产与 `manifest.json` / `SHA256SUMS.txt` 为准**；本文件不硬编码易过期的 hash 或旧测试数。下载后先核对校验值，再以 `atlas.exe --version` / `atlas audit` 确认可运行。
 - 安装/校验/桌面使用说明见 [README.md](../README.md)、[INSTALL.md](INSTALL.md)、[USAGE.md](USAGE.md)、[INTEGRATIONS.md](INTEGRATIONS.md)、[DESKTOP_RELEASE.md](DESKTOP_RELEASE.md)。
 
@@ -127,7 +128,7 @@ cargo run -- evidence examples/polyglot-demo --json
 | **Change Proof MVP 的限制** | **只是文件自校验（tamper-evident），不是签名 / 身份 / 来源证明 / 重新验证**：`proofHash` 是无密钥 sha256，能改文件的人可重算；`verify` 只读该 proof 文件，不访问仓库、不核对 artifacts 与磁盘现状、不重跑 agent/命令/assess。`verified=true` 不代表证据完整、正确或安全（旧 run 缺快照仍可 `verified=true`，缺口由 gaps/flags 表达）。快照只有摘要（verdict / counts / finding 摘要 / changedFiles / verificationComplete），无 patch / 源码 / prompt 正文 / agent 日志；`commands` 来自当前 assessment 的 `executedChecks`，不是逐 attempt 运行日志；仅 CLI + JSON，无 Studio 面板 / PDF / 徽章 / PR 评论；无外部独立验证器 / 签名 / 透明日志。 |
 | **B5：`studio/app.js` 抽离** | **未做**。`studio/app.js` 仍是单文件（约 363 KiB / 372,087 字节），证据链 / 人审 / C 面板逻辑只是文件内的命名空间与分区，未拆成独立模块。 |
 | **A2：托管 CI** | **未生效**。`.github/workflows/ci.yml` 只是本地文件（且被本机 `.git/info/exclude` 排除、未推送到 GitHub）；token 缺 `workflow` scope；**没有 GitHub-hosted runner 的真实运行记录**。本地仅 YAML 解析 + 结构断言 + 本地执行等价命令。 |
-| **release 与源码同步** | 已同步到 281-test / 636a704（含 C Studio UI 与 Change Proof MVP）；以 GitHub Release / manifest 为准。release 是 Windows x64 preview，**未签名、无自动更新、无 MSI/NSIS / 单实例**；提供 `scripts/install.ps1` 一键安装（User PATH 可选用 `-NoPath` 跳过）。 |
+| **release 与源码同步** | 已同步到 281-test / 636a704（含 C Studio UI 与 Change Proof MVP）；以 GitHub Release / manifest 为准。release 是 Windows x64 preview，**未签名；自动更新默认关闭（可选 `-AutoUpdate` 每日任务）、无 MSI/NSIS / 单实例**；提供 `scripts/install.ps1` 一键安装（User PATH 可选用 `-NoPath` 跳过）。 |
 | **真实 coding agent** | **未实测** Claude Code / Codex / Gemini CLI 等；`rewrite` / `auto-rewrite` 及 `auto-flow` 的测试由 **Node 假 agent** 驱动。不能据此宣称对真实 LLM 有效；成本/token 未度量。 |
 | **MCP** | 仅用原始 stdio JSON-RPC 测了 10 工具；**未在真实 Claude Code / Cursor 等 MCP 客户端实测**；无 auth；无执行任意 agent 的工具。 |
 | **Studio UI 覆盖面** | E2E 仅在 Chromium（headless Edge）1280×800 / 1280×1000（B1–B4）/ 1280×1860（C 面板）视口 + 真实 HTTP 上验证；无其他浏览器/宽度矩阵；无多用户/身份/权限。 |

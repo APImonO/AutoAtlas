@@ -1,5 +1,7 @@
 # AutoAtlas
 
+[English](README.en.md)
+
 > **AI 改代码的信任层 · 语言无关的代码库编译器。**
 >
 > 把任意语言的代码库编译成依赖图、质量护照（Quality Passport）与可执行的门禁；AI 或人改的代码，都先**有图可依，有据可查**。
@@ -14,7 +16,7 @@
 
 > **下载 Windows 预览版**：[AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases)（CLI + Studio 桌面 zip、SHA-256 校验）
 > 源码主页：<https://github.com/APImonO/AutoAtlas> · 分发仓库：<https://github.com/APImonO/AutoAtlas-releases>
-> 发布/宣发：[docs/launch/LAUNCH_PLAN.md](docs/launch/LAUNCH_PLAN.md) · 信任基准：[docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) · 证据链：[docs/EVIDENCE_CHAIN.md](docs/EVIDENCE_CHAIN.md) · 接入：[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) · 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · 许可证：[Apache-2.0](LICENSE)
+> 发布/宣发：[docs/launch/LAUNCH_PLAN.md](docs/launch/LAUNCH_PLAN.md) · 信任基准：[docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) · 证据链：[docs/EVIDENCE_CHAIN.md](docs/EVIDENCE_CHAIN.md) · 接入：[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) · 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · 自动更新：[docs/UPDATES.md](docs/UPDATES.md) · 空缺清单：[docs/GAP_LIST.md](docs/GAP_LIST.md) · [English](README.en.md) · 许可证：[Apache-2.0](LICENSE)
 
 - 实现语言：**Rust**（按你在评估后的确认）
 - 已接入 7 个语言 family：**TypeScript / JavaScript、Python、Java / Kotlin、C / C++、Go、Rust、C#**
@@ -23,11 +25,11 @@
 
 ## 安装（Windows x64 preview）
 
-不想从源码构建？用一键安装脚本（Windows PowerShell 5.1 / PowerShell 7，无需管理员）：下载 → 按 release 的 `SHA256SUMS.txt` 校验 SHA-256 → 校验通过才解压；默认装到 `%LOCALAPPDATA%\AutoAtlas`，并把 `bin` 追加到**用户 PATH**。**不要把远端脚本管道给 `iex`**，先存成文件再运行：
+**推荐：轻量安装（约 3.5 MB 下载，只装 CLI + 内置的浏览器 Studio；无需桌面壳、无需 WebView2）**。Windows PowerShell 5.1 / PowerShell 7，无需管理员：下载 → 按 release 的 `SHA256SUMS.txt` 校验 SHA-256 → 校验通过才解压；装到 `%LOCALAPPDATA%\AutoAtlas`，并把 `bin` 追加到**用户 PATH**。**不要把远端脚本管道给 `iex`**，先存成文件再运行：
 
 ```powershell
 Invoke-WebRequest -Uri "https://raw.githubusercontent.com/APImonO/AutoAtlas/main/scripts/install.ps1" -OutFile "$env:TEMP\install-autoatlas.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1" -Lite
 ```
 
 安装完成后开一个**新终端**（让 User PATH 生效）：
@@ -35,14 +37,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas
 ```powershell
 atlas --version        # atlas 0.3.0
 atlas audit .          # 当前仓库 → 质量结论（退出码 0 通过 / 1 阻断 / 2 错误）
-atlas studio .         # 浏览器打开 http://127.0.0.1:4317/
+atlas studio . --open  # 自动打开默认浏览器 http://127.0.0.1:4317/（失败时打印 URL）
 ```
 
-- 布局：`%LOCALAPPDATA%\AutoAtlas\bin\atlas.exe`、`...\studio\autoatlas-desktop.exe`（+ `WebView2Loader.dll`）与 `install.json`；脚本参数 `-Tag`、`-InstallDir`、`-NoPath`、`-FromDirectory`（离线，仍强制 SHA-256）、`-SkipCli` / `-SkipStudio`。
+- `atlas studio . --open`：启动用 CLI 内置 `ui\` 资源的浏览器版 Atlas Studio，并自动打开默认浏览器（`--open` 是本次刷新构建的新参数；若自动打开失败或你的构建还不认识它，脚本/终端会打印 URL，手动打开即可）。换端口：`atlas studio . --open --port 4320`；不带 `--open` 仍只启动服务并打印地址。
+- **桌面壳是可选完整安装**：不带 `-Lite`（默认 full）才同时下载并安装 CLI + Studio 桌面壳（`%LOCALAPPDATA%\AutoAtlas\studio\autoatlas-desktop.exe <项目>`，需要 WebView2 Runtime）。
+- **自动更新默认关闭（可选启用）**：在安装命令末尾加 `-AutoUpdate`（如 `... -Lite -AutoUpdate`），安装成功并写好 `install.json` 后才会登记**当前用户**的每日计划任务（默认每天 **09:00**，任务名 `AutoAtlas Auto Update`；`-TaskName` / `-TaskTime` 可改）。登记失败只会 warning，安装仍算成功（exit 0）；注册不会立刻拉 feed 或更新。取消：`powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate`。也可手动启用/检查：`scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`。权威说明（机制、任务、限制、安全边界）：[docs/UPDATES.md](docs/UPDATES.md)（[English](docs/en/UPDATES.md)）。
+
+| | **Lite（推荐，`-Lite`）** | **Full（默认，不带 `-Lite`）** |
+|---|---|---|
+| 下载量 | 约 **3.5 MB**（仅 CLI zip 3.46 MB；内含 `atlas.exe` + `ui\` 网页资源） | 约 **18.8 MB**（CLI zip 3.46 MB + Studio zip 15.3 MB） |
+| 安装内容 | `bin\atlas.exe`、`bin\ui\`、LICENSE/README、`install.json`（`installMode:"lite"`）；**没有** `studio\` 桌面组件 | 上述 CLI + `studio\autoatlas-desktop.exe`、`WebView2Loader.dll`、`studio\ui\`（`installMode:"full"`） |
+| Studio | 浏览器版：`atlas studio . --open`（现代浏览器；可 `--port` 换端口） | 浏览器版 **或** 原生桌面窗口（离线、无地址栏） |
+| 额外依赖 | 无（不需要 WebView2 / 桌面壳） | Microsoft Edge WebView2 Runtime |
+| 适合 | 只想 audit / evidence / badge / 浏览器 Studio 的大多数用户 | 想要独立桌面窗口的完整安装 |
+
+- 脚本参数：`-Lite`、`-Tag`、`-InstallDir`、`-NoPath`、`-FromDirectory`（离线，仍强制 SHA-256）、`-SkipCli` / `-SkipStudio`（`-Lite` 与 `-SkipCli` 互斥）。`install.json` 的 `installMode` 记录 `lite` / `full`。
+- 已装 full 后想换 Lite：直接重跑带 `-Lite` 的命令——只取 CLI zip 并保留其 `ui\`，新版 CLI 校验通过后移除旧的 `studio\` 桌面组件，`install.json` 改写为 `"lite"`。
 - 安装 / 手动 zip / 源码构建 / 升级卸载 / 故障排查：[docs/INSTALL.md](docs/INSTALL.md)
-- 3 分钟任务导向上手（audit → evidence → badge、Studio、AI 修复审批流、`link`、MCP、CI）：[docs/USAGE.md](docs/USAGE.md)
+- 3 分钟任务导向上手（audit → evidence → badge、Studio、AI 修复审批流、`proof`、`link`、MCP、CI）：[docs/USAGE.md](docs/USAGE.md)
 - 结果与验证摘要：[docs/RESULTS_SUMMARY.md](docs/RESULTS_SUMMARY.md) ｜ 结构图：[docs/assets/autoatlas-architecture.svg](docs/assets/autoatlas-architecture.svg)
-- 限制：Windows x64 **preview**；二进制未签名（SmartScreen 可能提示）、暂无自动更新。安装脚本只信任同一 release 的 `SHA256SUMS.txt`；校验失败不会解压，也不会动已有安装。
+- 限制：Windows x64 **preview**；二进制未签名（SmartScreen 可能提示）。**自动更新默认关闭**：仅显式 `-AutoUpdate`（或手动 `scripts/update.ps1 -RegisterAutoUpdate`）才登记当前用户每日任务（默认 09:00，任务名 `AutoAtlas Auto Update`；仅登录时运行；无后台服务/托盘、无系统级安装、无签名）；登记失败只 warning、不回滚安装。更新器只做同源 SHA-256 校验，不是签名。详见 [docs/UPDATES.md](docs/UPDATES.md)（[English](docs/en/UPDATES.md)）。安装脚本只信任同一 release 的 `SHA256SUMS.txt`；校验失败不会解压，也不会动已有安装。`--open` 自动打开浏览器在 Windows 已实现（Windows 默认浏览器；macOS/Linux 走 `open` / `xdg-open` 但本 preview 未实测）；失败时手动打开打印的 URL。
 
 ---
 
@@ -137,7 +152,7 @@ cargo run --manifest-path desktop/Cargo.toml -- examples/polyglot-demo
 - **小浮窗可拖**：全部 dialog（重命名 / 提取 / 帮助 / 未保存 / 关于）与快速打开面板都可用顶部拖动、视口内 clamp、双击复位，不劫持输入/按钮。
 - 桌面端详细：[desktop/README.md](desktop/README.md) ｜ UI 操作/快捷键/API：[studio/README.md](studio/README.md) ｜ **全项目完善总计划：[PROJECT_MASTER_PLAN.md](PROJECT_MASTER_PLAN.md)** ｜ 核心空缺清单：[CORE_GAP_AND_COMPLETION_PLAN.md](CORE_GAP_AND_COMPLETION_PLAN.md) ｜ 长期全量台账：[docs/GAP_ANALYSIS_AND_PLAN.md](docs/GAP_ANALYSIS_AND_PLAN.md)。
 
-**当前桌面/编辑器的边界**：还没有 Windows 安装包/签名/自动更新/单实例；桌面 release 未单独构建（debug 已实测）；没有原生“打开文件夹/最近项目”对话框（启动时用 CLI 参数或 `AUTOATLAS_PROJECT_ROOT` 指定根）；编辑器是轻量 textarea（无语法高亮/多光标/查找替换；保存冲突已做 hash+409 对话框，但无 watcher/自动重读/自动保存草稿/崩溃恢复/三方合并）；浮窗位置仅当前会话保存；本地 API 已加 Host/Origin/JSON/4MB 体限制，但尚无 token 鉴权。
+**当前桌面/编辑器的边界**：还没有 MSI/NSIS 安装包 / 代码签名 / 默认开启的自动更新 / 单实例；自动更新为**可选**的当前用户每日计划任务（`install.ps1 -AutoUpdate` 或 `scripts/update.ps1 -RegisterAutoUpdate`，默认关闭，见 [docs/UPDATES.md](docs/UPDATES.md)），不是桌面端内建的 Tauri updater；桌面 release 未单独构建（debug 已实测）；没有原生“打开文件夹/最近项目”对话框（启动时用 CLI 参数或 `AUTOATLAS_PROJECT_ROOT` 指定根）；编辑器是轻量 textarea（无语法高亮/多光标/查找替换；保存冲突已做 hash+409 对话框，但无 watcher/自动重读/自动保存草稿/崩溃恢复/三方合并）；浮窗位置仅当前会话保存；本地 API 已加 Host/Origin/JSON/4MB 体限制，但尚无 token 鉴权。
 
 演示仓库（同一个仓库里同时有 TS、Python、Java/Kotlin、C++）：
 
@@ -565,7 +580,7 @@ AutoAtlas/
 
 ## 下一步（按依赖顺序）
 
-0. **桌面端加固**：安装包 / 签名 / 自动更新 / 单实例；原生打开文件夹 / 最近项目；本地 API token 鉴权；编辑器搜索替换 / 高亮 / 多光标。
+0. **桌面端加固**：安装包 / 签名 / 桌面端内建更新（Tauri updater；当前仅有可选的脚本级每日任务，见 [docs/UPDATES.md](docs/UPDATES.md)）/ 单实例；原生打开文件夹 / 最近项目；本地 API token 鉴权；编辑器搜索替换 / 高亮 / 多光标。
 1. **CI / Harness 实测**：把 GitHub Action 模板在真实仓库跑一次；PR 行内注释 / required check / GitLab；在具体 harness 客户端验证 `atlas mcp` 并补 LSP / VS Code 扩展。
 2. **质量内建**：coverage / mutation、Semgrep / Gitleaks / OSV 适配（当前已支持外部命令 gates + 导入外部 SARIF）。
 3. **语义升级**：LSP / tree-sitter、tsconfig paths、Kotlin 符号、Ruby/PHP/Swift 等更多 adapter。

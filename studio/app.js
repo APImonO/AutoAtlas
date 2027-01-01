@@ -120,7 +120,7 @@
     seq: 0, epoch: 0, loading: false, draft: null, previewError: '',
     savingDraft: false, applying: false, savedHash: '', savedId: '', applied: null,
     approvalChecked: false, running: false, runError: '', runWarning: '', runResult: null,
-    actionError: '', actionKind: '',
+    actionError: '', actionKind: '', openStep: 1,
     inputs: { agentCmd: '', maxAttempts: '2', maxTotalSeconds: '900', maxChangedFiles: '20', runCommands: false }
   };
 
@@ -2658,7 +2658,7 @@
     autoUi.loading = false; autoUi.draft = null; autoUi.previewError = '';
     autoUi.savingDraft = false; autoUi.applying = false; autoUi.savedHash = ''; autoUi.savedId = ''; autoUi.applied = null;
     autoUi.approvalChecked = false; autoUi.running = false; autoUi.runError = ''; autoUi.runWarning = ''; autoUi.runResult = null;
-    autoUi.actionError = ''; autoUi.actionKind = '';
+    autoUi.actionError = ''; autoUi.actionKind = ''; autoUi.openStep = 1;
     autoUi.inputs = { agentCmd: '', maxAttempts: '2', maxTotalSeconds: '900', maxChangedFiles: '20', runCommands: false };
   }
   function autoOnEvidenceChanged() {
@@ -2697,10 +2697,10 @@
     if (autoUi.applying) return '正在 apply 到 active prompt…';
     if (autoUi.previewError) return '预览失败：请先重试预览。';
     if (!autoUi.draft) return '尚无草稿预览。';
-    if (!autoDraftIsSaved()) return '需先「保存草稿」到 .autoatlas/auto/prompts。';
-    if (!autoAppliedCurrent()) return '需先显式「应用此草稿（写入 active prompt）」。';
+    if (!autoDraftIsSaved()) return '需先「保存草稿」（只写草稿区）。';
+    if (!autoAppliedCurrent()) return '需先显式「应用此草稿」（写 active prompt）。';
     if (!autoRunLimits().ok) return '上限无效：maxAttempts 1..5 · maxTotalSeconds (0,3600] · maxChangedFiles 1..200。';
-    if (!autoUi.approvalChecked) return '需勾选「我已审阅此草稿 hash … 并批准在隔离副本中运行」。';
+    if (!autoUi.approvalChecked) return '需勾选「我已审阅并批准」后才可运行。';
     return '已就绪：仅本地；批准后才 POST /api/auto/rewrite。';
   }
   function autoUpdateAutoRunControl() {
@@ -2726,30 +2726,96 @@
     });
   }
   function autoShortHash(s) { s = String(s || ''); return s.length > 16 ? s.slice(0, 12) + '…' : s; }
+  // task-45: progressive 3-step wizard helpers (constant compact header + accordion steps; business logic untouched)
+  function autoHash12(d) { return d && typeof d.hash === 'string' ? d.hash.slice(0, 12) : ''; }
+  function autoStepStates() {
+    var saved = autoDraftIsSaved(), applied = autoAppliedCurrent();
+    return { s1: (saved || applied) ? 'done' : 'current', s2: applied ? 'done' : (saved ? 'current' : 'pending'), s3: applied ? (autoUi.runResult ? 'done' : 'current') : 'pending' };
+  }
+  function autoPhaseInfo() {
+    var d = autoUi.draft, saved = autoDraftIsSaved(), applied = autoAppliedCurrent();
+    var phase, label;
+    if (autoUi.previewError) { phase = 'error'; label = '预览失败'; }
+    else if (autoUi.running) { phase = 'running'; label = '运行中…'; }
+    else if (autoUi.savingDraft) { phase = 'saving'; label = '保存草稿中…'; }
+    else if (autoUi.applying) { phase = 'applying'; label = 'Apply 中…'; }
+    else if (autoUi.loading) { phase = 'loading'; label = d ? '更新预览中…' : '生成预览中…'; }
+    else if (!d) { phase = 'empty'; label = '等待预览'; }
+    else if (applied) { if (autoUi.runResult) { phase = 'result'; label = '运行完成 · exitCode ' + autoUi.runResult.exitCode; } else { phase = 'applied'; label = '已 Apply · 待批准'; } }
+    else if (saved) { phase = 'saved'; label = '草稿已保存 · 待 Apply'; }
+    else { phase = 'preview'; label = '待审阅 · 只读'; }
+    return { phase: phase, label: label };
+  }
+  function autoNextStepText() {
+    var saved = autoDraftIsSaved(), applied = autoAppliedCurrent();
+    if (autoUi.previewError) return '修正证据后重试预览';
+    if (autoUi.loading) return '更新只读预览…';
+    if (autoUi.savingDraft) return '保存草稿中…';
+    if (autoUi.applying) return 'Apply 中…';
+    if (autoUi.running) return '运行中…等待 exitCode / runId';
+    if (!autoUi.draft) return '生成只读预览';
+    if (!saved) return '点「保存草稿」（只写草稿区）';
+    if (!applied) return '点「应用此草稿」（写 active prompt）';
+    if (autoUi.runResult) return '查看结果与新 run before/after 对比';
+    if (!autoUi.approvalChecked) return '勾选批准 → 点「批准并运行」';
+    if (!autoRunLimits().ok) return '检查高级限制';
+    return '已就绪：点「批准并运行」';
+  }
+  function autoSetOpenStep(step, force) {
+    if (!autoUi.draft) return;
+    if (step !== 1 && step !== 2 && step !== 3) return;
+    autoUi.openStep = force ? step : (autoUi.openStep === step ? 0 : step);
+    renderInspector();
+  }
+  function autoStepRailHtml(num, label, st) {
+    var sym = st === 'done' ? '✓' : (st === 'current' ? '●' : '○');
+    var stTxt = st === 'done' ? '已完成' : (st === 'current' ? '当前' : '待办');
+    return '<span class="auto-step is-' + st + (st === 'current' ? ' is-current' : '') + '" role="listitem" aria-label="Step ' + num + ' ' + esc(label) + '：' + stTxt + '"><span class="auto-step-num" aria-hidden="true">' + sym + ' ' + num + '</span><span class="auto-step-name">' + esc(label) + '</span></span>';
+  }
+  function autoStepHeadHtml(num, label, state, open) {
+    var stTxt = state === 'done' ? '已完成 ✓' : (state === 'current' ? '当前' : '待办');
+    return '<button type="button" class="auto-step-head" id="auto-step-' + num + '-head" data-action="auto-open-step" data-step="' + num + '" data-focus-key="auto:step:' + num + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="auto-step-' + num + '-body"><span class="auto-step-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><span class="auto-step-index" aria-hidden="true">' + num + '</span><span class="auto-step-title">' + esc(label) + '</span><span class="auto-step-status">' + stTxt + '</span></button>';
+  }
   function autoPanelHtml() {
     if (state.connection !== 'api' || !state.evidence || !D) return '';
     var d = autoUi.draft, busy = autoIsBusy();
-    var saved = autoDraftIsSaved(), applied = autoAppliedCurrent(), lim = autoRunLimits();
+    var saved = autoDraftIsSaved(), applied = autoAppliedCurrent();
     var stName = autoUi.previewError ? 'error' : (busy ? 'busy' : (d ? (applied ? 'applied' : (saved ? 'saved' : 'preview')) : 'empty'));
-    var h = '<section class="insp-section auto-section" id="auto-section" data-auto-state="' + stName + '" data-auto-draft-id="' + esc(d ? d.id : '') + '" data-auto-draft-hash="' + esc(d ? d.hash : '') + '" data-auto-evidence-hash="' + esc(d ? (d.evidenceHash || '') : '') + '" data-auto-saved="' + (saved ? '1' : '0') + '" data-auto-applied="' + (applied ? '1' : '0') + '" data-auto-approval="' + (autoUi.approvalChecked ? '1' : '0') + '" aria-label="证据驱动草稿与批准运行（仅本地，默认只读）">';
-    h += '<div class="sec-head"><span class="sec-ico">' + icon('bolt') + '</span><span>证据驱动草稿 / Auto Rewrite</span><span class="sep"></span><span class="sec-hint">C · 确定性 · 无 LLM</span><button type="button" class="mini-icon-btn auto-refresh-btn" data-action="auto-preview" data-focus-key="auto:refresh" title="重新生成只读预览（POST /api/auto/draft write:false；不写盘、不运行 agent）" aria-label="重新生成只读预览"' + (busy ? ' disabled' : '') + '>' + icon('refresh') + '</button></div>';
-    h += '<div class="auto-intro">无 LLM：按当前审计证据<b>确定性模板</b>生成；预览只读。保存只写草稿区 <code>.autoatlas/auto/prompts/</code>；apply 只写 active prompt <code>.autoatlas/prompts/</code>；两者都<b>不运行 agent</b>。</div>';
+    var ph = autoPhaseInfo(), states = autoStepStates();
+    var defaultStep = !d ? 0 : (applied ? 3 : (saved ? 2 : 1));
+    var openStep = !d ? 0 : (autoUi.openStep == null ? defaultStep : autoUi.openStep);
+    if ([0, 1, 2, 3].indexOf(openStep) < 0) openStep = defaultStep;
+    var activeStep = applied ? 3 : (saved ? 2 : 1);
+    var shortHash = autoHash12(d);
+    var blockedN = d ? (d.blockedFindingCount == null ? (Array.isArray(d.blockers) ? d.blockers.length : 0) : d.blockedFindingCount) : 0;
+    var scopeN = d ? (d.scope || []).length : 0;
+    var advN = d ? (d.advisoryFindingCount == null ? 0 : d.advisoryFindingCount) : 0;
+    var gapsN = d ? (d.gaps || []).length : 0;
+    var unkN = d ? (d.unknowns || []).length : 0;
+    var h = '<section class="insp-section auto-section" id="auto-section" data-auto-state="' + stName + '" data-auto-phase="' + ph.phase + '" data-auto-step="' + defaultStep + '" data-auto-open-step="' + openStep + '" data-auto-draft-id="' + esc(d ? d.id : '') + '" data-auto-draft-hash="' + esc(d ? d.hash : '') + '" data-auto-evidence-hash="' + esc(d ? (d.evidenceHash || '') : '') + '" data-auto-saved="' + (saved ? '1' : '0') + '" data-auto-applied="' + (applied ? '1' : '0') + '" data-auto-approval="' + (autoUi.approvalChecked ? '1' : '0') + '" aria-label="证据驱动草稿与批准运行（三步向导；仅本地，默认只读）">';
+    h += '<div class="sec-head auto-head"><span class="sec-ico">' + icon('bolt') + '</span><span>证据驱动草稿 / Auto Rewrite</span><span class="auto-status-pill is-' + ph.phase + '" data-auto-status="' + ph.phase + '" title="' + esc(ph.label) + '">' + esc(ph.label) + '</span><button type="button" class="mini-icon-btn auto-refresh-btn" data-action="auto-preview" data-focus-key="auto:refresh" title="重新生成只读预览（POST /api/auto/draft write:false；不写盘、不运行 agent）" aria-label="重新生成只读预览"' + (busy ? ' disabled' : '') + '>' + icon('refresh') + '</button></div>';
+    h += '<div class="auto-steps auto-rail" role="list" aria-label="三步向导：1 审阅草稿 → 2 保存并应用 → 3 批准并运行">' + autoStepRailHtml(1, '审阅草稿', states.s1) + '<span class="auto-step-arrow" aria-hidden="true">→</span>' + autoStepRailHtml(2, '保存并应用', states.s2) + '<span class="auto-step-arrow" aria-hidden="true">→</span>' + autoStepRailHtml(3, '批准并运行', states.s3) + '</div>';
+    h += '<div class="auto-guide-top"><div class="auto-guide-line"><span class="auto-guide-k">hash</span>' + (d ? '<button type="button" class="auto-short-hash-btn" data-action="auto-copy-hash" data-focus-key="auto:copy-short" title="点击复制完整 hash：' + esc(d.hash) + '" aria-label="复制完整草稿 hash（当前显示前 12 位 ' + esc(shortHash) + '）"><code>' + esc(shortHash) + '</code>' + icon('copy') + '</button><span class="auto-mini-stats"><span>blockers <b>' + esc(String(blockedN)) + '</b></span><span class="auto-dot" aria-hidden="true">·</span><span>scope <b>' + esc(String(scopeN)) + '</b></span></span>' : '<span class="auto-short-empty">—</span>') + '</div>' + (d ? '<div class="auto-guide-line auto-guide-next"><span class="auto-guide-k">下一步</span><span class="auto-next-text" id="auto-next-hint">' + esc(autoNextStepText()) + '</span></div>' : '') + '</div>';
     if (autoUi.loading) h += '<div class="auto-loading" role="status" aria-live="polite"><span class="auto-spinner" aria-hidden="true"></span><span>' + (d ? '证据变化：正在自动更新只读草稿预览…（write:false；不写盘、不运行 agent）' : '正在生成只读草稿预览…（write:false；不写盘、不运行 agent）') + '</span></div>';
-    if (autoUi.previewError) {
-      h += '<div class="auto-error auto-preview-error" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>无法生成草稿预览</b><span class="auto-error-msg">' + esc(autoUi.previewError) + '</span><span class="auto-error-hint">后端原文；未伪造草稿，未写盘，未运行 agent。请修正证据（如先重新 audit/assess）后重试。</span><button type="button" class="btn btn-sm auto-retry-btn" data-action="auto-preview" data-focus-key="auto:retry">重试预览</button></div></div>';
-    }
-    if (!d && !autoUi.previewError && !autoUi.loading) {
-      h += '<div class="auto-placeholder">尚无草稿预览。<button type="button" class="link-btn" data-action="auto-preview" data-focus-key="auto:placeholder-refresh">生成只读预览</button>（不写盘、不运行 agent）</div>';
-    }
+    if (autoUi.previewError) h += '<div class="auto-error auto-preview-error" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>无法生成草稿预览</b><span class="auto-error-msg">' + esc(autoUi.previewError) + '</span><span class="auto-error-hint">后端原文；未伪造草稿，未写盘，未运行 agent。请修正证据（如先重新 audit/assess）后重试。</span><button type="button" class="btn btn-sm auto-retry-btn" data-action="auto-preview" data-focus-key="auto:retry">重试预览</button></div></div>';
+    if (!d && !autoUi.previewError && !autoUi.loading) h += '<div class="auto-placeholder">尚无草稿预览。<button type="button" class="link-btn" data-action="auto-preview" data-focus-key="auto:placeholder-refresh">生成只读预览</button>（不写盘、不运行 agent）</div>';
     if (d) {
       h += '<div class="auto-draft" data-auto-draft="1">';
+      // ── STEP 1: 审阅草稿 ───────────────────────────────────────────────
+      h += '<section class="auto-step-card auto-step-card-1' + (openStep === 1 ? ' is-open' : '') + '" id="auto-step-1" data-auto-step-status="' + states.s1 + '">' + autoStepHeadHtml(1, '审阅草稿', states.s1, openStep === 1);
+      h += '<div class="auto-step-body" id="auto-step-1-body" role="region" aria-labelledby="auto-step-1-head"' + (openStep === 1 ? '' : ' hidden') + '>';
+      h += '<div class="auto-intro">无 LLM：按当前审计证据<b>确定性模板</b>只读预览；保存只写草稿区，apply 才写 active prompt；都<b>不运行 agent</b>；仅本地 / CI 永不自动修。</div>';
       h += '<div class="auto-draft-head"><span class="auto-lbl">只读预览 · PromptDraft</span><span class="auto-verdict">' + esc(String(d.verdict == null ? '' : d.verdict)) + '</span><span class="auto-readonly-note">未写 active · 未运行 agent</span></div>';
+      h += '<div class="auto-actions-row auto-step1-actions"><button type="button" id="auto-save-draft" class="btn btn-sm auto-btn-save" data-action="auto-save" data-focus-key="auto:save" title="POST /api/auto/draft {id, write:true}：只写 .autoatlas/auto/prompts/<id>.{md,json}；不改 active、不运行 agent"' + ((busy || saved) ? ' disabled' : '') + '>' + (autoUi.savingDraft ? '保存中…' : (saved ? '草稿已保存 ✓' : '保存草稿')) + '</button><span class="auto-inline-note">' + (saved ? '草稿已保存 ✓ · 已进入 Step 2' : '只写草稿区；保存后自动进入 Step 2') + '</span></div>';
+      h += '<div class="auto-step-hint">' + (!saved ? '① 保存草稿（只写草稿区）→ ② 显式 Apply（写 active）→ ③ 勾选批准才运行；不自动保存/apply/运行。' : '草稿已保存（当前 hash）。Step 2 中继续显式 Apply；不运行 agent。') + '</div>';
+      if (saved) h += '<div class="auto-step-next-row"><button type="button" class="btn btn-sm auto-next-btn" data-action="auto-open-step" data-step="2" data-force="1" data-focus-key="auto:next-from1">下一步：保存并应用 →</button><span class="auto-next-note">Step 2 里继续显式 Apply；不会自动执行。</span></div>';
+      if (autoUi.actionError && autoUi.actionKind !== 'apply') h += '<div class="auto-error auto-action-error" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>保存草稿失败</b><span class="auto-error-msg">' + esc(autoUi.actionError) + '</span><span class="auto-error-hint">已保留草稿与输入；若为 stale / hash mismatch，请重新预览、保存并 apply 当前 hash。</span></div></div>';
       h += '<div class="auto-kv"><span class="auto-k">id</span><code class="auto-id">' + esc(String(d.id || '')) + '</code></div>';
       h += '<div class="auto-kv auto-kv-hash"><span class="auto-k">hash</span><code class="auto-hash" id="auto-draft-hash" title="完整草稿 prompt sha256（批准时精确匹配）">' + esc(String(d.hash || '')) + '</code><button type="button" class="mini-icon-btn auto-copy-btn" data-action="auto-copy-hash" data-focus-key="auto:copy-hash" title="复制完整草稿 hash" aria-label="复制完整草稿 hash">' + icon('copy') + '</button></div>';
       h += '<div class="auto-kv auto-kv-hash"><span class="auto-k">evidenceHash</span><code class="auto-evhash" title="生成草稿时的 evidence bundle sha256；证据变化会使草稿/批准失效">' + esc(String(d.evidenceHash || '')) + '</code></div>';
       if (typeof d.generatedAt === 'string' && d.generatedAt) h += '<div class="auto-kv"><span class="auto-k">generatedAt</span><code>' + esc(d.generatedAt) + '</code></div>';
-      h += '<div class="auto-stat-row"><span class="auto-stat is-blocked">blocked findings <b>' + esc(String(d.blockedFindingCount == null ? (Array.isArray(d.blockers) ? d.blockers.length : 0) : d.blockedFindingCount)) + '</b></span><span class="auto-stat">advisory <b>' + esc(String(d.advisoryFindingCount == null ? 0 : d.advisoryFindingCount)) + '</b></span><span class="auto-stat">scope <b>' + esc(String((d.scope || []).length)) + '</b></span><span class="auto-stat">gaps <b>' + esc(String((d.gaps || []).length)) + '</b></span><span class="auto-stat">unknowns <b>' + esc(String((d.unknowns || []).length)) + '</b></span></div>';
-      h += '<div class="auto-block"><div class="auto-block-title">SCOPE <span class="auto-count">' + (d.scope || []).length + ' files</span><span class="auto-block-hint">SCOPE 只来自带 file 的 blocked findings；advisory / gaps / unknowns 不进入 scope</span></div>';
+      h += '<div class="auto-stat-row"><span class="auto-stat is-blocked">blocked findings <b>' + esc(String(blockedN)) + '</b></span><span class="auto-stat">advisory <b>' + esc(String(advN)) + '</b></span><span class="auto-stat">scope <b>' + esc(String(scopeN)) + '</b></span><span class="auto-stat">gaps <b>' + esc(String(gapsN)) + '</b></span><span class="auto-stat">unknowns <b>' + esc(String(unkN)) + '</b></span></div>';
+      h += '<div class="auto-block"><div class="auto-block-title">SCOPE <span class="auto-count">' + scopeN + ' files</span><span class="auto-block-hint">只来自带 file 的 blocked findings；advisory / gaps / unknowns 不进入 scope</span></div>';
       if ((d.scope || []).length) { h += '<ul class="auto-scope-list">' + d.scope.map(function (s) { return '<li><code>' + esc(String(s)) + '</code></li>'; }).join('') + '</ul>'; } else { h += '<div class="auto-empty">（scope 为空）</div>'; }
       h += '</div>';
       if (Array.isArray(d.blockers) && d.blockers.length) {
@@ -2760,65 +2826,79 @@
         });
         h += '</div></div>';
       }
-      h += '<div class="auto-block"><div class="auto-block-title">GAPS <span class="auto-count">' + ((d.gaps || []).length) + '</span><span class="auto-block-hint">限制，不是 blocker；不会加入 scope</span></div>';
+      h += '<details class="auto-more auto-facts-details" id="auto-facts-details"><summary><span class="auto-more-title">gaps ' + gapsN + ' / unknowns ' + unkN + ' 详情</span><span class="auto-more-hint">限制，不是 blocker；不会进入 scope · 默认折叠</span></summary><div class="auto-more-body">';
+      h += '<div class="auto-block"><div class="auto-block-title">GAPS <span class="auto-count">' + gapsN + '</span><span class="auto-block-hint">限制，不是 blocker；不会加入 scope</span></div>';
       if (Array.isArray(d.gaps) && d.gaps.length) { h += '<ul class="auto-gaps">' + d.gaps.map(function (g) { g = g && typeof g === 'object' ? g : {}; return '<li class="auto-gap" data-auto-gap-kind="' + esc(String(g.kind || '')) + '"><b>' + esc(String(g.kind || 'gap')) + '</b> ' + (g.message ? '<span>' + esc(String(g.message)) + '</span>' : '') + '</li>'; }).join('') + '</ul>'; } else { h += '<div class="auto-empty">gaps[] 为空</div>'; }
       h += '</div>';
-      h += '<div class="auto-block"><div class="auto-block-title">UNKNOWNS <span class="auto-count">' + ((d.unknowns || []).length) + '</span></div>';
+      h += '<div class="auto-block"><div class="auto-block-title">UNKNOWNS <span class="auto-count">' + unkN + '</span></div>';
       if (Array.isArray(d.unknowns) && d.unknowns.length) { h += '<ul class="auto-unknowns">' + d.unknowns.map(function (u) { return '<li>' + esc(typeof u === 'string' ? u : JSON.stringify(u)) + '</li>'; }).join('') + '</ul>'; } else { h += '<div class="auto-empty">unknowns[] 为空</div>'; }
-      h += '</div>';
-      h += '<div class="auto-block auto-prompt-block"><div class="auto-block-title">PROMPT <span class="auto-count">' + String(d.prompt || '').length + ' chars · 完整 · 可滚动</span><span class="auto-block-hint">只读预览；active prompt 经人工 apply 才会写</span></div><pre class="auto-prompt" id="auto-prompt-pre" tabindex="0" aria-label="完整 prompt 预览（可滚动）">' + esc(String(d.prompt || '')) + '</pre></div>';
-      h += '<div class="auto-steps" aria-label="操作步骤"><span class="auto-step' + (saved ? ' is-done' : ' is-current') + '">① 保存草稿</span><span class="auto-step-arrow">→</span><span class="auto-step' + (applied ? ' is-done' : (saved ? ' is-current' : '')) + '">② 人工 apply（active prompt）</span><span class="auto-step-arrow">→</span><span class="auto-step' + (applied ? ' is-current' : '') + '">③ 勾选批准并运行</span></div>';
-      h += '<div class="auto-actions-row"><button type="button" id="auto-save-draft" class="btn btn-sm auto-btn-save" data-action="auto-save" data-focus-key="auto:save" title="POST /api/auto/draft {id, write:true}：只写 .autoatlas/auto/prompts/<id>.{md,json}；不改 active、不运行 agent"' + ((busy || saved) ? ' disabled' : '') + '>' + (autoUi.savingDraft ? '保存中…' : (saved ? '草稿已保存 ✓' : '保存草稿')) + '</button><button type="button" id="auto-apply-draft" class="btn btn-sm auto-btn-apply" data-action="auto-apply" data-focus-key="auto:apply" title="POST /api/auto/apply {id,hash}：把已保存草稿复制到 active prompt；不运行 agent"' + ((busy || !saved || applied) ? ' disabled' : '') + '>' + (autoUi.applying ? '应用中…' : (applied ? '已应用 ✓' : '应用此草稿（写入 active prompt）')) + '</button></div>';
-      h += '<div class="auto-step-hint">' + (!saved ? '① 先「保存草稿」→ 只写草稿区 .autoatlas/auto/prompts/，不改 active；② 再「应用此草稿」→ 写 active prompt；③ 填表、勾选批准后才运行。' : (!applied ? '草稿已保存（当前 hash）。② 仍需显式「应用此草稿」写入 active prompt；apply 不运行 agent。' : '已 apply 当前 hash 到 active prompt。③ 在下方输入/确认上限、勾选批准后才会运行（默认不执行）。')) + '</div>';
+      h += '</div></div></details>';
+      h += '<details class="auto-more auto-prompt-details" id="auto-prompt-details"><summary><span class="auto-more-title">完整 Prompt · ' + String(d.prompt || '').length + ' chars</span><span class="auto-more-hint">只读预览 · 默认折叠 · 展开后可滚动 · active 需人工 Apply</span></summary><pre class="auto-prompt" id="auto-prompt-pre" tabindex="0" aria-label="完整 prompt 预览（可滚动）">' + esc(String(d.prompt || '')) + '</pre></details>';
+      h += '</div></section>';
+
+      // ── STEP 2: 保存并应用 ─────────────────────────────────────────────
+      h += '<section class="auto-step-card auto-step-card-2' + (openStep === 2 ? ' is-open' : '') + '" id="auto-step-2" data-auto-step-status="' + states.s2 + '">' + autoStepHeadHtml(2, '保存并应用', states.s2, openStep === 2);
+      h += '<div class="auto-step-body" id="auto-step-2-body" role="region" aria-labelledby="auto-step-2-head"' + (openStep === 2 ? '' : ' hidden') + '>';
+      if (!saved) h += '<div class="auto-step-pending-note">' + icon('lock') + '<span>先完成 Step 1「保存草稿」；保存成功会自动切到本步并出现可用的 Apply。未保存前 Apply 保持禁用（不会自动保存）。</span></div>';
       if (saved) h += '<div class="auto-saved" data-auto-saved-hash="' + esc(String(d.hash || '')) + '"><div class="auto-saved-title">' + icon('check') + '<span>草稿已保存 · written:true</span></div><div class="auto-kv"><span class="auto-k">draft files</span><code>.autoatlas/auto/prompts/' + esc(String(d.id || '')) + '.{md,json}</code></div><div class="auto-kv"><span class="auto-k">hash</span><code>' + esc(String(d.hash || '')) + '</code></div><div class="auto-saved-note">保存成功记录：只写草稿区；active prompt 未改、agent 未运行。</div></div>';
+      h += '<div class="auto-actions-row"><button type="button" id="auto-apply-draft" class="btn btn-sm auto-btn-apply" data-action="auto-apply" data-focus-key="auto:apply" title="POST /api/auto/apply {id,hash}：把已保存草稿复制到 active prompt；不运行 agent"' + ((busy || !saved || applied) ? ' disabled' : '') + '>' + (autoUi.applying ? '应用中…' : (applied ? '已应用 ✓' : '应用此草稿（写入 active prompt）')) + '</button><span class="auto-inline-note">' + (applied ? '已 apply ✓ · 已进入 Step 3' : (saved ? '只写 active prompt；不运行 agent；成功自动进入 Step 3' : '等待 Step 1 保存草稿')) + '</span></div>';
+      h += '<div class="auto-step-hint">' + (applied ? '已 apply 当前 hash 到 active prompt；Step 3 中再显式勾选批准并运行（不会自动运行）。' : (saved ? '草稿已保存（当前 hash）。② 仍需显式「应用此草稿」写入 active prompt；apply 不运行 agent；成功自动进入 Step 3。' : '尚未保存。Step 1 的「保存草稿」只写草稿区；这里不会自动 apply。')) + '</div>';
+      if (applied) h += '<div class="auto-step-next-row"><button type="button" class="btn btn-sm auto-next-btn" data-action="auto-open-step" data-step="3" data-force="1" data-focus-key="auto:next-from2">下一步：批准并运行 →</button><span class="auto-next-note">Step 3 里仍需手动勾选批准 + 点运行。</span></div>';
+      if (autoUi.actionError && autoUi.actionKind === 'apply') h += '<div class="auto-error auto-action-error" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>Apply 失败</b><span class="auto-error-msg">' + esc(autoUi.actionError) + '</span><span class="auto-error-hint">已保留草稿与输入；若为 stale / hash mismatch，请重新预览、保存并 apply 当前 hash。</span></div></div>';
+      h += '</div></section>';
+
+      // ── STEP 3: 批准并运行 ─────────────────────────────────────────────
+      h += '<section class="auto-step-card auto-step-card-3' + (openStep === 3 ? ' is-open' : '') + '" id="auto-step-3" data-auto-step-status="' + states.s3 + '">' + autoStepHeadHtml(3, '批准并运行', states.s3, openStep === 3);
+      h += '<div class="auto-step-body" id="auto-step-3-body" role="region" aria-labelledby="auto-step-3-head"' + (openStep === 3 ? '' : ' hidden') + '>';
+      if (!applied) h += '<div class="auto-step-pending-note">' + icon('lock') + '<span>Step 3 仅在 apply 当前 hash 后可用；以下控件在 apply 前保持禁用，防止旧 hash / 未 apply 时批准。</span></div>';
       if (applied) {
         var ar = autoUi.applied || {};
-        h += '<div class="auto-applied" data-auto-applied-hash="' + esc(String(ar.hash || '')) + '"><div class="auto-applied-title">' + icon('check') + '<span>AppliedRecord · active prompt 已写入</span><code class="auto-applied-at">' + esc(String(ar.appliedAt || '')) + '</code></div>';
-        h += '<div class="auto-kv"><span class="auto-k">hash</span><code class="auto-applied-hash">' + esc(String(ar.hash || '')) + '</code></div>';
+        h += '<details class="auto-applied auto-applied-details" id="auto-applied-details" data-auto-applied-hash="' + esc(String(ar.hash || '')) + '"><summary><span class="auto-applied-title">' + icon('check') + '<span>已 apply · AppliedRecord</span><code class="auto-applied-at">' + esc(String(ar.appliedAt || '')) + '</code></span><span class="auto-applied-brief"><span>hash <code class="auto-applied-hash" title="' + esc(String(ar.hash || '')) + '">' + esc(String(ar.hash || '').slice(0, 12)) + '…</code></span>' + (ar.activePrompt ? '<span>active <code class="auto-active-path" title="' + esc(String(ar.activePrompt)) + '">' + esc(String(ar.activePrompt)) + '</code></span>' : '') + '</span></summary><div class="auto-more-body">';
+        h += '<div class="auto-kv"><span class="auto-k">hash</span><code>' + esc(String(ar.hash || '')) + '</code></div>';
         h += '<div class="auto-kv"><span class="auto-k">appliedAt</span><code>' + esc(String(ar.appliedAt || '')) + '</code></div>';
         if (ar.appliedBy) h += '<div class="auto-kv"><span class="auto-k">appliedBy</span><code>' + esc(String(ar.appliedBy)) + '</code></div>';
-        if (ar.activePrompt) h += '<div class="auto-kv"><span class="auto-k">activePrompt</span><code class="auto-active-path">' + esc(String(ar.activePrompt)) + '</code></div>';
+        if (ar.activePrompt) h += '<div class="auto-kv"><span class="auto-k">activePrompt</span><code>' + esc(String(ar.activePrompt)) + '</code></div>';
         if (ar.draftPrompt) h += '<div class="auto-kv"><span class="auto-k">draftPrompt</span><code>' + esc(String(ar.draftPrompt)) + '</code></div>';
         if (ar.evidenceHash) h += '<div class="auto-kv"><span class="auto-k">evidenceHash</span><code>' + esc(String(ar.evidenceHash)) + '</code></div>';
-        h += '</div>';
+        h += '</div></details>';
       }
-      if (autoUi.actionError) h += '<div class="auto-error auto-action-error" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>' + (autoUi.actionKind === 'apply' ? 'Apply 失败' : '保存草稿失败') + '</b><span class="auto-error-msg">' + esc(autoUi.actionError) + '</span><span class="auto-error-hint">已保留草稿与输入；若为 stale / hash mismatch，请重新预览、保存并 apply 当前 hash。</span></div></div>';
-
-      // approval-gated run form
       h += '<div class="auto-approve-form" id="auto-approve-form">';
       h += '<div class="auto-subhead">批准并运行 auto-rewrite <span class="auto-sub-hint">仅本地 · 隔离副本 · 不 in-place</span></div>';
-      h += '<div class="auto-safety">' + icon('shield') + '<span>仅本地人工审批入口；<b>CI 永不自动修</b>。运行只改隔离 <code>workspace</code>（isolated），不 in-place、不自动合并回源项目、不 commit/push。未点「批准并运行」绝不调用 agent。</span></div>';
+      h += '<div class="auto-safety">' + icon('shield') + '<span>仅本地 · 隔离 <code>workspace</code>（isolated）· 不 in-place / 不自动合并 / 不 commit · <b>CI 永不自动修</b> · 未点运行绝不调 agent。</span></div>';
       h += '<label class="auto-label" for="auto-agent-cmd">Agent 命令 agentCmd</label><input type="text" id="auto-agent-cmd" class="auto-input auto-agent-cmd" data-focus-key="auto:agent" autocomplete="off" spellcheck="false" placeholder=\'例如 node "C:\\path\\to\\fake-agent.js"\' value="' + esc(String(autoUi.inputs.agentCmd || '')) + '"' + (busy ? ' disabled' : '') + ' aria-describedby="auto-agent-hint">';
-      h += '<div class="auto-hint" id="auto-agent-hint">可留空：若服务端设了 <code>ATLAS_AGENT_CMD</code> 则由后端回退；否则后端 400「needs an agent command」，不会启动 agent。命令原样交给本机 agent 运行器。</div>';
+      h += '<div class="auto-hint" id="auto-agent-hint">可留空：后端 <code>ATLAS_AGENT_CMD</code> 回退；否则 400（不启动 agent）。命令原样交给本机 agent 运行器。</div>';
+      h += '<details class="auto-more auto-advanced" id="auto-advanced" title="当前 maxAttempts / maxTotalSeconds / maxChangedFiles；默认 2 / 900 / 20"><summary><span class="auto-more-title">高级限制 · attempts <b>' + esc(String(autoUi.inputs.maxAttempts)) + '</b> / total <b>' + esc(String(autoUi.inputs.maxTotalSeconds)) + '</b>s / files <b>' + esc(String(autoUi.inputs.maxChangedFiles)) + '</b> · runCommands <b>' + (autoUi.inputs.runCommands ? '开' : '关') + '</b></span><span class="auto-more-hint">默认 2 / 900 / 20 · 点开修改</span></summary><div class="auto-more-body">';
       h += '<div class="auto-limits"><div class="auto-limit"><label for="auto-max-attempts">maxAttempts <span>1..5</span></label><input type="number" id="auto-max-attempts" class="auto-input" data-focus-key="auto:maxAttempts" min="1" max="5" step="1" inputmode="numeric" value="' + esc(String(autoUi.inputs.maxAttempts)) + '"' + (busy ? ' disabled' : '') + '></div><div class="auto-limit"><label for="auto-max-total-seconds">maxTotalSeconds <span>≤3600</span></label><input type="number" id="auto-max-total-seconds" class="auto-input" data-focus-key="auto:maxTotalSeconds" min="1" max="3600" step="1" inputmode="numeric" value="' + esc(String(autoUi.inputs.maxTotalSeconds)) + '"' + (busy ? ' disabled' : '') + '></div><div class="auto-limit"><label for="auto-max-changed-files">maxChangedFiles <span>1..200</span></label><input type="number" id="auto-max-changed-files" class="auto-input" data-focus-key="auto:maxChangedFiles" min="1" max="200" step="1" inputmode="numeric" value="' + esc(String(autoUi.inputs.maxChangedFiles)) + '"' + (busy ? ' disabled' : '') + '></div></div>';
       h += '<label class="auto-check-line" for="auto-run-commands"><input type="checkbox" id="auto-run-commands" data-focus-key="auto:runCommands"' + (autoUi.inputs.runCommands ? ' checked' : '') + (busy ? ' disabled' : '') + '><span>显式把 <code>runCommands</code> 转发给 rewrite（运行 quality.yaml 的命令 gate；<b>默认关</b>，仅勾选才发送 <code>runCommands:true</code>）</span></label>';
+      h += '<div class="auto-hint">默认值：maxAttempts 2、maxTotalSeconds 900、maxChangedFiles 20；修改后仍受后端上限校验。高级限制折叠不影响发送的 limits 数值（summary 实时显示当前值）。</div></div></details>';
       var canApprove = applied && !busy;
       h += '<div class="auto-approve-box' + (canApprove ? '' : ' is-locked') + '"><label class="auto-approve-label" for="auto-approve"><input type="checkbox" id="auto-approve" data-focus-key="auto:approve"' + (autoUi.approvalChecked ? ' checked' : '') + (canApprove ? '' : ' disabled') + '><span>我已审阅此草稿 hash <code class="auto-approve-hash">' + esc(String(d.hash || '')) + '</code> 并批准在隔离副本中运行</span></label>' + (applied ? '' : '<div class="auto-approve-locked-hint">' + icon('lock') + '<span>需先保存并 apply 当前 hash；旧 hash 的批准不会被接受。</span></div>') + '</div>';
       h += '<div class="auto-run-row"><button type="button" id="auto-run" class="btn btn-sm auto-btn-run" data-action="auto-run" data-focus-key="auto:run" aria-describedby="auto-run-reason" title="' + esc(autoRunReasonText()) + '"' + (autoRunReady() ? '' : ' disabled') + '>' + icon('bolt') + '<span>' + (autoUi.running ? '运行中…' : '批准并运行 auto-rewrite') + '</span></button><span id="auto-run-reason" class="auto-run-reason" role="status" aria-live="polite">' + esc(autoRunReasonText()) + '</span></div>';
       if (autoUi.running) h += '<div class="auto-running" role="status" aria-live="polite"><span class="auto-spinner" aria-hidden="true"></span><span>运行中：仅本地隔离 workspace；完成后将展示 exitCode / runId / summary，并自动刷新 evidence + runs、选中新 run。不会写回源项目。</span></div>';
       if (autoUi.runError) h += '<div class="auto-error auto-run-error" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>运行未启动 / 未成功</b><span class="auto-error-msg">' + esc(autoUi.runError) + '</span><span class="auto-error-hint">已保留输入、草稿、保存与 apply 记录；批准勾选已移除（重试需重新勾选）。400/409 未启动 agent 或未建 run；若为 stale / hash mismatch，请重新预览、保存并 apply。若网络错误，先确认服务端是否已开始运行再重试。</span></div></div>';
       h += '</div>'; // auto-approve-form
+      if (autoUi.runWarning) h += '<div class="auto-warn auto-run-warning" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>结果已返回，但自动刷新有缺口</b><span class="auto-error-msg">' + esc(autoUi.runWarning) + '</span></div></div>';
+      if (autoUi.runResult) {
+        var rr = autoUi.runResult, run = (rr.run && typeof rr.run === 'object') ? rr.run : {};
+        var okExit = rr.exitCode === 0;
+        h += '<div class="auto-result' + (okExit ? ' is-pass' : ' is-fail') + '" id="auto-run-result" data-auto-run-id="' + esc(String(rr.runId || '')) + '" data-auto-exit="' + esc(String(rr.exitCode)) + '" role="region" aria-label="auto-rewrite 运行结果">';
+        h += '<div class="auto-result-head"><span class="auto-result-exit">exitCode ' + esc(String(rr.exitCode)) + '</span><code class="auto-run-id">' + esc(String(rr.runId || '')) + '</code><span class="auto-result-status">' + esc(String(run.status || '')) + (run.finalVerdict ? ' · ' + esc(String(run.finalVerdict)) : '') + '</span></div>';
+        var facts = [];
+        if (run.mode) facts.push('mode ' + run.mode + (run.mode === 'isolated' ? '（隔离副本）' : ''));
+        if (run.finalBlocking != null) facts.push('finalBlocking ' + run.finalBlocking);
+        if (run.finalVerdict) facts.push('finalVerdict ' + run.finalVerdict);
+        if (run.stopReason) facts.push('stopReason ' + run.stopReason);
+        if (Array.isArray(run.changedFiles)) facts.push('changedFiles [' + run.changedFiles.join(', ') + ']');
+        if (Array.isArray(run.attempts)) facts.push('attempts ' + run.attempts.length);
+        if (run.runCommands != null) facts.push('runCommands ' + String(run.runCommands));
+        if (facts.length) h += '<div class="auto-result-facts">' + facts.map(function (f) { return '<span>' + esc(f) + '</span>'; }).join('') + '</div>';
+        h += '<details class="auto-summary"><summary>summary（' + String(rr.summary || '').length + ' 字符，点击展开）</summary><pre class="auto-summary-pre" tabindex="0">' + esc(String(rr.summary || '（无 summary）')) + '</pre></details>';
+        h += '<div class="auto-result-note">结果来自 /api/auto/rewrite 响应；已自动 loadEvidence + loadRuns 并尝试选中新 run。修复只在隔离 workspace，<b>不写回源项目</b>；需人工审阅后手动应用（C 不做自动合并/提交）。</div></div>';
+      }
+      h += '<details class="auto-more auto-footnote-details" id="auto-footnote-details"><summary><span class="auto-more-title">边界与说明</span><span class="auto-more-hint">非签名 · 非自动合并 · 非 CI · 点击展开</span></summary><div class="auto-footnote">' + icon('info') + '<span>边界：不是 LLM 自动修；不是自动合并 / git commit；不是 CI 工具。批准是对<b>当下草稿 hash + 当前 evidence</b> 的本地确认，非签名/身份认证；同 hash & 同 evidence 可再次运行（每次新 run）。stale 时旧批准由后端拒绝；UI 自动重读预览后旧 saved/applied 不再视为当前。</span></div></details>';
+      h += '</div></section>';
       h += '</div>'; // auto-draft
     }
-    if (autoUi.runWarning) h += '<div class="auto-warn auto-run-warning" role="alert" aria-live="assertive">' + icon('warning-fill') + '<div><b>结果已返回，但自动刷新有缺口</b><span class="auto-error-msg">' + esc(autoUi.runWarning) + '</span></div></div>';
-    if (autoUi.runResult) {
-      var rr = autoUi.runResult, run = (rr.run && typeof rr.run === 'object') ? rr.run : {};
-      var okExit = rr.exitCode === 0;
-      h += '<div class="auto-result' + (okExit ? ' is-pass' : ' is-fail') + '" id="auto-run-result" data-auto-run-id="' + esc(String(rr.runId || '')) + '" data-auto-exit="' + esc(String(rr.exitCode)) + '" role="region" aria-label="auto-rewrite 运行结果">';
-      h += '<div class="auto-result-head"><span class="auto-result-exit">exitCode ' + esc(String(rr.exitCode)) + '</span><code class="auto-run-id">' + esc(String(rr.runId || '')) + '</code><span class="auto-result-status">' + esc(String(run.status || '')) + (run.finalVerdict ? ' · ' + esc(String(run.finalVerdict)) : '') + '</span></div>';
-      var facts = [];
-      if (run.mode) facts.push('mode ' + run.mode + (run.mode === 'isolated' ? '（隔离副本）' : ''));
-      if (run.finalBlocking != null) facts.push('finalBlocking ' + run.finalBlocking);
-      if (run.finalVerdict) facts.push('finalVerdict ' + run.finalVerdict);
-      if (run.stopReason) facts.push('stopReason ' + run.stopReason);
-      if (Array.isArray(run.changedFiles)) facts.push('changedFiles [' + run.changedFiles.join(', ') + ']');
-      if (Array.isArray(run.attempts)) facts.push('attempts ' + run.attempts.length);
-      if (run.runCommands != null) facts.push('runCommands ' + String(run.runCommands));
-      if (facts.length) h += '<div class="auto-result-facts">' + facts.map(function (f) { return '<span>' + esc(f) + '</span>'; }).join('') + '</div>';
-      h += '<details class="auto-summary"><summary>summary（' + String(rr.summary || '').length + ' 字符，点击展开）</summary><pre class="auto-summary-pre" tabindex="0">' + esc(String(rr.summary || '（无 summary）')) + '</pre></details>';
-      h += '<div class="auto-result-note">结果来自 /api/auto/rewrite 响应；已自动 loadEvidence + loadRuns 并尝试选中新 run。修复只在隔离 workspace，<b>不写回源项目</b>；需人工审阅后手动应用（C 不做自动合并/提交）。</div></div>';
-    }
-    h += '<div class="auto-footnote">' + icon('info') + '<span>边界：不是 LLM 自动修；不是自动合并 / git commit；不是 CI 工具。批准是对<b>当下草稿 hash + 当前 evidence</b> 的本地确认，非签名/身份认证；同 hash & 同 evidence 可再次运行（每次新 run）。stale 时旧批准由后端拒绝；UI 自动重读预览后旧 saved/applied 不再视为当前。</span></div>';
     h += '</section>';
     return h;
   }
@@ -2842,7 +2922,7 @@
     } catch (err) {
       if (seq !== autoUi.seq || ep !== autoUi.epoch) return false;
       autoUi.loading = false; autoUi.draft = null; autoUi.previewError = (err && err.message) ? err.message : String(err);
-      autoUi.savedHash = ''; autoUi.savedId = ''; autoUi.applied = null; autoUi.approvalChecked = false; autoUi.actionError = ''; autoUi.actionKind = ''; autoUi.runError = '';
+      autoUi.savedHash = ''; autoUi.savedId = ''; autoUi.applied = null; autoUi.approvalChecked = false; autoUi.actionError = ''; autoUi.actionKind = ''; autoUi.runError = ''; autoUi.openStep = 1;
       renderInspector();
       return false;
     }
@@ -2851,7 +2931,7 @@
     var old = autoUi.draft;
     var same = !!(old && old.id === d.id && old.hash === d.hash);
     autoUi.draft = d; autoUi.previewError = ''; autoUi.loading = false;
-    if (!same) { autoUi.savedHash = ''; autoUi.savedId = ''; autoUi.applied = null; autoUi.runWarning = ''; }
+    if (!same) { autoUi.savedHash = ''; autoUi.savedId = ''; autoUi.applied = null; autoUi.runWarning = ''; autoUi.openStep = 1; }
     if (autoUi.savedHash && (autoUi.savedHash !== d.hash || autoUi.savedId !== d.id)) { autoUi.savedHash = ''; autoUi.savedId = ''; }
     if (autoUi.applied && (autoUi.applied.id !== d.id || autoUi.applied.hash !== d.hash || autoUi.applied.evidenceHash !== d.evidenceHash)) autoUi.applied = null;
     autoUi.approvalChecked = false; autoUi.actionError = ''; autoUi.actionKind = ''; autoUi.runError = '';
@@ -2871,6 +2951,7 @@
       var returned = data.draft;
       autoApplyPreviewDraft(returned);
       autoUi.savedHash = returned.hash; autoUi.savedId = returned.id; autoUi.approvalChecked = false;
+      autoUi.openStep = 2; // task-45: saved → auto switch to Step 2 (保存并应用)
       renderInspector();
       var changed = !(d.id === returned.id && d.hash === returned.hash);
       showToast('草稿已保存：' + returned.id + '（仅 .autoatlas/auto/prompts；' + (changed ? '证据已变化，预览已更新；' : '') + '未改 active，未运行 agent）', 'success');
@@ -2899,6 +2980,7 @@
         autoUi.actionKind = 'apply'; autoUi.actionError = 'apply 已完成，但证据/预览已变化（当前预览 hash 与已 apply 的不同）；请重新保存并 apply 当前草稿。'; autoUi.approvalChecked = false; renderInspector(); return false;
       }
       autoUi.applied = data; autoUi.actionError = ''; autoUi.actionKind = ''; autoUi.approvalChecked = false;
+      autoUi.openStep = 3; // task-45: applied → auto switch to Step 3 (批准并运行)
       renderInspector();
       showToast('已应用草稿：active prompt = ' + data.activePrompt + '（未运行 agent）', 'success');
       return true;
@@ -2916,7 +2998,7 @@
     var cmd = String(autoUi.inputs.agentCmd == null ? '' : autoUi.inputs.agentCmd).trim();
     if (cmd) payload.agentCmd = cmd;
     if (autoUi.inputs.runCommands === true) payload.runCommands = true;
-    autoUi.running = true; autoUi.runError = ''; autoUi.runWarning = ''; autoUi.runResult = null; autoUi.approvalChecked = false;
+    autoUi.running = true; autoUi.runError = ''; autoUi.runWarning = ''; autoUi.runResult = null; autoUi.approvalChecked = false; autoUi.openStep = 3;
     renderInspector();
     try {
       var res = await fetch('/api/auto/rewrite', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload) });
@@ -2926,7 +3008,7 @@
       if (!data || data.completed !== true || typeof data.exitCode !== 'number' || typeof data.runId !== 'string' || !data.runId || !data.run || typeof data.run !== 'object') throw new Error('响应不符合 /api/auto/rewrite（需要 {completed:true, exitCode, runId, run, summary}）');
       autoUi.running = false;
       autoUi.runResult = { completed: true, exitCode: data.exitCode, runId: data.runId, run: data.run, summary: typeof data.summary === 'string' ? data.summary : '' };
-      autoUi.approvalChecked = false;
+      autoUi.approvalChecked = false; autoUi.openStep = 3;
       renderInspector();
       showToast('auto-rewrite 完成：run ' + data.runId + '（exitCode ' + data.exitCode + '）', data.exitCode === 0 ? 'success' : 'warn');
       var runsOk = await loadRuns({ silent: false });
@@ -2943,7 +3025,7 @@
       return true;
     } catch (err) {
       if (ep !== autoUi.epoch) return false;
-      autoUi.running = false; autoUi.runError = (err && err.message) ? err.message : String(err); autoUi.approvalChecked = false;
+      autoUi.running = false; autoUi.runError = (err && err.message) ? err.message : String(err); autoUi.approvalChecked = false; autoUi.openStep = 3;
       renderInspector();
       return false;
     }
@@ -5424,6 +5506,7 @@
       case 'auto-apply': autoApplyDraft(); break;
       case 'auto-run': autoRunRewrite(); break;
       case 'auto-copy-hash': if (autoUi.draft) copyText(autoUi.draft.hash, '已复制完整草稿 hash'); break;
+      case 'auto-open-step': autoSetOpenStep(el && el.dataset ? Number(el.dataset.step) : 0, !!(el && el.dataset && el.dataset.force === '1')); break;
       default: break;
     }
   }

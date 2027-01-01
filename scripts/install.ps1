@@ -1,18 +1,31 @@
 <#
 .SYNOPSIS
-    Installs AutoAtlas CLI and Atlas Studio for the current user on Windows x64 (preview).
+    Installs AutoAtlas CLI and (by default) the Atlas Studio desktop shell for the
+    current user on Windows x64 (preview). Use -Lite for the CLI + browser Studio only.
 
 .DESCRIPTION
-    Downloads the AutoAtlas CLI zip, the Atlas Studio zip and SHA256SUMS.txt from the
-    GitHub release identified by -Tag, verifies every selected zip against
-    SHA256SUMS.txt and only then extracts and installs it. No administrator rights are
-    required and no external tools (gh, git, curl.exe) are used.
+    Downloads the AutoAtlas CLI zip, optionally the Atlas Studio desktop zip, and
+    SHA256SUMS.txt from the GitHub release identified by -Tag, verifies every selected
+    zip against SHA256SUMS.txt and only then extracts and installs it. No administrator
+    rights are required and no external tools (gh, git, curl.exe) are used.
 
-    Default install layout under -InstallDir (all files from each zip are kept):
+    Two install profiles (recorded as "installMode" in install.json):
+
+      full   (default) CLI + Atlas Studio desktop shell. Downloads the CLI zip
+                       (~3.5 MB) and the Studio zip (~15.3 MB).
+      lite   (-Lite)   CLI only: atlas.exe plus the bundled ui\ web assets for the
+                       browser Studio (`atlas studio . --open`). Downloads the CLI zip
+                       only (~3.5 MB): no Studio zip, no WebView2, no studio\ directory.
+                       If a previous full install exists in -InstallDir, its studio\
+                       directory is removed once the lite CLI has passed verification
+                       (close the desktop app first).
+
+    Install layout under -InstallDir (all files from each selected zip are kept):
         bin\atlas.exe                    AutoAtlas CLI (+ LICENSE.txt, README.txt, ui\ UI assets)
-        studio\autoatlas-desktop.exe     Atlas Studio desktop shell (+ WebView2Loader.dll,
-                                         LICENSE.txt, README.txt, ui\ UI assets)
+        studio\autoatlas-desktop.exe     full mode only: Atlas Studio desktop shell
+                                         (+ WebView2Loader.dll, LICENSE.txt, README.txt, ui\)
         install.json                     installation metadata written by this script
+                                         (includes installMode: "full" or "lite")
 
     By default the bin directory is appended to the *User* PATH when it is not already
     present (case-insensitive, no duplicates). Use -NoPath to leave PATH completely
@@ -24,8 +37,22 @@
     the previous directories are restored. A failed download or checksum check never
     touches the existing installation.
 
+    Auto update is OFF by default. With -AutoUpdate, only after the installation has
+    succeeded and install.json has been written, the installer registers a daily
+    Task Scheduler task for the current user by running:
+        update.ps1 -RegisterAutoUpdate -InstallDir <dir> -TaskName <name> -TaskTime <HH:mm>
+    (default task name "AutoAtlas Auto Update", default time 09:00; override with
+    -TaskName / -TaskTime). Registration never fetches a feed and never updates now.
+    Registration failures are a warning only: the installed product stays in place and
+    the installer still exits 0. Without -AutoUpdate no update script is looked up,
+    downloaded or executed and no scheduled task or update-state file is created.
+    update.ps1 is taken from the same folder as this script when present, otherwise it
+    is downloaded from the AutoAtlas main branch to a temporary file. See
+    docs/UPDATES.md for the updater, its limits and how to unregister.
+
     Exit codes:
-        0  installed (or installed again) and verified
+        0  installed (or installed again) and verified (auto-update registration
+           failure does NOT change this; it is only a warning)
         1  download, checksum, extraction, install or verification failure
         2  invalid arguments / usage error
 
@@ -44,17 +71,64 @@
     Offline / local install: read the zip archives and SHA256SUMS.txt from this
     directory and never touch the network. SHA256 checksums are still enforced.
 
+.PARAMETER Lite
+    Lightweight install: download and install only the CLI zip (atlas.exe + bundled
+    ui\ assets). The Studio desktop zip is not downloaded, extracted or installed;
+    no WebView2 is needed and no studio\ directory is created. Equivalent to also
+    passing -SkipStudio. Cannot be combined with -SkipCli (usage error, exit 2).
+    If -InstallDir already contains a full install, the old studio\ directory is
+    removed after the new CLI has passed verification.
+
 .PARAMETER SkipStudio
-    Do not install Atlas Studio.
+    Do not install the Atlas Studio desktop component. For the CLI-only profile use
+    -Lite instead: it also removes a previously installed studio\ directory.
 
 .PARAMETER SkipCli
     Do not install the atlas CLI. No PATH change and no `atlas.exe --version` check.
+    Cannot be combined with -Lite or -SkipStudio.
+
+.PARAMETER AutoUpdate
+    OFF by default. Opt in to daily auto-update for the current user: after the
+    installation has succeeded and install.json has been written, run
+    `update.ps1 -RegisterAutoUpdate` (via Windows PowerShell) to register a daily
+    Task Scheduler task. This does not fetch a feed and does not update now. If
+    registration fails the installer prints a warning with a manual retry command
+    and still exits 0 (the installed files are NOT rolled back). Skipped with a
+    warning when no CLI was installed (-SkipCli). Without this switch nothing
+    related to update.ps1 runs.
+
+.PARAMETER TaskName
+    Task Scheduler task name used with -AutoUpdate. Default: AutoAtlas Auto Update.
+    Ignored without -AutoUpdate. Passed through to update.ps1 (which validates it).
+
+.PARAMETER TaskTime
+    Local daily time (HH:mm, 24-hour) used with -AutoUpdate. Default: 09:00.
+    Ignored without -AutoUpdate. Passed through to update.ps1 (invalid values make
+    registration fail with a warning; the installation itself still succeeds).
 
 .EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Lite
+
+    Recommended lightweight install: CLI + bundled browser Studio UI only (about
+    3.5 MB download, no desktop shell, no WebView2). Afterwards run:
+        atlas studio . --open
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Lite -AutoUpdate
+
+    Lightweight install that also registers the daily auto-update task (default
+    09:00, current user). Undo with:
+        powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Lite -AutoUpdate -TaskName "AutoAtlas Auto Update" -TaskTime 09:00
+
+    Same, with an explicit task name and local daily time. A bad task name/time only
+    makes the registration fail (warning); the installation still succeeds.
     powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 
-    Installs the default release into %LOCALAPPDATA%\AutoAtlas and adds its bin folder
-    to the User PATH.
+    Full install (default): CLI + Atlas Studio desktop shell. Installs into
+    %LOCALAPPDATA%\AutoAtlas and adds its bin folder to the User PATH.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Tag v0.3.0-preview
@@ -65,8 +139,11 @@
     Offline install from a local folder (zips + SHA256SUMS.txt), no PATH changes.
 
 .NOTES
-    Windows x64 preview. The binaries are unsigned and there is no automatic update.
+    Windows x64 preview. The binaries are unsigned. Auto-update is OFF by default;
+    pass -AutoUpdate to register a daily task (see docs/UPDATES.md).
     Requires Windows PowerShell 5.1 or PowerShell 7.
+    `atlas studio . --open` is provided by the refreshed CLI build; older builds
+    still serve the browser Studio with plain `atlas studio .` (open the printed URL).
 #>
 #requires -Version 5.1
 [CmdletBinding()]
@@ -75,8 +152,12 @@ param(
     [string]$InstallDir = '',
     [switch]$NoPath,
     [string]$FromDirectory = '',
+    [switch]$Lite,
     [switch]$SkipStudio,
-    [switch]$SkipCli
+    [switch]$SkipCli,
+    [switch]$AutoUpdate,
+    [string]$TaskName = 'AutoAtlas Auto Update',
+    [string]$TaskTime = '09:00'
 )
 
 Set-StrictMode -Version 2
@@ -200,7 +281,15 @@ function Restore-SwappedComponents {
 # ---------------------------------------------------------------------------
 # Argument validation (usage errors exit 2 before any file or network access)
 # ---------------------------------------------------------------------------
+if ($Lite -and $SkipCli) { Fail-Usage 'nothing to install: -Lite cannot be combined with -SkipCli (the lite profile is CLI only).' }
 if ($SkipCli -and $SkipStudio) { Fail-Usage 'nothing to install: -SkipCli and -SkipStudio cannot be combined.' }
+
+# Lite = CLI zip only (atlas.exe + bundled ui\ for the browser Studio). Default = full
+# (CLI + Atlas Studio desktop shell). -SkipCli / -SkipStudio are advanced component filters.
+$installCli = -not $SkipCli
+$installStudio = (-not $SkipStudio) -and (-not $Lite)
+$installMode = 'full'
+if ($Lite) { $installMode = 'lite' }
 
 if ($Tag -notmatch $script:SafeTagPattern -or $Tag.Contains('..')) { Fail-Usage "-Tag is not a valid release tag: '$Tag'" }
 
@@ -215,7 +304,7 @@ try {
 }
 if ($InstallDir.Length -le [System.IO.Path]::GetPathRoot($InstallDir).Length) { Fail-Usage '-InstallDir must not be a drive root.' }
 if (Test-Path -LiteralPath $InstallDir -PathType Leaf) { Fail-Usage "-InstallDir points to an existing file: $InstallDir" }
-if (-not $NoPath -and -not $SkipCli -and ($InstallDir -match '[;"<>|]')) {
+if (-not $NoPath -and $installCli -and ($InstallDir -match '[;"<>|]')) {
     Fail-Usage '-InstallDir contains characters that cannot be added to the User PATH; choose another directory or pass -NoPath.'
 }
 
@@ -237,10 +326,10 @@ $productVersion = $null
 
 try {
     $assets = @()
-    if (-not $SkipCli) {
+    if ($installCli) {
         $assets += @{ Kind = 'CLI'; Dir = 'bin'; Label = 'AutoAtlas CLI'; Pattern = '^AutoAtlas-CLI-v([0-9]+\.[0-9]+\.[0-9]+)-windows-x64\.zip$'; Name = $null; Sha256 = $null; Path = $null; Bytes = [int64]0; Version = $null; Files = @() }
     }
-    if (-not $SkipStudio) {
+    if ($installStudio) {
         $assets += @{ Kind = 'Studio'; Dir = 'studio'; Label = 'Atlas Studio'; Pattern = '^AutoAtlas-Studio-v([0-9]+\.[0-9]+\.[0-9]+)-windows-x64\.zip$'; Name = $null; Sha256 = $null; Path = $null; Bytes = [int64]0; Version = $null; Files = @() }
     }
 
@@ -358,7 +447,7 @@ try {
             $swap.Moved = $true
         }
 
-        if (-not $SkipCli) {
+        if ($installCli) {
             Write-Step 'Verifying installed atlas.exe --version ...'
             $installedAtlas = Join-Path $InstallDir 'bin\atlas.exe'
             $previousEap = $ErrorActionPreference
@@ -390,12 +479,28 @@ try {
         }
     }
 
+    # Lite profile: converge to the CLI-only layout. A previous full install may have
+    # left a studio\ directory behind; remove it now that the new CLI has passed
+    # verification. (-SkipStudio without -Lite keeps the old directory untouched.)
+    if ($Lite -and $installCli) {
+        $oldStudio = Join-Path $InstallDir 'studio'
+        if (Test-Path -LiteralPath $oldStudio -PathType Container) {
+            try {
+                Remove-DirectoryTree -Path $oldStudio -AllowedRoot $InstallDir
+                if (Test-Path -LiteralPath $oldStudio) { throw 'the directory still exists' }
+                Write-Step "Removed the previous desktop component: $oldStudio (lite profile)"
+            } catch {
+                Write-Warn "the previous desktop component could not be removed: $oldStudio ($($_.Exception.Message)). Close the desktop app and delete that folder for a pure lite layout."
+            }
+        }
+    }
+
     # User PATH (only when not -NoPath and the CLI was installed).
     $binDir = Join-Path $InstallDir 'bin'
     $pathState = 'skipped'
     if ($NoPath) {
         Write-Step 'User PATH: skipped (-NoPath).'
-    } elseif ($SkipCli) {
+    } elseif (-not $installCli) {
         Write-Step 'User PATH: skipped (CLI was not installed).'
     } else {
         try {
@@ -438,7 +543,8 @@ try {
             installedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
             installDir = $InstallDir
             source = $(if ($offline) { 'directory' } else { 'github-release' })
-            path = [ordered]@{ state = $pathState; binDir = $(if ($SkipCli) { $null } else { $binDir }) }
+            installMode = $installMode
+            path = [ordered]@{ state = $pathState; binDir = $(if ($installCli) { $binDir } else { $null }) }
             versionOutput = $versionOutput
             components = [ordered]@{}
         }
@@ -462,34 +568,127 @@ try {
 
     Write-Host ''
     Write-Host "AutoAtlas $productVersion installed to $InstallDir" -ForegroundColor Green
-    if (-not $SkipCli) { Write-Host "  CLI     : $binDir\atlas.exe" }
-    if (-not $SkipStudio) { Write-Host "  Studio  : $(Join-Path $InstallDir 'studio')\autoatlas-desktop.exe" }
+    if ($installCli) { Write-Host "  CLI     : $binDir\atlas.exe" }
+    if ($installStudio) {
+        Write-Host "  Studio  : $(Join-Path $InstallDir 'studio')\autoatlas-desktop.exe  (desktop shell)"
+    } elseif ($Lite) {
+        Write-Host '  Studio  : not installed (lite: browser Studio uses the CLI + bundled ui\ assets)'
+    } else {
+        Write-Host '  Studio  : not installed (-SkipStudio)'
+    }
+    Write-Host "  Mode    : $installMode"
     if ($metaPath) { Write-Host "  Metadata: $metaPath" }
     Write-Host ''
     Write-Host 'Next steps:'
-    if (-not $SkipCli) {
+    if ($installCli) {
         $pathUsable = ($pathState -eq 'added' -or $pathState -eq 'already-present')
         if ($pathUsable) {
             Write-Host '  Open a NEW terminal so it picks up the User PATH, then:'
             Write-Host '    atlas --version'
             Write-Host '    cd <your project>'
             Write-Host '    atlas audit .'
-            Write-Host '    atlas studio .        # then open http://127.0.0.1:4317/'
+            if ($Lite) {
+                Write-Host '    atlas studio . --open   # opens http://127.0.0.1:4317/ in your default browser'
+                Write-Host '    # if auto-open fails (or on an older build without --open): run `atlas studio .` and open the printed URL'
+            } else {
+                Write-Host '    atlas studio .        # then open http://127.0.0.1:4317/'
+            }
         } else {
             Write-Host '  Run the installed CLI by full path (the User PATH was not changed):'
             Write-Host "    & `"$binDir\atlas.exe`" --version"
             Write-Host '    cd <your project>'
             Write-Host "    & `"$binDir\atlas.exe`" audit ."
-            Write-Host "    & `"$binDir\atlas.exe`" studio ."
+            if ($Lite) {
+                Write-Host "    & `"$binDir\atlas.exe`" studio . --open   # opens http://127.0.0.1:4317/ in your default browser"
+                Write-Host '    # if auto-open fails (or on an older build without --open): drop --open and open the printed URL'
+            } else {
+                Write-Host "    & `"$binDir\atlas.exe`" studio ."
+            }
         }
     }
-    if (-not $SkipStudio) {
+    if ($installStudio) {
         Write-Host '  Desktop app (pass your project folder):'
         Write-Host "    & `"$(Join-Path $InstallDir 'studio')\autoatlas-desktop.exe`" <your project>"
     }
     Write-Host '  Docs: docs\INSTALL.md and docs\USAGE.md in the AutoAtlas repository.'
     Write-Host ''
-    Write-Host 'Note: preview build, unsigned binaries, no automatic update. Re-run this script to upgrade.'
+    if ($Lite) {
+        Write-Host 'Note: lite profile - no desktop shell and no WebView2 needed. Preview build, unsigned binaries. Auto-update is OFF by default; add -AutoUpdate to register a daily task.'
+    } else {
+        Write-Host 'Note: preview build, unsigned binaries. Auto-update is OFF by default; add -AutoUpdate to register a daily task. Re-run this script to upgrade.'
+    }
+
+    # -----------------------------------------------------------------------
+    # Optional auto-update registration (explicit -AutoUpdate only; OFF by default).
+    # Reached only after the installation has fully succeeded, install.json has been
+    # written and the summary above has been printed. A failure here is a warning
+    # only: the installed product stays in place and the exit code stays 0.
+    # Without -AutoUpdate this block is skipped entirely: no update.ps1 is looked up,
+    # downloaded or executed, and no scheduled task or update-state file is created.
+    if ($AutoUpdate) {
+        try {
+            if (-not $installCli) {
+                Write-Warn 'installation succeeded, but auto-update was NOT registered: no CLI was installed (-SkipCli).'
+            } elseif (-not $metaPath) {
+                Write-Warn 'installation succeeded, but auto-update was NOT registered: install.json could not be written.'
+            } else {
+                $repoUpdateScript = Join-Path $PSScriptRoot 'update.ps1'
+                $manualUpdateScript = $repoUpdateScript
+                if (-not (Test-Path -LiteralPath $manualUpdateScript -PathType Leaf)) { $manualUpdateScript = 'scripts\update.ps1' }
+                $updateScript = $repoUpdateScript
+                $tempUpdate = $null
+                try {
+                    if (-not (Test-Path -LiteralPath $updateScript -PathType Leaf)) {
+                        Write-Step 'update.ps1 was not found next to install.ps1; downloading it from the AutoAtlas main branch ...'
+                        $tempUpdate = Join-Path ([System.IO.Path]::GetTempPath()) ('autoatlas-update-register-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.ps1')
+                        try {
+                            [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
+                        } catch { }
+                        Invoke-DownloadFile -Uri 'https://raw.githubusercontent.com/APImonO/AutoAtlas/main/scripts/update.ps1' -Destination $tempUpdate
+                        if ((Get-Item -LiteralPath $tempUpdate).Length -lt 1000) { throw 'the downloaded update.ps1 is unexpectedly small' }
+                        $updateScript = $tempUpdate
+                    }
+
+                    $regArgs = @('-RegisterAutoUpdate', '-InstallDir', $InstallDir, '-TaskName', $TaskName, '-TaskTime', $TaskTime)
+                    $regOut = @()
+                    $previousEapAuto = $ErrorActionPreference
+                    $ErrorActionPreference = 'Continue'
+                    $regExit = -999
+                    try {
+                        $regOut = @(& (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $updateScript @regArgs 2>&1 | ForEach-Object { $_.ToString() })
+                        $regExit = $LASTEXITCODE
+                    } finally {
+                        $ErrorActionPreference = $previousEapAuto
+                    }
+                    if ($regExit -ne 0) {
+                        $detail = ((@($regOut) | Select-Object -Last 3) -join ' ').Trim()
+                        if ($detail.Length -gt 500) { $detail = $detail.Substring(0, 500) + '...' }
+                        throw "update.ps1 -RegisterAutoUpdate exited with code $regExit. $detail"
+                    }
+
+                    Write-Host ''
+                    Write-Host 'Auto-update: daily task registered (current user).' -ForegroundColor Green
+                    Write-Host "  Task name : $TaskName"
+                    Write-Host "  Task time : $TaskTime local time, daily (runs while this user is logged on)"
+                    Write-Host "  Script    : $(Join-Path $InstallDir 'update.ps1')"
+                    Write-Host "  State     : $(Join-Path $InstallDir 'update-state.json')"
+                    Write-Host '  To stop it:'
+                    Write-Host "    powershell -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $InstallDir 'update.ps1')`" -UnregisterAutoUpdate -TaskName `"$TaskName`" -InstallDir `"$InstallDir`""
+                    Write-Host '  Docs      : docs/UPDATES.md (registration does not fetch a feed or update now)'
+                } catch {
+                    Write-Warn ('installation succeeded, but auto-update was NOT registered: ' + $_.Exception.Message)
+                    Write-Host "  Manual retry: powershell -NoProfile -ExecutionPolicy Bypass -File `"$manualUpdateScript`" -RegisterAutoUpdate -InstallDir `"$InstallDir`" -TaskName `"$TaskName`" -TaskTime `"$TaskTime`"" -ForegroundColor Yellow
+                    Write-Host '  Check -TaskName / -TaskTime (HH:mm, 24-hour) and Task Scheduler permissions; see docs\UPDATES.md.' -ForegroundColor Yellow
+                } finally {
+                    if ($tempUpdate -and [System.IO.File]::Exists($tempUpdate)) {
+                        try { [System.IO.File]::Delete($tempUpdate) } catch { }
+                    }
+                }
+            }
+        } catch {
+            Write-Warn ('installation succeeded, but auto-update was NOT registered: ' + $_.Exception.Message)
+        }
+    }
 } catch {
     $exitCode = 1
     $failureMessage = $_.Exception.Message

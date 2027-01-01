@@ -823,6 +823,30 @@ fn find_studio_dir(root: &Path) -> Result<PathBuf> {
     Err(anyhow!("Atlas Studio assets not found. Expected a bundled ui/index.html next to atlas.exe (or studio/index.html in the AutoAtlas repo); set AUTOATLAS_STUDIO_DIR to override."))
 }
 
+/// Best-effort open a URL in the OS default browser (no shell interpolation of user data:
+/// only the server's bound loopback URL is passed). Never blocks the server loop.
+fn open_browser_url(url: &str) -> Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .context("spawn cmd /C start")?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(url).spawn().context("spawn open")?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open").arg(url).spawn().context("spawn xdg-open")?;
+    }
+    Ok(())
+}
+
 fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
@@ -1147,14 +1171,27 @@ fn handle_connection(mut stream: TcpStream, root: &Path, studio_dir: &Path) -> R
 
 /// Start the blocking local Studio server.
 pub fn serve(root: &Path, port: u16) -> Result<()> {
+    serve_with_options(root, port, false)
+}
+
+/// Launch the Studio server and optionally open the default browser at its URL.
+/// The lightweight distribution (CLI zip + bundled `ui/`) uses this for `atlas studio . --open`
+/// so the browser Studio works without the desktop shell / WebView2.
+pub fn serve_with_options(root: &Path, port: u16, open_browser: bool) -> Result<()> {
     let studio_dir = find_studio_dir(root)?;
     let addr = format!("127.0.0.1:{}", port);
     let listener = TcpListener::bind(&addr).with_context(|| format!("bind {}", addr))?;
     let actual = listener.local_addr()?;
-    println!("Atlas Studio — http://{}/", actual);
+    let url = format!("http://{}/", actual);
+    println!("Atlas Studio — {url}");
     println!("  repo: {}", root.display());
     println!("  assets: {}", studio_dir.display());
     println!("  press Ctrl+C to stop");
+    if open_browser {
+        if let Err(e) = open_browser_url(&url) {
+            eprintln!("warning: could not open the default browser ({:#}); open {url} manually", e);
+        }
+    }
     let root_owned = root.to_path_buf();
     let studio_owned = studio_dir.clone();
     for incoming in listener.incoming() {

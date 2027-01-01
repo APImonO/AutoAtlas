@@ -76,15 +76,27 @@ atlas audit . --json | atlas badge --from-json - --out docs/badge.svg
 
 ## 2. Atlas Studio（图形工作台）
 
-- **浏览器版**（在项目目录）：
+> **推荐：Lite 安装（`-Lite`，约 3.5 MB）自带的浏览器 Studio**——只需要 `atlas` CLI（CLI zip 内含 `ui\` 网页资源），**不需要桌面壳，也不需要 WebView2**。完整安装（默认 Full，约 18.8 MB）额外提供可选的原生桌面窗口。
 
-  ```powershell
-  atlas studio .                 # 默认 --port 4317
-  atlas studio . --port 4320     # 换端口
-  ```
+### 2.1 轻量模式：`atlas studio . --open`（推荐）
 
-  看到 `Atlas Studio — http://127.0.0.1:4317/` 后打开该地址（`127.0.0.1:4317`）；只监听回环地址；`Ctrl+C` 停止。
-- **桌面版**（安装后）：
+在项目目录：
+
+```powershell
+atlas studio . --open               # 启动浏览器 Studio，并自动用默认浏览器打开 http://127.0.0.1:4317/
+atlas studio . --open --port 4320   # 换端口
+atlas studio .                      # 不自动开浏览器：只启动服务并打印 URL
+```
+
+- `--open`：起服务后自动打开默认浏览器（Windows 已实现；macOS 用 `open`、Linux 用 `xdg-open`，本 preview 未实测）。自动打开失败会打印 `warning: could not open the default browser ...; open <url> manually`，**手动打开终端打印的 URL** 即可（默认 `http://127.0.0.1:4317/`）；`--port` 可换端口。
+- **`--open` 是本次源码刷新新增的参数，随下一次 release 的 CLI 构建生效**；若你的二进制是旧快照（报 `unexpected argument '--open'`），用 `atlas studio .` 并手动打开它打印的 `http://127.0.0.1:4317/`。
+- 服务只监听回环地址 `127.0.0.1`；`Ctrl+C` 停止。用 CLI zip 自带的 `bin\ui\` 静态资源：**不需要源码仓库、不需要 WebView2**。
+- 浏览器版与桌面版是同一套 Studio 界面（下方「能做什么」两者都适用）。
+
+### 2.2 可选：完整安装的桌面窗口（Full）
+
+- 完整安装（默认，不带 `-Lite`）额外装 `studio\`：`autoatlas-desktop.exe` + `WebView2Loader.dll` + `ui\`。只需浏览器 Studio 就用 `-Lite`（推荐，省约 15 MB 下载）；要独立原生窗口/离线桌面应用再装 Full。
+- 启动（传项目路径）：
 
   ```powershell
   & "$env:LOCALAPPDATA\AutoAtlas\studio\autoatlas-desktop.exe" D:\path\to\your\project
@@ -92,7 +104,7 @@ atlas audit . --json | atlas badge --from-json - --out docs/badge.svg
   ```
 
   需要 Microsoft Edge WebView2 Runtime；`autoatlas-desktop.exe` 与 `WebView2Loader.dll` 必须同目录。桌面壳会从 4317 起探测空闲回环端口并内嵌同一个 Studio 服务；项目路径用第一个参数或 `AUTOATLAS_PROJECT_ROOT` 指定（未指定时默认指向构建机的示例仓库，通常不存在）。
-- **随包 UI 资源**：release 的 CLI zip 与 Studio zip 都内置 `ui\` 网页静态资源（安装后为 `bin\ui\` 与 `studio\ui\`）；`atlas studio .` / 桌面壳会使用可执行文件同目录的 `ui\`（在 `$env:AUTOATLAS_STUDIO_DIR` 与 `<项目>\studio` 之后优先于源码路径），不需要源码仓库、不需要联网即可使用。也可用 `$env:AUTOATLAS_STUDIO_DIR` 显式指定含 `index.html` 的目录。
+- **随包 UI 资源**：CLI zip 与 Studio zip 都内置 `ui\` 网页静态资源（安装后为 `bin\ui\` 与 `studio\ui\`）；`atlas studio .` / 桌面壳会使用可执行文件同目录的 `ui\`（在 `$env:AUTOATLAS_STUDIO_DIR` 与 `<项目>\studio` 之后优先于源码路径），不需要源码仓库、不需要联网即可使用。也可用 `$env:AUTOATLAS_STUDIO_DIR` 显式指定含 `index.html` 的目录。Lite 只有 `bin\ui\`，没有 `studio\`。
 - **能做什么**（详见 [studio/README.md](../studio/README.md)、[desktop/README.md](../desktop/README.md)）：
   - 依赖图 / 模块卡片上的审计徽标（blocked / advisory / pass / unknown / not_run + finding 数）；Inspector 里 module → finding → 证据事件、gaps；
   - run 选择器与**真实** before/after comparisons（只显示记录值；没有快照就标 "not recorded"，不伪造 diff）；
@@ -152,7 +164,7 @@ atlas audit . --json | atlas badge --from-json - --out docs/badge.svg
 
 #### 3.1.1 在 Studio 里走同一闭环（C UI，推荐新手）
 
-1. `atlas studio .` 打开 Studio，点一个模块（如 `ts/billing`）→ 右侧 Inspector 的 **AI 自动修复（C）** 面板会把证据**只读预览**成确定性草稿（`POST /api/auto/draft {write:false}`；不写盘、不跑 agent）。
+1. `atlas studio . --open` 打开 Studio（轻量安装的浏览器版即可；旧构建用 `atlas studio .` 并手动打开打印的 URL）。点一个模块（如 `ts/billing`）→ 右侧 Inspector 的 **AI 自动修复（C）** 面板会把证据**只读预览**成确定性草稿（`POST /api/auto/draft {write:false}`；不写盘、不跑 agent）。
 2. 检查 **hash / scope / blockers / gaps / 完整 prompt** → 点「保存草稿」（只写 `.autoatlas/auto/prompts/<id>.*`）→ 点「应用此草稿」（写 active prompt，仍不跑 agent）。
 3. 填写 agent 命令与上限（默认 maxAttempts=2 / maxTotalSeconds=900 / maxChangedFiles=20；runCommands 默认不勾）→ **勾选「我已审阅并批准该 hash」** → 点「批准并运行」。只有这时才 `POST /api/auto/rewrite`，后端再校验 approve hash、active prompt hash 与 evidenceHash 完全一致；任何不一致/过期 → 400 且不启动 agent。
 4. 完成后会自动出现新 run 并选中 → Inspector 里看真实 **before → after** 对比；原项目不改（isolated 副本）。**不会 in-place、不会 out-of-scope、不会自动合并/提 PR；CI 永不调用。**
@@ -260,7 +272,11 @@ atlas link . --check        # 可选：托管块过期 → exit 1，已最新 �
 | Studio 能批准 auto-rewrite 吗？ | 能，但必须显式：`#auto-section` 只读预览 → 保存草稿 → apply（需精确 hash）→ 勾选批准 + 填 agent 命令/上限 → 才运行；不勾选 / 不填不会启动任何 run。无登录/角色/多签，批准不是身份签名；同步长 POST，无进度/取消。见 §3.1.1。 |
 | 如何冻结/查看 baseline？ | `atlas baseline set .` 冻结当前 findings 的 fingerprint；`atlas baseline status .` 查看数量。 |
 | 生成的 prompt 在哪？ | 普通任务：`.autoatlas/prompts/<ID>.md`；auto-prompt 草稿：`.autoatlas/auto/prompts/<ID>.md` + `<ID>.json`。 |
-| Studio 说找不到 assets？ | 确认 `bin\ui\index.html` / `studio\ui\index.html` 存在；手动解压时不要漏 `ui\`；或设 `$env:AUTOATLAS_STUDIO_DIR` 指向含 `index.html` 的目录。 |
+| `-Lite` 和默认 `full` 怎么选？ | 推荐 **Lite**（`-Lite`，约 3.5 MB 下载）：只装 CLI + 内置 `ui\`，用浏览器 Studio `atlas studio . --open`，不需要 WebView2，目录只有 `bin\` + `install.json`。要原生桌面窗口/离线桌面应用选默认 **Full**（约 18.8 MB，多 `studio\` 桌面壳与 WebView2）。已装 Full 后重跑 `-Lite` 会移除旧 `studio\`。详见 [INSTALL.md §2.1](INSTALL.md)。 |
+| Studio 说找不到 assets？ | 确认 `bin\ui\index.html` 存在（Lite 只有这一份；Full 还有 `studio\ui\index.html`）；手动解压时不要漏 `ui\`；或设 `$env:AUTOATLAS_STUDIO_DIR` 指向含 `index.html` 的目录。 |
+| `atlas studio . --open` 报 `unexpected argument '--open'` / 没开浏览器？ | `--open` 需要下一次 release 刷新的 CLI（当前 dist 的旧快照可能还没有）；用 `atlas studio .` 并手动打开打印的 `http://127.0.0.1:4317/`；或 `--open` 失败时看 warning 里打印的 URL 手动打开（可 `--port` 换端口）。 |
+| 怎么开启 / 关闭自动更新？ | **默认关闭**。安装时加 `-AutoUpdate`（如 `install.ps1 -Lite -AutoUpdate`；默认任务 `AutoAtlas Auto Update`、每天 09:00，可 `-TaskName` / `-TaskTime`）；登记失败只 warning，安装仍成功（exit 0）。取消：`powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate`（不卸载文件）。也可手动 `scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`。见 §8 与 [docs/UPDATES.md](UPDATES.md)。 |
+| 自动更新是后台常驻 / 会弹通知吗？ | 不是：它只是**当前用户、登录时运行**的每日计划任务（Windows Task Scheduler）。到点 `update.ps1 -Quiet -NoPath` 读 release feed，有更高版本才调用 `install.ps1` 按原 `installMode` 更新；无托盘/通知/进度/常驻服务，错点不补跑；同源 SHA-256 不是签名。 |
 | 在哪里看安装 / 卸载 / 离线校验？ | [INSTALL.md](INSTALL.md)。 |
 
 ### 命令速查（`atlas <cmd> --help` 为准）
@@ -272,7 +288,7 @@ atlas evidence [PATH] [--json] [--out <FILE>] [--run <ID>]
 atlas proof [PATH] [--run <ID>] [--json] [--out <FILE>]
 atlas proof verify <FILE> [--json]
 atlas badge [PATH] [--out <FILE>] [--from-json <FILE|->]
-atlas studio [PATH] [--port <PORT>]                      # 默认 4317
+atlas studio [PATH] [--port <PORT>] [--open]             # 默认 4317；--open 需下一次 release 的刷新 CLI（旧快照不含）
 atlas auto-prompt [PATH] [--id <ID>] [--json] [--write]
 atlas auto-prompt [PATH] --apply <ID> --expect-hash <HASH> --yes [--json]
 atlas auto-rewrite [PATH] --approve <ID>:<HASH> [--agent-cmd <SHELL_CMD>] [--max-attempts 2] [--max-total-seconds 900] [--max-changed-files 20] [--run-commands] [--json]
@@ -288,8 +304,46 @@ atlas version
 
 > `atlas --help` / `atlas <cmd> --help` 是最终准绳。若你的二进制里没有 `auto-prompt` / `auto-rewrite` / `evidence` / `proof`（或 Studio 没有 `#auto-section`），说明装到的是旧快照（226-test 首版 / 267-test 01:49 包）；用 [INSTALL.md](INSTALL.md) 的脚本重装 `v0.3.0-preview` 最终刷新附件。当前源码 main=`636a704`，281 tests。GitHub Release 附件若滞后于分发仓库，以分发仓库 `releases/v0.3.0/SHA256SUMS.txt` 为准（用 `-FromDirectory` 从本地目录安装）。
 
-## 8. 继续读
+## 8. 自动更新（默认关闭；可选 `-AutoUpdate` 或 `scripts/update.ps1`）
 
+AutoAtlas 默认**不会**自动更新。想每天自动检查并安装新版本时，显式启用：
+
+```powershell
+# 方式 A（推荐）：安装时登记当前用户的每日任务（默认 09:00，任务名 AutoAtlas Auto Update）
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1" -Lite -AutoUpdate
+
+# 自定义任务名 / 每日本地时间（HH:mm，24 小时制；仅 -AutoUpdate 时生效）
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1" -Lite -AutoUpdate -TaskName "AutoAtlas Auto Update" -TaskTime 09:00
+
+# 方式 B：已安装后手动登记（用安装目录里的 update.ps1；仓库 scripts\update.ps1 也可）
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -RegisterAutoUpdate -InstallDir "$env:LOCALAPPDATA\AutoAtlas"
+```
+
+- 安装时的 `-AutoUpdate` 只在**安装成功且 `install.json` 写好之后**才登记（不拉 feed、不立即更新）；它把 `update.ps1` 复制到 `<InstallDir>\update.ps1`，写 `update-state.json.autoupdate`，创建当前用户的每日任务。**登记失败只 warning**（`installation succeeded, but auto-update was NOT registered` + 手动重试命令），已安装文件不回滚、安装器仍 exit 0。`-SkipCli` 时跳过。不带 `-AutoUpdate` 时不会查找/下载/执行 `update.ps1`，也不建任务。
+- 到点运行的是 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<InstallDir>\update.ps1" -InstallDir "<InstallDir>" -Quiet -NoPath`：读 release feed → 有更高版本才调用 `install.ps1` 更新（按 `install.json.installMode` 保持 Lite / Full；不改 PATH）→ 写 `update-state.json` / `update.log`。仅当前用户、**登录时**运行（InteractiveToken），普通权限，不需要管理员；无托盘/通知/进度/常驻服务；错过的时刻不保证补跑。
+- 手动检查（只读，不写文件）与手动更新：
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -CheckOnly
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1"
+  ```
+- 取消每日任务（不卸载产品，也不删除 `update.ps1`）：
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate
+  # 自定义任务名时：再加 -TaskName "<name>" -InstallDir "<InstallDir>"
+  ```
+  成功后任务被删、`update-state.json.autoupdate.registered=false`；任务不存在也成功。
+- 看状态：`Get-Content "$env:LOCALAPPDATA\AutoAtlas\update-state.json" -Raw`、`update.log`、`schtasks /Query /TN "AutoAtlas Auto Update" /FO LIST /V`。
+
+### 限制与边界（如实）
+
+- **默认关闭**；仅显式 `-AutoUpdate` 或手动 `-RegisterAutoUpdate` 才会登记。没有真实签名：更新器依赖同源 GitHub feed + SHA-256（同源被攻破则无法识别，详见 [docs/UPDATES.md](UPDATES.md) 的安全模型）。
+- 仅 Windows、当前用户、登录时运行；无系统级服务、无托盘/通知；`-AutoUpdate` 注册失败不会让安装失败；`schtasks /TR` 有长度上限——过长的 `-InstallDir` 可能登记失败（换短路径或手动登记）。
+- 本机只实测了真实注册/查询/取消（`test-install.ps1` 的 `-AutoUpdate` 用例，用唯一临时任务名并在 `finally` 清理）与 `update.ps1` 的离线端到端；**未等到点验证自动触发/真实在线 feed 更新**；`update.ps1` 不在安装器同目录时从 main 下载的回退分支未实测；PS7 未实测。
+- 权威文档：[docs/UPDATES.md](UPDATES.md)（[English](en/UPDATES.md)）。
+
+## 9. 继续读
+
+- 自动更新：[docs/UPDATES.md](UPDATES.md)（[English](en/UPDATES.md)）
 - 证据链：[docs/EVIDENCE_CHAIN.md](EVIDENCE_CHAIN.md) · Auto Prompt / 审批式 Auto Rewrite：[docs/AUTO_PROMPT.md](AUTO_PROMPT.md) · Trust Guard：[docs/AUTO_REWRITE.md](AUTO_REWRITE.md) · Change Proof：[docs/CHANGE_PROOF.md](CHANGE_PROOF.md)
 - 链接块：[docs/ATLAS_LINK.md](ATLAS_LINK.md) · MCP：[docs/MCP_TOOLS.md](MCP_TOOLS.md) · CI/IDE：[docs/CI_AND_IDE.md](CI_AND_IDE.md)
 - 质量规则：[docs/QUALITY_GATES.md](QUALITY_GATES.md) · 结构策略：[docs/STRUCTURE_POLICY.md](STRUCTURE_POLICY.md) · 架构：[docs/ARCHITECTURE.md](ARCHITECTURE.md)

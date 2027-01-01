@@ -274,6 +274,9 @@ enum Commands {
         path: PathBuf,
         #[arg(long, default_value_t = 4317)]
         port: u16,
+        /// Open the default browser at the Studio URL once the server is listening (browser Studio; no desktop shell needed)
+        #[arg(long)]
+        open: bool,
     },
     /// Run the stdio MCP server (tools: project map, graph, passport, gate, prompt)
     Mcp {
@@ -636,9 +639,9 @@ fn run(cli: Cli) -> Result<i32> {
             let options = LinkOptions { dry_run, check, json };
             Ok(run_link(&root, &options))
         }
-        Commands::Studio { path, port } => {
+        Commands::Studio { path, port, open } => {
             let root = resolved(&path);
-            autoatlas::studio::serve(&root, port)?;
+            autoatlas::studio::serve_with_options(&root, port, open)?;
             Ok(0)
         }
         Commands::Mcp { root } => {
