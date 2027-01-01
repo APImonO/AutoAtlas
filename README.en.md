@@ -14,6 +14,8 @@
 [![Tests](https://img.shields.io/badge/tests-281%20passed-brightgreen)](#testing)
 [![CI](https://github.com/APImonO/AutoAtlas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/APImonO/AutoAtlas/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-apimono-autoatlas-4d7c607b/badge.svg)](https://www.tensorblock.co/mcp/servers/github-apimono-autoatlas-4d7c607b)
+
 
 > **Download the Windows x64 preview**: [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases) (CLI + Studio zips, SHA-256 verification)
 > Source: <https://github.com/APImonO/AutoAtlas> · Distribution: <https://github.com/APImonO/AutoAtlas-releases>
