@@ -15,7 +15,7 @@
 | Permissions | A standard user is enough — **no administrator required** (default install path `%LOCALAPPDATA%\AutoAtlas`) |
 | Network (one-click install) | Ability to reach GitHub (`github.com` / release asset downloads); for offline install use `-FromDirectory`, see §7 |
 | External tools | The install script **does not depend on** `gh` / `git` / `curl.exe`; it uses only built-in capabilities such as `Invoke-WebRequest` / `Get-FileHash` / `Expand-Archive` |
-| Install modes | **Lite (recommended, `-Lite`)**: downloads only the CLI zip, about 3.5 MB (includes the browser Studio's `ui\`); **Full (default, without `-Lite`)**: CLI + Studio desktop shell, about 18.8 MB |
+| Install modes | **Lite (recommended, `-Lite`)**: downloads only the CLI zip, about 3.5 MB (includes the browser Studio's `ui\`); **Full (default, without `-Lite`)**: CLI + Studio desktop shell, about 19.4 MB |
 | Studio | Lite: a modern browser + `atlas studio . --open`, **no WebView2 required**; the Full desktop shell needs Microsoft Edge **WebView2 Runtime** (usually present on Windows 11; on Windows 10 it can be installed from Microsoft) |
 | Status | **preview, not code-signed**; **auto-update is off by default** (optional `-AutoUpdate` registers a daily task, see §2.6); no MSI/NSIS installer |
 
@@ -32,7 +32,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas
 
 What `-Lite` does:
 
-1. From GitHub Release `v0.3.0-preview`, **only downloads** `SHA256SUMS.txt` and the **CLI zip** (currently `AutoAtlas-CLI-v0.3.0-windows-x64.zip`, 3,461,188 B ≈ 3.46 MB; contains `atlas.exe`, LICENSE, README, and the `ui\` web assets, 4 files).
+1. From GitHub Release `v0.3.0-preview`, **only downloads** `SHA256SUMS.txt` and the **CLI zip** (currently `AutoAtlas-CLI-v0.3.0-windows-x64.zip`, 3,502,342 B ≈ 3.50 MB; contains `atlas.exe`, LICENSE, README, and the `ui\` web assets, 4 files).
 2. Verifies the CLI zip's SHA-256 against `SHA256SUMS.txt`; extracts only if it matches. **It does not select / download / extract the Studio zip** (even if that zip exists in the same release or the `-FromDirectory` directory) and does not require its checksum entry.
 3. Extracts into staging → swaps in `%LOCALAPPDATA%\AutoAtlas\bin\` → runs `atlas.exe --version` and requires it to include `0.3.0`; automatically rolls back on failure.
 4. Appends `...\bin` to the **User PATH** (no duplicate if already present; never changes the system PATH; `-NoPath` leaves PATH completely untouched).
@@ -58,7 +58,7 @@ atlas studio . --open  # start browser Studio and open the default browser at ht
 
 | | **Lite (recommended, `-Lite`)** | **Full (default, without `-Lite`)** |
 |---|---|---|
-| Download size | about **3.5 MB**: CLI zip only (currently 3,461,188 B) | about **18.8 MB**: CLI zip 3.46 MB + Studio zip 15.3 MB (currently 15,303,114 B) |
+| Download size | about **3.5 MB**: CLI zip only (currently 3,502,342 B) | about **19.4 MB**: CLI zip 3.50 MB + Studio zip 15.9 MB (currently 15,940,115 B) |
 | Installed content | `bin\atlas.exe`, `bin\ui\`, LICENSE/README, `install.json` (`installMode:"lite"`) | the CLI above + `studio\autoatlas-desktop.exe`, `WebView2Loader.dll`, `studio\ui\` (`installMode:"full"`) |
 | Studio | **Browser edition**: `atlas studio . --open` (modern browser; `--port` changes the port; same C panel / human review / evidence chain / auto draft section) | Browser edition **or** **native desktop window** (`autoatlas-desktop.exe <project>`; offline, no address bar) |
 | Extra dependencies | None (no WebView2 / desktop shell) | Microsoft Edge WebView2 Runtime |
@@ -72,7 +72,7 @@ atlas studio . --open  # start browser Studio and open the default browser at ht
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1"
 ```
 
-- Downloads `SHA256SUMS.txt` + **two zips**: `AutoAtlas-CLI-v0.3.0-windows-x64.zip` and `AutoAtlas-Studio-v0.3.0-windows-x64.zip` (about 18.8 MB); both must each have a checksum entry and all must pass before extraction.
+- Downloads `SHA256SUMS.txt` + **two zips**: `AutoAtlas-CLI-v0.3.0-windows-x64.zip` and `AutoAtlas-Studio-v0.3.0-windows-x64.zip` (about 19.4 MB); both must each have a checksum entry and all must pass before extraction.
 - Extract into staging → swap in `bin\` and `studio\` as a whole → verify `atlas.exe --version` (rollback on failure) → add to User PATH → write `install.json` (`installMode: "full"`, `components.cli` + `components.studio`).
 - After completion:
 
@@ -115,7 +115,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas
 # Custom auto-update task name/time (only effective with -AutoUpdate; default "AutoAtlas Auto Update" / 09:00)
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1" -Lite -AutoUpdate -TaskName "AutoAtlas Auto Update" -TaskTime 09:00
 
-# Full install (default; CLI + desktop shell, about 18.8 MB)
+# Full install (default; CLI + desktop shell, about 19.4 MB)
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1"
 
 # Lite + custom directory + do not touch PATH
@@ -263,8 +263,8 @@ Get-Content "$env:LOCALAPPDATA\AutoAtlas\update-state.json" -Raw | ConvertFrom-J
 ## 6. Manual zip install (without the script)
 
 1. From [Releases](https://github.com/APImonO/AutoAtlas-releases/releases/tag/v0.3.0-preview), download `SHA256SUMS.txt` and the zip(s) into the same directory:
-   - **Lite (recommended)**: only `AutoAtlas-CLI-v0.3.0-windows-x64.zip` (about 3.46 MB).
-   - Full: additionally `AutoAtlas-Studio-v0.3.0-windows-x64.zip` (about 15.3 MB).
+   - **Lite (recommended)**: only `AutoAtlas-CLI-v0.3.0-windows-x64.zip` (about 3.50 MB).
+   - Full: additionally `AutoAtlas-Studio-v0.3.0-windows-x64.zip` (about 15.9 MB).
    If the GitHub assets lag behind, use `releases/v0.3.0/SHA256SUMS.txt` in the distribution repository as the reference.
 2. Verify (compare with the corresponding line in `SHA256SUMS.txt`; hex is case-insensitive):
    ```powershell
@@ -340,7 +340,7 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 
 **Lite ↔ Full switching**:
 - Full → Lite: rerun the command with `-Lite`. Only the CLI zip is downloaded; after the new CLI verifies, the old `studio\` is removed and `install.json` is rewritten to `installMode:"lite"` with no `studio` component.
-- Lite → Full: rerun the command without `-Lite` (about 18.8 MB); it installs `studio\` and writes back `installMode:"full"`.
+- Lite → Full: rerun the command without `-Lite` (about 19.4 MB); it installs `studio\` and writes back `installMode:"full"`.
 - Want to skip installing the desktop for now while keeping an existing `studio\`: use `-SkipStudio` (does not change `installMode` / does not delete the old directory) — generally not recommended unless you know what you are doing.
 
 **Uninstall** (the script has no uninstall command):
@@ -364,7 +364,7 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 | `atlas` is not recognized in a new terminal | Make sure it is a **new** terminal; `[Environment]::GetEnvironmentVariable('Path','User')` should contain `%LOCALAPPDATA%\AutoAtlas\bin`; or first use the full path `& "$env:LOCALAPPDATA\AutoAtlas\bin\atlas.exe" --version`. If you installed with `-NoPath`, PATH was never changed. |
 | `atlas studio . --open` reports `unexpected argument '--open'` | Your CLI is a build from before `--open` was added (old release snapshot / old `-FromDirectory` directory). Use `atlas studio .` and open the printed `http://127.0.0.1:4317/` manually, or reinstall the CLI refreshed by the next release (`-Lite` needs only about 3.5 MB). |
 | `--open` did not open a browser / you see `warning: could not open the default browser ...` | Open the URL printed in the terminal manually (default `http://127.0.0.1:4317/`); use `--port 4320` to change the port. Auto-open is implemented on Windows (from the next refreshed build); macOS/Linux `open` / `xdg-open` are not tested. |
-| After `-Lite`, `studio\autoatlas-desktop.exe` is missing / there is no desktop window | **Expected**: Lite does not include the desktop shell (nor WebView2). Use browser Studio: `atlas studio . --open`; for a native window / offline desktop app rerun the Full install without `-Lite` (about 18.8 MB). |
+| After `-Lite`, `studio\autoatlas-desktop.exe` is missing / there is no desktop window | **Expected**: Lite does not include the desktop shell (nor WebView2). Use browser Studio: `atlas studio . --open`; for a native window / offline desktop app rerun the Full install without `-Lite` (about 19.4 MB). |
 | After `-Lite`, the old `studio\` is still there | This only happens if an old desktop program held the files and removal failed (the script prints a warning). Close `autoatlas-desktop.exe` and delete `%LOCALAPPDATA%\AutoAtlas\studio`; or close the desktop app before running `-Lite`. |
 | `atlas studio .` / the desktop app reports `Atlas Studio assets not found` | Make sure the bundled `bin\ui\index.html` exists (Lite has only this copy; Full also has `studio\ui\index.html`). If manual extraction missed `ui\`, re-extract the whole zip; or explicitly point `$env:AUTOATLAS_STUDIO_DIR = "<dir containing index.html>"` at it. |
 | The Studio desktop window will not open / is blank | Only Full installs the desktop shell. Make sure Microsoft Edge **WebView2 Runtime** is installed; `autoatlas-desktop.exe` and `WebView2Loader.dll` must be in the same directory; compare with Lite's browser edition `atlas studio . --open`. |
@@ -387,10 +387,10 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 - **Unsigned**: no Authenticode signature; SmartScreen may block it; `SHA256SUMS.txt` is not a signature.
 - **No MSI/NSIS installer / no system-wide install / no single-instance / no uninstaller** (see §9 for uninstalling). **Auto-update is off by default**: only an explicit `-AutoUpdate` (or manually running `scripts/update.ps1 -RegisterAutoUpdate`) registers a daily task for the current user; there is no update enabled by default and no resident service/tray/notifications/progress UI; the task runs only while the user is signed in and does not catch up on missed times; same-origin HTTPS feed + SHA-256 is an integrity check, **not a signature** (see [docs/UPDATES.md](UPDATES.md)).
 - **Current state of `--open`**: added to the source (Windows uses the default browser; macOS `open` / Linux `xdg-open` not tested), but **the CLI zip in the current dist / release is still the 10:43 281-test build and does not include `--open`**; automatic browser opening has not been tested (the lead will verify it after the refreshed build). The tests do **not** assert `--open`; for old snapshots use `atlas studio .` and open the printed URL manually.
-- **Lite verification scope**: the `-Lite` offline path has been tested (`ALL PASS: 218 checks passed` includes the Lite coverage: a CLI-only source, not selecting the Studio zip, no desktop component, serving from `bin\ui`, tamper rejection, idempotence, Full→Lite switch, User PATH unchanged); **the online `-Lite` path has also been tested**: exit 0, about 5s, the log had only the single line `Downloading AutoAtlas-CLI-v0.3.0-windows-x64.zip` (no Studio zip requested), checksum of 3,461,188 B passed, after install `installMode:"lite"`, no `studio\`, `bin\ui` complete, `atlas --version` → `atlas 0.3.0`.
+- **Lite verification scope**: the `-Lite` offline path has been tested (`ALL PASS: 218 checks passed` includes the Lite coverage: a CLI-only source, not selecting the Studio zip, no desktop component, serving from `bin\ui`, tamper rejection, idempotence, Full→Lite switch, User PATH unchanged); **the online `-Lite` path has also been tested**: exit 0, about 5s, the log had only the single line `Downloading AutoAtlas-CLI-v0.3.0-windows-x64.zip` (no Studio zip requested), checksum of 3,502,342 B passed, after install `installMode:"lite"`, no `studio\`, `bin\ui` complete, `atlas --version` → `atlas 0.3.0`.
 - **Auto-update integration (`-AutoUpdate`) verification scope**: `ALL PASS: 218 checks passed` adds 66 checks: without the flag a decoy `update.ps1` is not executed and no update files/default task are produced; `-Lite -AutoUpdate` really registers (unique temporary task name + short temporary directory, because `schtasks /TR` has a length limit) → the task exists in `/Query` and `/XML` checks verify the daily trigger time, `powershell.exe`, `-Quiet -NoPath`, `InteractiveToken`; `update.ps1` is copied and byte-identical to `scripts/update.ps1`; `update-state.json.autoupdate` records `registered=true/taskName/taskTime/DAILY/script/action`; the installer prints the task name, `-UnregisterAutoUpdate`, `docs/UPDATES.md`; after `update.ps1 -UnregisterAutoUpdate` the task disappears, `registered=false`, installed files remain; invalid `-TaskTime` / invalid `-TaskName` → update.ps1 exits non-zero → installer only warns, **exit 0**, installed files intact, no task/state; failed install (tampered zip) → exit 1 and no registration; Full + `-AutoUpdate` also succeeds. Each case cleans up in `finally` with `schtasks /Delete`; after tests no test task remains and the default `AutoAtlas Auto Update` was not created; everything is offline with `-NoPath`, `-FromDirectory`.
 - **Not verified / not covered (auto-update integration)**: the path where real task creation fails because Task Scheduler is blocked by policy or `schtasks.exe` is missing → installer warning/exit 0 was not tested separately (`-AutoUpdate`'s failure branch was tested via `update.ps1` parameter validation exit 2; a creation failure in `update.ps1` goes through the same warning branch); the fallback branch where `update.ps1` is not in the same directory as `install.ps1` and is downloaded from main raw is untested; the scheduled task firing on time / a real online feed update were not waited for and verified (only real registration, XML and cancellation were verified); PS7 was not tested; for `update.ps1`'s own behavior/limitations see [docs/UPDATES.md](UPDATES.md).
-- The default online download path has been tested (Full, final 281-test package): from GitHub Release `v0.3.0-preview`, download `SHA256SUMS.txt` + both zips → verify → extract → install → `atlas --version` succeeded (2027-01-01, about 10s, `-NoPath`, temp directory; CLI sha256 `2290f668…d590c` / Studio `a9946839…f28b0`). **Use the actual GitHub Release assets as the source of truth**: if the release page assets lag behind the distribution repository (e.g. missing `ui\`, `atlas proof`, Studio's auto-draft section, or `--open`, or still an old 226/267-test snapshot), you get an old package; get the latest `SHA256SUMS.txt` + zip from the distribution repository and install with `-FromDirectory`, or wait for the maintainer to update the assets. If `SHA256SUMS.txt` has already been updated mid-upload while the zip is not fully uploaded, the script will, as expected, exit 1 with `SHA256 mismatch`, not extract, and leave no install directory (observed once in testing).
+- The default online download path has been tested (Full, final 281-test package): from GitHub Release `v0.3.0-preview`, download `SHA256SUMS.txt` + both zips → verify → extract → install → `atlas --version` succeeded (2027-01-01, about 10s, `-NoPath`, temp directory; CLI sha256 `2a351490…d590c` / Studio `497e01a4…f28b0`). **Use the actual GitHub Release assets as the source of truth**: if the release page assets lag behind the distribution repository (e.g. missing `ui\`, `atlas proof`, Studio's auto-draft section, or `--open`, or still an old 226/267-test snapshot), you get an old package; get the latest `SHA256SUMS.txt` + zip from the distribution repository and install with `-FromDirectory`, or wait for the maintainer to update the assets. If `SHA256SUMS.txt` has already been updated mid-upload while the zip is not fully uploaded, the script will, as expected, exit 1 with `SHA256 mismatch`, not extract, and leave no install directory (observed once in testing).
 - Only tested locally on Windows PowerShell 5.1.26100; the script avoids PowerShell 7-only syntax, but there was no pwsh 7 on this machine to run it.
 - The raw install-script URL is live: `Invoke-WebRequest` download succeeded in testing (byte-identical to the repository script), and online and offline installs were tested separately and succeeded; the build machine's network jitters occasionally, and "raw download → online install" was not run end-to-end as a single consecutive command.
 - For preview limitations at the usage level (real LLM C3 not implemented, auto-rewrite needs a local agent, etc.) see [USAGE.md](USAGE.md); for Studio's full feature set and boundaries see [studio/README.md](../../studio/README.md) (Chinese), [desktop/README.md](../../desktop/README.md) (Chinese).

@@ -13,7 +13,7 @@
 | 权限 | 普通用户即可，**不需要管理员**（默认装到 `%LOCALAPPDATA%\AutoAtlas`） |
 | 网络（一键安装） | 能访问 GitHub（`github.com` / release 附件下载）；离线安装用 `-FromDirectory`，见 §7 |
 | 外部工具 | 安装脚本**不依赖** `gh` / `git` / `curl.exe`，只用 `Invoke-WebRequest` / `Get-FileHash` / `Expand-Archive` 等内置能力 |
-| 安装模式 | **Lite（推荐，`-Lite`）**：只下 CLI zip 约 3.5 MB（含浏览器 Studio 的 `ui\`）；**Full（默认，不带 `-Lite`）**：CLI + Studio 桌面壳，约 18.8 MB |
+| 安装模式 | **Lite（推荐，`-Lite`）**：只下 CLI zip 约 3.5 MB（含浏览器 Studio 的 `ui\`）；**Full（默认，不带 `-Lite`）**：CLI + Studio 桌面壳，约 19.4 MB |
 | Studio | Lite：现代浏览器 + `atlas studio . --open`，**不需要 WebView2**；Full 的桌面壳需要 Microsoft Edge **WebView2 Runtime**（Windows 11 通常已自带，Windows 10 可从 Microsoft 安装） |
 | 状态 | **preview、未代码签名**；**自动更新默认关闭**（可选 `-AutoUpdate` 登记每日任务，见 §2.6）；没有 MSI/NSIS 安装包 |
 
@@ -30,7 +30,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas
 
 `-Lite` 做什么：
 
-1. 从 GitHub Release `v0.3.0-preview` **只下载** `SHA256SUMS.txt` 与 **CLI zip**（当前 `AutoAtlas-CLI-v0.3.0-windows-x64.zip`，3,461,188 B ≈ 3.46 MB；内含 `atlas.exe`、LICENSE、README 与 `ui\` 网页资源 4 个文件）。
+1. 从 GitHub Release `v0.3.0-preview` **只下载** `SHA256SUMS.txt` 与 **CLI zip**（当前 `AutoAtlas-CLI-v0.3.0-windows-x64.zip`，3,502,342 B ≈ 3.50 MB；内含 `atlas.exe`、LICENSE、README 与 `ui\` 网页资源 4 个文件）。
 2. 按 `SHA256SUMS.txt` 校验 CLI zip 的 SHA-256；通过才解压。**不选择 / 不下载 / 不解压 Studio zip**（即使同一 release 或 `-FromDirectory` 目录里存在它），也不会要求它的校验和条目。
 3. 解压到 staging → 换入 `%LOCALAPPDATA%\AutoAtlas\bin\` → 运行 `atlas.exe --version` 验证含 `0.3.0`；失败自动回滚。
 4. 把 `...\bin` 追加到**用户 PATH**（已有则不重复；不改系统 PATH；`-NoPath` 则完全不动）。
@@ -56,7 +56,7 @@ atlas studio . --open  # 启动浏览器 Studio 并打开默认浏览器 http://
 
 | | **Lite（推荐，`-Lite`）** | **Full（默认，不带 `-Lite`）** |
 |---|---|---|
-| 下载量 | 约 **3.5 MB**：仅 CLI zip（当前 3,461,188 B） | 约 **18.8 MB**：CLI zip 3.46 MB + Studio zip 15.3 MB（当前 15,303,114 B） |
+| 下载量 | 约 **3.5 MB**：仅 CLI zip（当前 3,502,342 B） | 约 **19.4 MB**：CLI zip 3.50 MB + Studio zip 15.9 MB（当前 15,940,115 B） |
 | 安装内容 | `bin\atlas.exe`、`bin\ui\`、LICENSE/README、`install.json`（`installMode:"lite"`） | 上述 CLI + `studio\autoatlas-desktop.exe`、`WebView2Loader.dll`、`studio\ui\`（`installMode:"full"`） |
 | Studio | **浏览器版**：`atlas studio . --open`（现代浏览器；可 `--port` 换端口；同 C 面板 / 人审 / 证据链 / 自动草稿区） | 浏览器版 **或** **原生桌面窗口**（`autoatlas-desktop.exe <项目>`；离线、无地址栏） |
 | 额外依赖 | 无（不需要 WebView2 / 桌面壳） | Microsoft Edge WebView2 Runtime |
@@ -70,7 +70,7 @@ atlas studio . --open  # 启动浏览器 Studio 并打开默认浏览器 http://
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1"
 ```
 
-- 下载 `SHA256SUMS.txt` + **两个 zip**：`AutoAtlas-CLI-v0.3.0-windows-x64.zip` 与 `AutoAtlas-Studio-v0.3.0-windows-x64.zip`（约 18.8 MB）；两者都必须各有一条校验和且全部通过后才解压。
+- 下载 `SHA256SUMS.txt` + **两个 zip**：`AutoAtlas-CLI-v0.3.0-windows-x64.zip` 与 `AutoAtlas-Studio-v0.3.0-windows-x64.zip`（约 19.4 MB）；两者都必须各有一条校验和且全部通过后才解压。
 - 解压到 staging → 整体换入 `bin\` 与 `studio\` → 验证 `atlas.exe --version`（失败回滚）→ 加 User PATH → 写 `install.json`（`installMode: "full"`，`components.cli` + `components.studio`）。
 - 完成后：
 
@@ -113,7 +113,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas
 # 自定义自动更新任务名/时间（仅 -AutoUpdate 时生效；默认 "AutoAtlas Auto Update" / 09:00）
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1" -Lite -AutoUpdate -TaskName "AutoAtlas Auto Update" -TaskTime 09:00
 
-# 完整安装（默认；CLI + 桌面壳，约 18.8 MB）
+# 完整安装（默认；CLI + 桌面壳，约 19.4 MB）
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-autoatlas.ps1"
 
 # 轻量 + 自定义目录 + 不动 PATH
@@ -261,8 +261,8 @@ Get-Content "$env:LOCALAPPDATA\AutoAtlas\update-state.json" -Raw | ConvertFrom-J
 ## 6. 手动 zip 安装（不用脚本）
 
 1. 从 [Releases](https://github.com/APImonO/AutoAtlas-releases/releases/tag/v0.3.0-preview) 下载 `SHA256SUMS.txt` 与 zip 到同一目录：
-   - **轻量（推荐）**：只需 `AutoAtlas-CLI-v0.3.0-windows-x64.zip`（约 3.46 MB）。
-   - 完整：再加 `AutoAtlas-Studio-v0.3.0-windows-x64.zip`（约 15.3 MB）。
+   - **轻量（推荐）**：只需 `AutoAtlas-CLI-v0.3.0-windows-x64.zip`（约 3.50 MB）。
+   - 完整：再加 `AutoAtlas-Studio-v0.3.0-windows-x64.zip`（约 15.9 MB）。
    若 GitHub 附件更新滞后，以分发仓库 `releases/v0.3.0/SHA256SUMS.txt` 为准。
 2. 校验（与 `SHA256SUMS.txt` 中对应行比较，十六进制大小写不敏感）：
    ```powershell
@@ -338,7 +338,7 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 
 **Lite ↔ Full 切换**：
 - Full → Lite：重跑带 `-Lite` 的命令。只下 CLI zip；新 CLI 验证通过后旧 `studio\` 被移除，`install.json` 改为 `installMode:"lite"`、无 `studio` 组件。
-- Lite → Full：重跑不带 `-Lite` 的命令（约 18.8 MB），补装 `studio\` 并写回 `installMode:"full"`。
+- Lite → Full：重跑不带 `-Lite` 的命令（约 19.4 MB），补装 `studio\` 并写回 `installMode:"full"`。
 - 只想暂不装桌面而保留旧 `studio\`：用 `-SkipStudio`（不改变 `installMode` / 不删旧目录）——一般不建议，除非你知道自己在做什么。
 
 **卸载**（脚本不提供 uninstall 命令）：
@@ -362,7 +362,7 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 | 新终端里 `atlas` 不是可识别的命令 | 确认开的是**新**终端；`[Environment]::GetEnvironmentVariable('Path','User')` 应包含 `%LOCALAPPDATA%\AutoAtlas\bin`；或先用完整路径 `& "$env:LOCALAPPDATA\AutoAtlas\bin\atlas.exe" --version`。若安装时用了 `-NoPath`，PATH 本就不会变。 |
 | `atlas studio . --open` 报 `unexpected argument '--open'` | 你的 CLI 是加入 `--open` 之前的构建（旧 release 快照 / 旧的 `-FromDirectory` 目录）。用 `atlas studio .` 并手动打开它打印的 `http://127.0.0.1:4317/`，或重装下一次 release 刷新的 CLI（`-Lite` 只需约 3.5 MB）。 |
 | `--open` 没有打开浏览器 / 看到 `warning: could not open the default browser ...` | 手动打开终端打印的 URL（默认 `http://127.0.0.1:4317/`）；`--port 4320` 换端口。自动打开在 Windows 已实现（下一次刷新构建起）；macOS/Linux 的 `open` / `xdg-open` 未实测。 |
-| 用 `-Lite` 后找不到 `studio\autoatlas-desktop.exe` / 没有桌面窗口 | **预期**：Lite 不含桌面壳（也不需要 WebView2）。用浏览器 Studio：`atlas studio . --open`；想要原生窗口/离线桌面应用请重跑不带 `-Lite` 的完整安装（约 18.8 MB）。 |
+| 用 `-Lite` 后找不到 `studio\autoatlas-desktop.exe` / 没有桌面窗口 | **预期**：Lite 不含桌面壳（也不需要 WebView2）。用浏览器 Studio：`atlas studio . --open`；想要原生窗口/离线桌面应用请重跑不带 `-Lite` 的完整安装（约 19.4 MB）。 |
 | 用 `-Lite` 后旧的 `studio\` 还在 | 仅当旧桌面程序占用文件导致移除失败时会发生（脚本有 warning）。关闭 `autoatlas-desktop.exe` 后删除 `%LOCALAPPDATA%\AutoAtlas\studio`；或先运行 `-Lite` 前关闭桌面端。 |
 | `atlas studio .` / 桌面端报 `Atlas Studio assets not found` | 确认随包的 `bin\ui\index.html` 存在（Lite 只有这一份；Full 还有 `studio\ui\index.html`）。若你手动解压漏了 `ui\`，重新解压整个 zip；也可以用 `$env:AUTOATLAS_STUDIO_DIR = "<含 index.html 的目录>"` 显式指定。 |
 | Studio 桌面窗口打不开 / 白屏 | 只有 Full 才装桌面壳。确认已装 Microsoft Edge **WebView2 Runtime**；`autoatlas-desktop.exe` 与 `WebView2Loader.dll` 在同一目录；改用 Lite 的浏览器版 `atlas studio . --open` 对照。 |
@@ -385,10 +385,10 @@ cargo build --release --manifest-path desktop/Cargo.toml # → desktop\target\re
 - **未签名**：无 Authenticode 签名，SmartScreen 可能拦截；`SHA256SUMS.txt` 不是签名。
 - **无 MSI/NSIS 安装包 / 无系统级安装 / 无单实例 / 无卸载程序**（卸载见 §9）。**自动更新默认关闭**：仅显式 `-AutoUpdate`（或手动 `scripts/update.ps1 -RegisterAutoUpdate`）才登记当前用户每日任务；没有默认开启的更新、无常驻服务/托盘/通知/进度 UI；任务只在用户登录时运行、错过时刻不补跑；同源 HTTPS feed + SHA-256 是完整性校验，**不是签名**（详见 [docs/UPDATES.md](UPDATES.md)）。
 - **`--open` 的当前状态**：已加入源码（Windows 用默认浏览器；macOS `open` / Linux `xdg-open` 未实测），但**当前 dist / release 的 CLI zip 仍是 10:43 的 281-test 构建，不含 `--open`**；自动打开浏览器的行为未实测（由 lead 在刷新构建后验证）。测试**不**断言 `--open`；旧快照请用 `atlas studio .` 手动打开打印的 URL。
-- **Lite 的验证范围**：`-Lite` 离线路径已实测（`ALL PASS: 218 checks passed` 中含 Lite 覆盖：CLI-only 源、不选择 Studio zip、无 desktop 组件、`bin\ui` 起服、篡改拒绝、幂等、Full→Lite 切换、User PATH 未变）；**在线 `-Lite` 也已实测**：exit 0、约 5s，日志只有 `Downloading AutoAtlas-CLI-v0.3.0-windows-x64.zip` 一行（没有请求 Studio zip），校验 3,461,188 B 通过，装后 `installMode:"lite"`、无 `studio\`、`bin\ui` 齐全、`atlas --version` → `atlas 0.3.0`。
+- **Lite 的验证范围**：`-Lite` 离线路径已实测（`ALL PASS: 218 checks passed` 中含 Lite 覆盖：CLI-only 源、不选择 Studio zip、无 desktop 组件、`bin\ui` 起服、篡改拒绝、幂等、Full→Lite 切换、User PATH 未变）；**在线 `-Lite` 也已实测**：exit 0、约 5s，日志只有 `Downloading AutoAtlas-CLI-v0.3.0-windows-x64.zip` 一行（没有请求 Studio zip），校验 3,502,342 B 通过，装后 `installMode:"lite"`、无 `studio\`、`bin\ui` 齐全、`atlas --version` → `atlas 0.3.0`。
 - **自动更新接入（`-AutoUpdate`）的验证范围**：`ALL PASS: 218 checks passed` 中新增 66 项：无 flag 时诱饵 `update.ps1` 不执行、不产生 update 文件/默认任务；`-Lite -AutoUpdate` 真实登记（唯一临时任务名 + 短临时目录，因 `schtasks /TR` 有长度上限）→ 任务 `/Query` 存在 + `/XML` 检查每日触发时间、`powershell.exe`、`-Quiet -NoPath`、`InteractiveToken`；`update.ps1` 复制且与 `scripts/update.ps1` 字节一致；`update-state.json.autoupdate` 记录 `registered=true/taskName/taskTime/DAILY/script/action`；安装器输出任务名、`-UnregisterAutoUpdate`、`docs/UPDATES.md`；`update.ps1 -UnregisterAutoUpdate` 后任务消失、`registered=false`、已装文件保留；非法 `-TaskTime` / 非法 `-TaskName` → update.ps1 退出非 0 → 安装器只 warning、**exit 0**、已装文件完整、无任务/无状态；安装失败（篡改 zip）→ exit 1 且不登记；Full + `-AutoUpdate` 同样成功。每个用例 `finally` 用 `schtasks /Delete` 兜底清理，测试结束无测试任务残留、默认 `AutoAtlas Auto Update` 未被创建；全程 `-NoPath`、`-FromDirectory` 离线。
 - **未验证/未覆盖（自动更新接入）**：Task Scheduler 被策略禁止或 `schtasks.exe` 缺失时真实创建失败 → 安装器 warning/exit 0 的路径未单独实测（`-AutoUpdate` 的失败分支是用 `update.ps1` 参数校验 exit 2 实测的；`update.ps1` 创建失败走同一个 warning 分支）；`update.ps1` 不在 `install.ps1` 同目录时从 main raw 下载的回退分支未实测；计划任务到点自动触发/真实在线 feed 更新未等待验证（只验证了真实注册、XML 与取消）；PS7 未实测；`update.ps1` 自身行为/限制见 [docs/UPDATES.md](UPDATES.md)。
-- 默认在线下载路径已实测（Full，最终 281-test 包）：从 GitHub Release `v0.3.0-preview` 下载 `SHA256SUMS.txt` + 两个 zip → 校验 → 解压 → 安装 → `atlas --version` 成功（2027-01-01，约 10s，`-NoPath`、临时目录；得到 CLI sha256 `2290f668…d590c` / Studio `a9946839…f28b0`）。**以 GitHub Release 实际附件为准**：若发布页附件滞后于分发仓库（例如缺少 `ui\`、`atlas proof`、Studio 的自动草稿区或 `--open`，或仍是 226/267-test 旧快照），拿到的就是旧包；请从分发仓库取最新 `SHA256SUMS.txt` + zip 用 `-FromDirectory` 安装，或等维护者更新附件。上传中途若 `SHA256SUMS.txt` 已更新而 zip 尚未传完，脚本会按预期 `SHA256 mismatch` exit 1、不解压、不留安装目录（实测过一次）。
+- 默认在线下载路径已实测（Full，最终 281-test 包）：从 GitHub Release `v0.3.0-preview` 下载 `SHA256SUMS.txt` + 两个 zip → 校验 → 解压 → 安装 → `atlas --version` 成功（2027-01-01，约 10s，`-NoPath`、临时目录；得到 CLI sha256 `2a351490…d590c` / Studio `497e01a4…f28b0`）。**以 GitHub Release 实际附件为准**：若发布页附件滞后于分发仓库（例如缺少 `ui\`、`atlas proof`、Studio 的自动草稿区或 `--open`，或仍是 226/267-test 旧快照），拿到的就是旧包；请从分发仓库取最新 `SHA256SUMS.txt` + zip 用 `-FromDirectory` 安装，或等维护者更新附件。上传中途若 `SHA256SUMS.txt` 已更新而 zip 尚未传完，脚本会按预期 `SHA256 mismatch` exit 1、不解压、不留安装目录（实测过一次）。
 - 仅在本机 Windows PowerShell 5.1.26100 实测；脚本避开 PowerShell 7 专有语法，但本机没有 pwsh 7 可实跑。
 - raw 安装脚本 URL 已生效：实测 `Invoke-WebRequest` 下载成功（与仓库脚本字节一致），online 安装与离线安装分别实测成功；构建机网络偶发抖动，未把「raw 下载 → 在线安装」作为单条命令连续跑完。
 - 使用层面的 preview 限制（真实 LLM C3 未实现、auto-rewrite 需本地 agent 等）见 [USAGE.md](USAGE.md)；Studio 的完整功能与边界见 [studio/README.md](../studio/README.md)、[desktop/README.md](../desktop/README.md)。

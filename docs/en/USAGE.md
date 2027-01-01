@@ -3,7 +3,7 @@
 [中文](../USAGE.md) | **English**
 
 > For people who already have `atlas` installed; for install / uninstall / offline, see [INSTALL.md](INSTALL.md).
-> Version: **v0.3.0-preview** (source main `636a704`, 281 tests; final refresh 2027-01-01). Unless stated otherwise, run commands from **your project root**; `PATH` in `atlas <cmd> [PATH]` defaults to `.`.
+> Version: **v0.3.0-preview** (source main `f05b15c`, 281 tests; final refresh 2027-01-01). Unless stated otherwise, run commands from **your project root**; `PATH` in `atlas <cmd> [PATH]` defaults to `.`.
 > Status: preview, binaries are unsigned; anything unimplemented / untested is explicitly marked below.
 
 ## 0. First, make sure it runs
@@ -78,7 +78,7 @@ atlas audit . --json | atlas badge --from-json - --out docs/badge.svg
 
 ## 2. Atlas Studio (graphical workbench)
 
-> **Recommended: the browser Studio included with the Lite install (`-Lite`, about 3.5 MB)** — it only needs the `atlas` CLI (the CLI zip contains `ui\` web assets), **no desktop shell and no WebView2**. The Full install (default Full, about 18.8 MB) adds an optional native desktop window.
+> **Recommended: the browser Studio included with the Lite install (`-Lite`, about 3.5 MB)** — it only needs the `atlas` CLI (the CLI zip contains `ui\` web assets), **no desktop shell and no WebView2**. The Full install (default Full, about 19.4 MB) adds an optional native desktop window.
 
 ### 2.1 Lite mode: `atlas studio . --open` (recommended)
 
@@ -275,7 +275,7 @@ atlas link . --check        # optional: managed block out of date → exit 1; up
 | Can Studio approve auto-rewrite? | Yes, but it must be explicit: `#auto-section` read-only preview → save draft → apply (exact hash required) → check approval + enter agent command/limits → only then run; without checking / entering them no run starts. No login/roles/multi-signature; approval is not an identity signature; synchronous long POST with no progress/cancel. See §3.1.1. |
 | How do I freeze/view the baseline? | `atlas baseline set .` freezes the fingerprints of current findings; `atlas baseline status .` shows the count. |
 | Where are generated prompts? | Regular tasks: `.autoatlas/prompts/<ID>.md`; auto-prompt drafts: `.autoatlas/auto/prompts/<ID>.md` + `<ID>.json`. |
-| How do I choose between `-Lite` and the default `full`? | **Lite** is recommended (`-Lite`, about 3.5 MB download): installs only the CLI + bundled `ui\`, uses browser Studio `atlas studio . --open`, needs no WebView2, and the directory has only `bin\` + `install.json`. For a native desktop window / offline desktop app choose default **Full** (about 18.8 MB, adds `studio\` desktop shell and WebView2). After a Full install, rerunning `-Lite` removes the old `studio\`. See [INSTALL.md §2.1](INSTALL.md). |
+| How do I choose between `-Lite` and the default `full`? | **Lite** is recommended (`-Lite`, about 3.5 MB download): installs only the CLI + bundled `ui\`, uses browser Studio `atlas studio . --open`, needs no WebView2, and the directory has only `bin\` + `install.json`. For a native desktop window / offline desktop app choose default **Full** (about 19.4 MB, adds `studio\` desktop shell and WebView2). After a Full install, rerunning `-Lite` removes the old `studio\`. See [INSTALL.md §2.1](INSTALL.md). |
 | Studio says it cannot find assets? | Confirm `bin\ui\index.html` exists (Lite has only that copy; Full also has `studio\ui\index.html`); when manually extracting do not omit `ui\`; or set `$env:AUTOATLAS_STUDIO_DIR` to a directory containing `index.html`. |
 | `atlas studio . --open` reports `unexpected argument '--open'` / does not open a browser? | `--open` requires a CLI refreshed by the next release (the old snapshot in the current dist may not have it); use `atlas studio .` and manually open the printed `http://127.0.0.1:4317/`; or, if `--open` fails, open the URL printed in the warning manually (`--port` changes the port). |
 | How do I enable / disable auto-update? | **Off by default.** At install time add `-AutoUpdate` (e.g. `install.ps1 -Lite -AutoUpdate`; default task `AutoAtlas Auto Update`, daily at 09:00; `-TaskName` / `-TaskTime` can change these); registration failure only warns and the install still succeeds (exit 0). Cancel with `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate` (does not uninstall files). You can also manually run `scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`. See §8 and [docs/en/UPDATES.md](UPDATES.md). |
@@ -305,7 +305,7 @@ atlas init [PATH] [--force]
 atlas version
 ```
 
-> `atlas --help` / `atlas <cmd> --help` is the final authority. If your binary lacks `auto-prompt` / `auto-rewrite` / `evidence` / `proof` (or Studio has no `#auto-section`), you are running an old snapshot (initial 226-test build / 01:49 267-test package); use the script in [INSTALL.md](INSTALL.md) to reinstall the final refreshed `v0.3.0-preview` assets. Current source main=`636a704`, 281 tests. If GitHub Release assets lag behind the distribution repository, use `releases/v0.3.0/SHA256SUMS.txt` in the distribution repository as the reference (install from a local directory with `-FromDirectory`).
+> `atlas --help` / `atlas <cmd> --help` is the final authority. If your binary lacks `auto-prompt` / `auto-rewrite` / `evidence` / `proof` (or Studio has no `#auto-section`), you are running an old snapshot (initial 226-test build / 01:49 267-test package); use the script in [INSTALL.md](INSTALL.md) to reinstall the final refreshed `v0.3.0-preview` assets. Current source main=`f05b15c`, 281 tests. If GitHub Release assets lag behind the distribution repository, use `releases/v0.3.0/SHA256SUMS.txt` in the distribution repository as the reference (install from a local directory with `-FromDirectory`).
 
 ## 8. Auto-update (off by default; optional `-AutoUpdate` or `scripts/update.ps1`)
 

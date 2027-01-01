@@ -1,7 +1,7 @@
 # AutoAtlas 使用指南：3 分钟上手（Windows x64 preview）
 
 > 面向已经装好 `atlas` 的人；安装/卸载/离线见 [INSTALL.md](INSTALL.md)。
-> 版本：**v0.3.0-preview**（源码 main `636a704`，281 tests；2027-01-01 最终刷新）。除特别说明外，命令都在**你的项目根目录**执行；`atlas <cmd> [PATH]` 的 `PATH` 默认 `.`。
+> 版本：**v0.3.0-preview**（源码 main `f05b15c`，281 tests；2027-01-01 最终刷新）。除特别说明外，命令都在**你的项目根目录**执行；`atlas <cmd> [PATH]` 的 `PATH` 默认 `.`。
 > 状态：preview、二进制未签名；下文对未实现/未实测的部分明确标注。
 
 ## 0. 先确认能跑
@@ -76,7 +76,7 @@ atlas audit . --json | atlas badge --from-json - --out docs/badge.svg
 
 ## 2. Atlas Studio（图形工作台）
 
-> **推荐：Lite 安装（`-Lite`，约 3.5 MB）自带的浏览器 Studio**——只需要 `atlas` CLI（CLI zip 内含 `ui\` 网页资源），**不需要桌面壳，也不需要 WebView2**。完整安装（默认 Full，约 18.8 MB）额外提供可选的原生桌面窗口。
+> **推荐：Lite 安装（`-Lite`，约 3.5 MB）自带的浏览器 Studio**——只需要 `atlas` CLI（CLI zip 内含 `ui\` 网页资源），**不需要桌面壳，也不需要 WebView2**。完整安装（默认 Full，约 19.4 MB）额外提供可选的原生桌面窗口。
 
 ### 2.1 轻量模式：`atlas studio . --open`（推荐）
 
@@ -272,7 +272,7 @@ atlas link . --check        # 可选：托管块过期 → exit 1，已最新 �
 | Studio 能批准 auto-rewrite 吗？ | 能，但必须显式：`#auto-section` 只读预览 → 保存草稿 → apply（需精确 hash）→ 勾选批准 + 填 agent 命令/上限 → 才运行；不勾选 / 不填不会启动任何 run。无登录/角色/多签，批准不是身份签名；同步长 POST，无进度/取消。见 §3.1.1。 |
 | 如何冻结/查看 baseline？ | `atlas baseline set .` 冻结当前 findings 的 fingerprint；`atlas baseline status .` 查看数量。 |
 | 生成的 prompt 在哪？ | 普通任务：`.autoatlas/prompts/<ID>.md`；auto-prompt 草稿：`.autoatlas/auto/prompts/<ID>.md` + `<ID>.json`。 |
-| `-Lite` 和默认 `full` 怎么选？ | 推荐 **Lite**（`-Lite`，约 3.5 MB 下载）：只装 CLI + 内置 `ui\`，用浏览器 Studio `atlas studio . --open`，不需要 WebView2，目录只有 `bin\` + `install.json`。要原生桌面窗口/离线桌面应用选默认 **Full**（约 18.8 MB，多 `studio\` 桌面壳与 WebView2）。已装 Full 后重跑 `-Lite` 会移除旧 `studio\`。详见 [INSTALL.md §2.1](INSTALL.md)。 |
+| `-Lite` 和默认 `full` 怎么选？ | 推荐 **Lite**（`-Lite`，约 3.5 MB 下载）：只装 CLI + 内置 `ui\`，用浏览器 Studio `atlas studio . --open`，不需要 WebView2，目录只有 `bin\` + `install.json`。要原生桌面窗口/离线桌面应用选默认 **Full**（约 19.4 MB，多 `studio\` 桌面壳与 WebView2）。已装 Full 后重跑 `-Lite` 会移除旧 `studio\`。详见 [INSTALL.md §2.1](INSTALL.md)。 |
 | Studio 说找不到 assets？ | 确认 `bin\ui\index.html` 存在（Lite 只有这一份；Full 还有 `studio\ui\index.html`）；手动解压时不要漏 `ui\`；或设 `$env:AUTOATLAS_STUDIO_DIR` 指向含 `index.html` 的目录。 |
 | `atlas studio . --open` 报 `unexpected argument '--open'` / 没开浏览器？ | `--open` 需要下一次 release 刷新的 CLI（当前 dist 的旧快照可能还没有）；用 `atlas studio .` 并手动打开打印的 `http://127.0.0.1:4317/`；或 `--open` 失败时看 warning 里打印的 URL 手动打开（可 `--port` 换端口）。 |
 | 怎么开启 / 关闭自动更新？ | **默认关闭**。安装时加 `-AutoUpdate`（如 `install.ps1 -Lite -AutoUpdate`；默认任务 `AutoAtlas Auto Update`、每天 09:00，可 `-TaskName` / `-TaskTime`）；登记失败只 warning，安装仍成功（exit 0）。取消：`powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\AutoAtlas\update.ps1" -UnregisterAutoUpdate`（不卸载文件）。也可手动 `scripts/update.ps1 -RegisterAutoUpdate` / `-CheckOnly`。见 §8 与 [docs/UPDATES.md](UPDATES.md)。 |
@@ -302,7 +302,7 @@ atlas init [PATH] [--force]
 atlas version
 ```
 
-> `atlas --help` / `atlas <cmd> --help` 是最终准绳。若你的二进制里没有 `auto-prompt` / `auto-rewrite` / `evidence` / `proof`（或 Studio 没有 `#auto-section`），说明装到的是旧快照（226-test 首版 / 267-test 01:49 包）；用 [INSTALL.md](INSTALL.md) 的脚本重装 `v0.3.0-preview` 最终刷新附件。当前源码 main=`636a704`，281 tests。GitHub Release 附件若滞后于分发仓库，以分发仓库 `releases/v0.3.0/SHA256SUMS.txt` 为准（用 `-FromDirectory` 从本地目录安装）。
+> `atlas --help` / `atlas <cmd> --help` 是最终准绳。若你的二进制里没有 `auto-prompt` / `auto-rewrite` / `evidence` / `proof`（或 Studio 没有 `#auto-section`），说明装到的是旧快照（226-test 首版 / 267-test 01:49 包）；用 [INSTALL.md](INSTALL.md) 的脚本重装 `v0.3.0-preview` 最终刷新附件。当前源码 main=`f05b15c`，281 tests。GitHub Release 附件若滞后于分发仓库，以分发仓库 `releases/v0.3.0/SHA256SUMS.txt` 为准（用 `-FromDirectory` 从本地目录安装）。
 
 ## 8. 自动更新（默认关闭；可选 `-AutoUpdate` 或 `scripts/update.ps1`）
 
