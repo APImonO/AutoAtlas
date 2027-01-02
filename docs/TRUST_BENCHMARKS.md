@@ -7,10 +7,10 @@
 
 | 环境 | 命令 | 结果 |
 |---|---|---|
-| Windows x64 本地（cargo 1.101.0 / GNU） | `cargo test` | **281 passed / 0 failed / 0 ignored**；**27 个 `test result` 行**（lib 46 + 24 个集成测试文件 + 2 个 0 项 target：`src/main.rs` bin 单测与 doc-tests） |
-| GitHub-hosted CI：`ubuntu-latest`（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)，run [53087828484](https://github.com/APImonO/AutoAtlas/actions/runs/53087828484)） | `cargo test` + `cargo build --release` + demo 合约 | **280 passed / 0 failed**；27 个 `test result` 行；Linux 上 1 个 `#[cfg(windows)]` badge 测试不编译（281 − 1 = 280）；release build、`analyze`、`assess`（exit 0，BLOCKED）、gate 断言 exit 1、artifact 上传均成功 |
+| Windows x64 本地（cargo 1.101.0 / GNU） | `cargo test` | **291 passed / 0 failed / 0 ignored**；**27 个 `test result` 行**（lib 46 + 24 个集成测试文件 + 2 个 0 项 target：`src/main.rs` bin 单测与 doc-tests） |
+| GitHub-hosted CI：`ubuntu-latest`（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)，run [53087828484](https://github.com/APImonO/AutoAtlas/actions/runs/53087828484)） | `cargo test` + `cargo build --release` + demo 合约 | **290 passed / 0 failed**；27 个 `test result` 行；Linux 上 1 个 `#[cfg(windows)]` badge 测试不编译（291 − 1 = 290）；release build、`analyze`、`assess`（exit 0，BLOCKED）、gate 断言 exit 1、artifact 上传均成功 |
 
-Windows 本地 `cargo test` 的构成：lib 46；`tests/adapters_extra.rs` 7、`tests/audit.rs` 10、`tests/auto_prompt.rs` 11、`tests/badge.rs` 14、`tests/entry_consistency.rs` 10、`tests/evidence.rs` 14、`tests/file_safety.rs` 7、`tests/gate_truth.rs` 10、`tests/import_confidence.rs` 17、`tests/link.rs` 19、`tests/loops.rs` 3、`tests/mcp_tools.rs` 5、`tests/pipeline.rs` 4、`tests/plan_version.rs` 5、`tests/policy.rs` 15、`tests/proof.rs` 13、`tests/quality.rs` 13、`tests/review.rs` 3、`tests/rewrite.rs` 29、`tests/structure.rs` 4、`tests/studio.rs` 5、`tests/studio_evidence.rs` 6、`tests/studio_file.rs` 4、`tests/tsconfig_alias.rs` 7。
+Windows 本地 `cargo test` 的构成：lib 46；`tests/adapters_extra.rs` 7、`tests/audit.rs` 10、`tests/auto_prompt.rs` 11、`tests/badge.rs` 14、`tests/entry_consistency.rs` 10、`tests/evidence.rs` 14、`tests/file_safety.rs` 7、`tests/gate_truth.rs` 10、`tests/import_confidence.rs` 17、`tests/link.rs` 19、`tests/loops.rs` 3、`tests/mcp_tools.rs` 9、`tests/pipeline.rs` 4、`tests/plan_version.rs` 5、`tests/policy.rs` 15、`tests/proof.rs` 19、`tests/quality.rs` 13、`tests/review.rs` 3、`tests/rewrite.rs` 29、`tests/structure.rs` 4、`tests/studio.rs` 5、`tests/studio_evidence.rs` 6、`tests/studio_file.rs` 4、`tests/tsconfig_alias.rs` 7。
 
 复现（PowerShell）：
 
@@ -39,13 +39,13 @@ cargo build --release
 | Evidence 投影 | `tests/evidence.rs` 14 + evidence lib 单测 5 | root→module→finding、gaps、unknowns、`--run` 的 attempts/comparisons、真实 before/after snapshot、旧 run 回退、`--out`/`--json`、坏 artifacts exit 2 |
 | 人审 | `tests/review.rs` 3 + review lib 1 | `reviews.json` 持久化/校验、evidence 合并 review、不改 verdict、坏 store → `reviews_unreadable` gap、`POST /api/review` |
 | 自动提示词与审批 | `tests/auto_prompt.rs` 11 | evidence→确定性草稿/默认只读；`--write`、`--apply --expect-hash --yes`、stale 拒绝；`auto-rewrite --approve` 的 hash/active 一致性；fake agent 真跑；既有 rewrite 行为不变 |
-| Change Proof | `tests/proof.rs` 13 | `atlas proof` 只读生成、确定性 proofHash、旧 run gaps；`atlas proof verify` 自校验、篡改 exit 1、不可读 exit 2；真实 fake-agent run；自校验非签名 |
+| Change Proof / 签名 | `tests/proof.rs` 19 | `atlas proof` 只读生成、确定性 proofHash、旧 run gaps；`verify` 自校验 + 可选 Ed25519 显式公钥验签（keygen/sign/verify、篡改/错 key 拒绝、usage exit 2）；真实 fake-agent run；无签名参数仍为 self-integrity |
 | Auto Rewrite | `tests/rewrite.rs` 29 | 隔离/in-place、重试、预算、Trust Guard、SARIF 快照、before/after EvidenceSnapshot 采集（新 run；旧 run 兼容） |
 | Gate 语义 | `tests/gate_truth.rs` 10、`tests/entry_consistency.rs` 10 | strict 真值表、evidence coverage、entry parity；CLI/MCP/Studio/rewrite 的 runCommands/SARIF 一致性 |
 | 静态规则 / 结构策略 / 计划 | `tests/quality.rs` 13、`tests/policy.rs` 15、`tests/plan_version.rs` 5 | 静态规则、命令 gates、SARIF、forbid/allow/lock；planHash/baseCommit/归档/index |
 | Studio / 文件 / 证据路由 | `tests/studio.rs` 5、`tests/studio_file.rs` 4、`tests/file_safety.rs` 7、`tests/studio_evidence.rs` 6 | state/compile/file hash/409/备份/history/restore；`/api/evidence` 只读投影与 400；`/api/auto/*` 路由 |
 | 接入 / 渲染 / 审计 | `tests/link.rs` 19、`tests/badge.rs` 14、`tests/audit.rs` 10 | managed block/编码/幂等/`--check`；badge 颜色/determinism/XML/from-json；audit 摘要/退出码/兼容 |
-| MCP | `tests/mcp_tools.rs` 5 | raw stdio 10 工具；compile_structure/policy/plans/runs |
+| MCP | `tests/mcp_tools.rs` 9 | raw stdio 10 工具；compile_structure/policy/plans/runs |
 | 其它 | `tests/adapters_extra.rs` 7、`tests/loops.rs` 3、`tests/pipeline.rs` 4、`tests/tsconfig_alias.rs` 7、`tests/structure.rs` 4 | Go/Rust/C# fixtures；cycles/structure/pipeline；TS paths/baseUrl；结构计划 |
 
 ## 3. 关键契约与实测
@@ -123,7 +123,7 @@ cargo build --release
 
 ## 4. 变更后如何复核
 
-1. **全量测试**：在 Windows 上运行 `cargo test`，期望 281 passed / 0 failed、27 个 `test result` 行；在 CI（`ubuntu-latest`）上期望 280 passed / 0 failed（少 1 个 Windows-only badge 测试）。任何新增/删除测试都应同步本页 §1 与覆盖率表。
+1. **全量测试**：在 Windows 上运行 `cargo test`，期望 291 passed / 0 failed、27 个 `test result` 行；在 CI（`ubuntu-latest`）上期望 290 passed / 0 failed（少 1 个 Windows-only badge 测试）。任何新增/删除测试都应同步本页 §1 与覆盖率表。
 2. **Demo 契约**：`atlas audit examples/polyglot-demo`（期望 BLOCKED、blocking 8 / advisory 1 / cycles 4 / boundary 4 / unresolved 0 / languages 4，exit 1）与 `atlas evidence examples/polyglot-demo --json`（期望 nodes 25 / evidence 10 / gaps 1 / unknowns 5，exit 0）。
 3. **CI**：`.github/workflows/ci.yml` 的 `build-test` job 在 `ubuntu-latest` 全绿；改动 workflow 或测试时重新触发并确认 run 结论。
 4. **Studio**：按 `studio/README.md` 重跑对应的本地 E2E 脚本（临时脚本，不入库）。
@@ -134,7 +134,7 @@ cargo build --release
 
 - 不能推出“在任意真实仓库零误报 / 零漏报”；import 级分析不等于完整语义 / LSP；7 个语言之外未覆盖。
 - 不能推出“对真实 LLM agent 有效”；rewrite / auto-rewrite / auto-flow 只用了确定性的 Node 假 agent；真实 Claude Code / Codex / Gemini CLI 未实测。
-- 不能推出“GitHub Actions workflow 在所有 runner / 消费仓库都成立”：本仓库 `ci.yml` 已在 GitHub-hosted `ubuntu-latest` 实测通过（run 53087828484：280/280 Linux 适用 tests + release build + demo analyze/assess + gate exit-1 断言 + artifact）；但 `action.yml` 作为消费方 Action、AI-PR Guardian 真实 PR、Windows / macOS hosted runner、fork PR 策略仍未实测。
+- 不能推出“GitHub Actions workflow 在所有 runner / 消费仓库都成立”：本仓库 `ci.yml` 已在 GitHub-hosted `ubuntu-latest` 实测通过（run 53087828484：290/290 Linux 适用 tests + release build + demo analyze/assess + gate exit-1 断言 + artifact）；但 `action.yml` 作为消费方 Action、AI-PR Guardian 真实 PR、Windows / macOS hosted runner、fork PR 策略仍未实测。
 - 不能推出“MCP 兼容所有客户端”；仅原始 stdio 协议测试，未在真实 MCP 客户端实测，也无 auth。
 - 不能推出“安全认证 / 签名 / 合规”；未签名、无认证、无强沙箱，无第三方 security audit；Change Proof 的 `verify` 只是 sha256 文件自校验（tamper-evident），不是签名、不是来源证明、也不是重新验证。
 - 不能推出“已验证所有平台与浏览器”：Studio 仅在 Chromium Edge（headless）测过；安装器 / 更新器只在 Windows PowerShell 5.1 上实测；macOS / Linux 只有 CI 上的测试，无发布产物验证。

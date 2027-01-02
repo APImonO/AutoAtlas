@@ -1,18 +1,25 @@
-# AutoAtlas CI — repository's own build / test / demo pipeline.
+# AutoAtlas CI — repository's own build / test / demo / docs pipeline.
 #
 # This workflow runs on pushes / pull requests (and can be dispatched manually).
-# Hosted run record: https://github.com/APImonO/AutoAtlas/actions/runs/53087828484
-# (ubuntu-latest, 280/280 Linux-applicable tests; see docs/CI_AND_IDE.md).
+# Hosted run record for the ubuntu build-test job:
+#   https://github.com/APImonO/AutoAtlas/actions/runs/53087828484
+#   (ubuntu-latest, 280/280 Linux-applicable tests; see docs/CI_AND_IDE.md).
 #
-# What it does
-#   1. cargo test                    (all Rust tests)
-#   2. cargo build --release
-#   3. ./target/release/atlas analyze examples/polyglot-demo   -> exit 0
-#   4. ./target/release/atlas assess  examples/polyglot-demo   -> exit 0, verdict BLOCKED
-#   5. ./target/release/atlas gate examples/polyglot-demo --quiet must exit 1
-#      (the demo ships deliberate blockers; this step asserts that contract
-#      instead of expecting the demo gate to pass)
-#   6. upload assessment.sarif / passport.md / assessment.json (if: always())
+# Jobs
+#   build-test     ubuntu-latest: cargo test -> cargo build --release ->
+#                  analyze / assess demo -> gate must exit 1 -> artifacts.
+#   windows-smoke  windows-latest: cargo test (281 passed expected on Windows:
+#                  280 shared + 1 cfg(windows)-only badge test), release build,
+#                  the same demo contract through Git Bash with atlas.exe, and
+#                  Windows assessment artifacts. NEW: not yet run on a hosted
+#                  runner.
+#   docs-check     ubuntu-latest: python3 scripts/check_docs.py (tracked
+#                  Markdown relative links, archived-doc references, current
+#                  README / TRUST_BENCHMARKS / GAP_LIST claims).
+#                  NEW: not yet run on a hosted runner.
+#
+# build-test has a hosted green run. windows-smoke and docs-check were verified
+# locally only; the first hosted results are still to be recorded.
 #
 # This workflow is AutoAtlas' own CI. To gate *your* repository with the
 # composite action, see the consumer example in docs/CI_AND_IDE.md.
@@ -77,3 +84,78 @@ jobs:
             examples/polyglot-demo/.autoatlas/assessment.json
           if-no-files-found: warn
           retention-days: 14
+
+  windows-smoke:
+    # New job: same contract as build-test on Windows. Pending first hosted run.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: "Run cargo tests (Windows; 281 passed expected: 280 shared + 1 cfg(windows) badge test)"
+        run: cargo test
+
+      - name: Build release CLI
+        run: cargo build --release
+
+      - name: Analyze polyglot demo on Windows
+        shell: bash
+        run: ./target/release/atlas.exe analyze examples/polyglot-demo
+
+      - name: Assess polyglot demo on Windows (expected exit 0; verdict BLOCKED)
+        shell: bash
+        run: |
+          set +e
+          ./target/release/atlas.exe assess examples/polyglot-demo
+          code=$?
+          set -e
+          echo "atlas assess exit code: $code (expected 0; verdict BLOCKED)"
+          if [ "$code" -ne 0 ]; then
+            echo "::error::Expected examples/polyglot-demo assess to exit 0, got $code"
+            exit 1
+          fi
+          if ! grep -Eq '"verdict"[[:space:]]*:[[:space:]]*"BLOCKED"' examples/polyglot-demo/.autoatlas/assessment.json; then
+            echo "::error::Expected verdict BLOCKED in examples/polyglot-demo/.autoatlas/assessment.json"
+            exit 1
+          fi
+
+      - name: "Gate polyglot demo on Windows (expected exit 1: intentionally BLOCKED)"
+        shell: bash
+        run: |
+          set +e
+          ./target/release/atlas.exe gate examples/polyglot-demo --quiet
+          code=$?
+          set -e
+          echo "atlas gate exit code: $code (expected 1 = BLOCKED for the demo)"
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Expected examples/polyglot-demo to exit 1 from gate (BLOCKED), got $code"
+            exit 1
+          fi
+
+      - name: Upload AutoAtlas assessment artifacts (Windows)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoatlas-assessment-windows
+          path: |
+            examples/polyglot-demo/.autoatlas/assessment.sarif
+            examples/polyglot-demo/.autoatlas/passport.md
+            examples/polyglot-demo/.autoatlas/assessment.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  docs-check:
+    # New job: documentation links + current public claims (Python stdlib only).
+    # Pending first hosted run.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Markdown links and current documentation claims
+        run: python3 scripts/check_docs.py

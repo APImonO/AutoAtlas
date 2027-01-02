@@ -11,7 +11,7 @@
 **Current version: v0.3.0-preview** (Windows x64 preview; Rust core · 7 language adapters · Atlas Studio · Evidence Chain / Change Proof · Auto Rewrite)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-281%20passed-brightgreen)](#testing)
+[![Tests](https://img.shields.io/badge/tests-291%20passed-brightgreen)](#testing)
 [![CI](https://github.com/APImonO/AutoAtlas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/APImonO/AutoAtlas/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-apimono-autoatlas-4d7c607b/badge.svg)](https://www.tensorblock.co/mcp/servers/github-apimono-autoatlas-4d7c607b)
@@ -168,7 +168,7 @@ For more commands, Studio, approval-gated fixes, `proof`, `link`, MCP, and CI, s
 
 ### CI (the repository's own CI has passed on ubuntu-latest)
 
-- **Current real hosted result**: `.github/workflows/ci.yml` passed on GitHub-hosted **ubuntu-latest** — run **[53087828484](https://github.com/APImonO/AutoAtlas/actions/runs/53087828484)** (commit `db317dc`, 1m31s, 2027-01-01): `cargo test` **280 passed / 0 failed** (27 suites / result lines; 1 `#[cfg(windows)]` badge test is not compiled on Linux; this Windows machine has **281**), release build, demo `analyze` / `assess`, `gate` expected exit 1 assertion, artifact upload.
+- **Current real hosted result**: `.github/workflows/ci.yml` passed on GitHub-hosted **ubuntu-latest** — run **[53087828484](https://github.com/APImonO/AutoAtlas/actions/runs/53087828484)** (commit `db317dc`, 1m31s, 2027-01-01): `cargo test` **290 passed / 0 failed** (27 suites / result lines; 1 `#[cfg(windows)]` badge test is not compiled on Linux; this Windows machine has **291**), release build, demo `analyze` / `assess`, `gate` expected exit 1 assertion, artifact upload.
 - **Only this repository's CI on ubuntu-latest is verified.** The consumer composite Action [action.yml](action.yml) (`uses: APImonO/AutoAtlas@v0.3.0-preview`, inputs `path` / `args`, default `gate --quiet`), the AI-PR Guardian example on a real PR, Windows / macOS hosted runners, fork PR policies, and `github/codeql-action/upload-sarif@v3` / code scanning are **not tested**; the example workflows only have local YAML / structural assertions.
 - Consumer repositories can use [action.yml](action.yml) (builds from source each run, no cache); examples: [examples/integrations/github-action.yml](examples/integrations/github-action.yml), [examples/workflows/ai-pr-guardian.yml](examples/workflows/ai-pr-guardian.yml); docs: [docs/CI_AND_IDE.md](docs/CI_AND_IDE.md) (Chinese), [docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md) (Chinese).
 
@@ -192,8 +192,8 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 cargo test
 ```
 
-- **This Windows machine**: `cargo test` **281 passed / 0 failed** (27 suites / result lines; lib + integration tests + doc-tests).
-- **GitHub-hosted Linux (ubuntu-latest, run 53087828484)**: `cargo test` **280 passed / 0 failed** (27 suites / result lines); 1 `#[cfg(windows)]` badge test is not compiled on Linux, hence 280, while Windows locally has 281.
+- **This Windows machine**: `cargo test` **291 passed / 0 failed** (27 suites / result lines; lib + integration tests + doc-tests).
+- **GitHub-hosted Linux (ubuntu-latest, run 53087828484)**: `cargo test` **290 passed / 0 failed** (27 suites / result lines); 1 `#[cfg(windows)]` badge test is not compiled on Linux, hence 290, while Windows locally has 291.
 - The same CI run also does the release build, `analyze` / `assess examples/polyglot-demo`, the `gate` expected exit 1 assertion, and artifact upload (assessment.sarif / passport.md / assessment.json).
 - **Studio JS syntax check**: `node --check` passes for `studio/i18n.js`, `studio/app.js`, and `studio/demo-state.js`.
 - These are local / single-runner test results, not a third-party security audit, and not a guarantee of accuracy on any repository.

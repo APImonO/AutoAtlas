@@ -1,12 +1,13 @@
 # AutoAtlas Change Proof（`atlas proof`）— MVP
 
-> 范围：**Change Proof MVP**（`src/proof.rs`、`atlas proof` / `atlas proof verify`、`tests/proof.rs`、本文档）。
+> 范围：**Change Proof MVP + 可选 Ed25519 签名**（`src/proof.rs`、`atlas proof` / `atlas proof verify`、`atlas proof keygen|sign`、`tests/proof.rs`、本文档）。
 > 它把一次 `atlas rewrite` **已经记录**的事实组成一份独立、可复核、确定性的 Change Proof 文件，再用 `atlas proof verify` 检查文件自身的完整性。
 > 本文档描述 `autoatlas.change_proof` schema v1 的实际输出；未实现的能力明确列为限制。
 >
-> **先读这一句**：`verify` 只证明「这个 JSON 文件没有在生成后被无意改动」（self-integrity / tamper-evident），
-> **不是**密码学签名、**不是**来源/身份证明、**不是**重新验证、也**不证明**记录的事实为真。
-> 生成 proof 不运行 agent、不执行任何 command、不重新分析/评估源码、不修改任何 artifacts。
+> **先读这一句**：不带签名参数时，`verify` 只证明「这个 JSON 文件没有在生成后被无意改动」（self-integrity / tamper-evident）。
+> 带 `--signature` 与 `--public-key` 时，它额外用**调用方显式提供的公钥**验证一个可选的 Ed25519 签名（§9）：
+> 这证明「持有对应私钥的人对这份 proof 的 `proofHash` 签过名」，但**不是**身份/时间/来源证明、**不是**重新验证、也**不证明**记录的事实为真。
+> 生成/签名 proof 不运行 agent、不执行任何 command、不重新分析/评估源码、不修改任何 artifacts（`keygen` / `sign` 只写它们自己的输出文件）。
 
 相关：[`docs/EVIDENCE_CHAIN.md`](EVIDENCE_CHAIN.md)（证据链与 `EvidenceSnapshot`）、
 [`docs/AUTO_REWRITE.md`](AUTO_REWRITE.md)（`run.json` 与 before/after 快照）、[`src/proof.rs`](../src/proof.rs)、
@@ -24,9 +25,10 @@
 - `changes` 里是 run 真实记录的变更、范围、预算与 attempts（含真实 before/after `EvidenceSnapshot` 摘要，缺失写 `null`）；
 - `validation` 里是真实 `command_check` 事件（仅实际执行过的）与所有 `gaps`（证据缺口 + proof 自己发现的缺口）；
 - `proofHash = sha256(canonical-json(body without proofHash))`，`atlas proof verify` 重算并检查结构/内部一致性；
+- 可选 Ed25519 签名（`atlas proof keygen` / `sign` / `verify --signature --public-key`，§9）：只覆盖 `proofHash`，用显式公钥验证；
 - 没有运行任何东西，也没有编造任何未记录的字段。
 
-它不是：新的验证器、新的 verdict 来源、签名工具、认证机构、补丁/源码存储、独立事实来源。
+它不是：新的验证器、新的 verdict 来源、认证机构、补丁/源码存储、独立事实来源。签名只是对 `proofHash` 的可选签名，不是身份/时间/真实性的证明。
 
 ---
 
@@ -72,7 +74,9 @@ atlas proof verify <FILE> [--json]
 ```
 
 - 读文件 → 解析 JSON（容忍 UTF-8 BOM）→ 重算 `proofHash` → 检查 schema / 必需字段 / 内部一致性 → 输出结论。
-- **只读**：除读该文件外不触碰任何路径；不看仓库、不重跑、不读 artifacts。
+- **只读**：除读该文件（以及显式给出的签名/公钥文件）外不触碰任何路径；不看仓库、不重跑、不读 artifacts。
+
+> 可选签名：`atlas proof verify <PROOF.json> --signature <sig.json> --public-key <pub.json|64hex> [--json]` —— 先做上面的自检，再用**显式提供的公钥**验证 Ed25519 签名（§9）。两个签名参数必须同时给出，只给其一 → 用法错误 **exit 2**；无签名参数时输出/退出码完全不变（JSON 报告里**不会**出现 `signature` 字段）。
 
 | 码 | 条件 |
 |---|---|
@@ -108,14 +112,14 @@ $ atlas proof . --run proof-pass --out change-proof.json
 AutoAtlas Change Proof - my-repo
   run: proof-pass (.autoatlas/runs/proof-pass)
   status: passed | mode: isolated
-  proofHash: d9b308cb…5396be
+  proofHash: 39a9ee9d…920578
   ...
   verified: true (recorded_pass)
   reason: recorded pass: run.status=passed; finalVerdict=PASS; policyViolations=0; outOfScopeFiles=0; budget.exceeded=false
   ...
 $ atlas proof verify change-proof.json
 Proof OK - change-proof.json
-  proofHash: d9b308cb…5396be
+  proofHash: 39a9ee9d…920578
   self-integrity only: verify checks …
 $ echo $?
 0
@@ -175,8 +179,8 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 
 - 不验证任何 hash 与磁盘文件/仓库是否仍然一致（`verify` 只拿着 proof 文件，不访问仓库）；
 - 不重跑 agent / 命令 / 评估；不证明 `verified` 的事实为真；不验证 prompt/approval 的来源或签名；
-- 不能阻止**同时改写 body 并重新计算 `proofHash`** 的人：没有密钥/签名，任何人可重算（所以 `verify` 只是 tamper-evident，不是 tamper-proof）。
-  内部一致性检查只能拦住「改值但忘了同步相关字段」的粗改，拦不住有意构造一致假数据的人。
+- 无签名参数时，不能阻止**同时改写 body 并重新计算 `proofHash`** 的人：没有密钥，任何人可重算（所以 self-integrity 只是 tamper-evident，不是 tamper-proof）。内部一致性检查只能拦住「改值但忘了同步相关字段」的粗改，拦不住有意构造一致假数据的人；
+- 带 `--signature --public-key` 时（§9），被改写且保留旧签名的 proof 会验签失败；但持有对应私钥的人可以为任意新 `proofHash` 重签，签名也**不**证明签名者身份、签名时间或记录事实为真；公钥信任/分发、撤销、透明日志、时间戳均未实现。
 
 ---
 
@@ -362,7 +366,7 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
   "schemaVersion": "1",
   "kind": "autoatlas.change_proof",
   "hashAlgorithm": "sha256(canonical-json(body without proofHash))",
-  "proofHash": "d9b308cb43833942c22860820db4e968beb0d7cbfcf5b4864a13c900549396be",
+  "proofHash": "39a9ee9d3554c33e926403b7f4afcfca70223cfc03b76014013fea0146920578",
   "subject": {
     "repoName": "repo", "commit": null, "runId": "proof-smoke", "runDir": ".autoatlas/runs/proof-smoke",
     "status": "passed", "mode": "isolated", "task": null,
@@ -478,7 +482,7 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 ## 7. 真实性边界与安全限制（MVP）
 
 1. **不执行、不重验**：生成/验证 proof 都不运行 agent、不执行 `quality.yaml` 的 commands、不重新 analyze/assess 源码、不重新计算 verdict；`verified` 只是已记录结果的重述。
-2. **不是签名**：`proofHash` 是无密钥的自校验和；没有私钥签名、公钥身份、证书、时间戳、透明日志或区块链锚。能改文件的人可重算 hash；`verify` 只能发现无意改动/未同步的粗改。
+2. **可选 Ed25519 签名（不是身份/时间证明）**：`proofHash` 本身只是无密钥的自校验和；`atlas proof keygen/sign` 提供**可选** Ed25519 签名，`verify --signature --public-key` 用显式公钥验签（§9）。**没有**公钥分发/信任、身份绑定、撤销、证书、可信时间戳、透明日志或区块链锚；无签名参数时能改文件并重算 hash 的人仍可冒充（tamper-evident only），签名也不证明记录事实为真。
 3. **不证明来源**：proof 文件本身不证明是谁/哪个版本的工具生成、也不证明其记录的事实为真。
 4. **快照是摘要**：`before`/`after` 是 `EvidenceSnapshot` 的 bounded 摘要（verdict/counts/finding 摘要/changedFiles/verificationComplete）；**没有** patch、源文件内容、完整 diff、prompt 正文、agent 日志。别把它当代码审查的全量证据。
 5. **文件当前状态 ≠ run 时状态**：`artifacts[].sha256` 是生成 proof 那一刻的字节；`assessment.json` / `project.map.json` 可能在 run 之后被重新生成/覆盖；proof 不保证 run 时字节相同，也不保证工作区随后没变。`verify` 不重新 hash 仓库。
@@ -486,7 +490,7 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 7. **evidenceHash 是生成时 bundle 的哈希**：`reviews.json` 等也会影响它；它不单独认证任何东西。
 8. **approval 是元数据**：applied 记录里的 hash/appliedAt/appliedBy 是**记录值**（`activePromptHashMatches` 只比较当前文件 hash），不是认证过的批准或签名。
 9. **`verified=true` 不是正确性/安全保证**：五个 recorded 字段只是 runner 的已有门控结果；静态规则 scope 有限，命令是否有意义取决于配置，`verified` 不代表代码正确、测试充分或可合并。
-10. **只读与写范围**：生成只读 artifacts 与可选 `--out` 原子写；`verify` 只读目标文件。不修改 `.autoatlas/**`、不自动 audit、不写 `.autoatlas/evidence.json`。
+10. **只读与写范围**：`atlas proof` 生成只读 artifacts 与可选 `--out` 原子写；`verify` 只读目标文件（以及显式给出的签名/公钥文件）；`keygen` 只写两个 key 文件，`sign` 只写签名文件。都不修改 proof 文件或 `.autoatlas/**`、不自动 audit、不写 `.autoatlas/evidence.json`。
 11. **路径安全**：proof 不写绝对路径；`--run` / `task` 做单段名校验；promptFile / artifacts 只接受安全 repo-relative 路径（不读 `..`、绝对路径、盘符）。`--out` 是用户显式给出的路径（按调用 cwd 解析），写权限与普通文件写相同。
 
 机器可读的同一组限制在 `proof.limitations`（10 条英文固定字符串，参与 hash）。
@@ -495,7 +499,7 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 
 ## 8. 测试
 
-`tests/proof.rs` 有 **13 个**集成测试（全部真跑 `atlas` 二进制 + 临时 fixture + fake Node agent，不联网）：
+`tests/proof.rs` 有 **19 个**集成测试（13 个原始 self-integrity 测试保持原样 + 6 个新增 Ed25519 签名测试；全部真跑 `atlas` 二进制 + 临时 fixture + fake Node agent，不联网）：
 
 | # | 测试 | 覆盖 |
 |---|---|---|
@@ -512,14 +516,173 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 | 11 | `verified_gate_requires_every_recorded_condition` | 9 种单字段破坏（status / verdict / out-of-scope / policy / budget exceeded / budget、policy、outOfScope、finalVerdict 缺失）→ verified=false + 对应 reason，proof 仍自洽；`PASS_WITH_ADVISORY` 允许且原样保留 |
 | 12 | `command_checks_come_from_executed_evidence_not_from_configuration` | 配置了命令但未 `--run-commands`：commands=[] + `verification_incomplete`；实际执行后：1 条真实 command_check（字段/计数/evidenceId），gaps 清空 |
 | 13 | `prompt_and_approval_hashes_are_recorded_metadata_not_signatures` | activePrompt/attemptPrompt/applied 记录 hash/bytes；approval 元数据与 `not a signature` note；之后改 active prompt → mismatch gap、两个 hash 并存、proofHash 变化；两份 proof 均 verify 通过 |
+| 14 | `ed25519_keygen_sign_verify_roundtrip` | keygen 出密钥（`--json` 不打印 seed）；sign 默认 `<proof>.sig.json`、`--json` == 文件；签名用测试侧独立 `ed25519_dalek::verify_strict` 复验；message = domain\0 + raw32(proofHash) 且 domain 分离有效；sign 不改 proof/`.autoatlas`、拒绝 `--out` 覆盖 proof；verify 用 pub.json 与 64hex 均通过且报告 `signature.{present,verified,algorithm,keyId,publicKey,proofHash,matchesProofHash,publicKeyMatches,errors}`；human 明确打印 verified |
+| 15 | `keygen_refuses_overwrite_and_defaults_public_out` | 默认公钥路径 `<private>.pub.json`；已存在拒绝覆盖 exit 2 且文件不变、无半写；`--force` 覆盖；两次 keygen 得到不同 key（OS RNG）；human 输出不泄露 seed |
+| 16 | `sign_rejects_invalid_proof_and_bad_keys_without_writing_signature` | 篡改 proof → sign exit 1 不写签名；7 种坏私钥（坏 hex/schema/算法/公钥不匹配/short seed/keyId 不符/缺 publicKey）、坏 JSON → exit 1 不写；缺 proof/key 文件 → exit 2；human 错误在 stderr |
+| 17 | `signed_verify_rejects_proof_and_signature_tampering` | 改 proof 值（self fail + `signature.verified=false`）；改 proof 值并重算 proofHash（self hash 匹配但 `signature.proofHash` 绑定失败）；改 signature 字节（Ed25519 失败）；改 signature.proofHash/message/keyId；坏签名 JSON → 全部 exit 1 且报告明确 |
+| 18 | `signed_verify_rejects_wrong_or_tampered_public_keys` | 错公钥文件/错 64hex → exit 1，signature 块报告的是**显式公钥**的 keyId；签名文件改携他人公钥（用 A、B 公钥验都失败）；公钥 JSON keyId 被改 → exit 1；把私钥 JSON 当 `--public-key` → 拒绝；非法公钥 bytes → exit 1；原组合仍通过 |
+| 19 | `verify_signature_flags_usage_and_unsigned_backward_compat` | 只给 `--signature` 或只给 `--public-key` → clap 用法错误 exit 2；无签名 flags 时 `--json` 报告字段/`note`/human 输出/退出码与旧版完全一致（无 signature 块）；签名后无 flags 仍只做 self-integrity；缺 sig/pub 文件 → exit 2；`keygen/sign/verify --help` 列出新选项 |
 
-运行结果：
+运行结果（新增签名功能后的本地全量）：
 
 ```text
-$ cargo test --test proof            # 13 passed; 0 failed
-$ cargo test                         # 281 passed; 0 failed   (含 46 个 lib 单测；Windows 本地)
+$ cargo test --test proof            # 19 passed; 0 failed
+$ cargo test                         # 291 passed; 0 failed   (含 46 个 lib 单测；Windows 本地)
 ```
 
-另：`.github/workflows/ci.yml` 的 GitHub-hosted `ubuntu-latest` run 53087828484 上 `cargo test` 为 280 passed / 0 failed（1 个 `#[cfg(windows)]` 测试在 Linux 不编译）；数字与复现方法以 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md) 为准。
+另：`.github/workflows/ci.yml` 的 GitHub-hosted `ubuntu-latest` run 53087828484 记录的是**加签名之前**的 290 passed / 0 failed（1 个 `#[cfg(windows)]` 测试在 Linux 不编译）；签名新增测试未在 GitHub-hosted runner 上重跑，本文不声称 CI 已通过这 6 个新测试。数字与复现方法以 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)（如已更新）与本地运行结果为准。
 
-已知能力边界见 §7 与 `proof.limitations` / `verify` 的 `note`（没有签名、没有外部独立验证器、不重新验证）。
+已知能力边界见 §7 / §9.4–9.5 与 `proof.limitations` / `verify` 的 `note`：可选 Ed25519 签名已提供；仍未实现公钥分发信任/身份绑定、密钥撤销、透明日志、可信时间戳、第三方审计、外部独立验证器与重新验证。
+
+---
+
+## 9. 可选 Ed25519 签名与独立验证（G-03 第一刀）
+
+> 状态：**可选签名已实现**（`atlas proof keygen` / `atlas proof sign` / `atlas proof verify --signature --public-key`）。
+> 这不是「G-03 已解决」：公钥分发与信任、身份绑定、撤销、透明日志、可信时间戳、第三方审计都**没有**做。签名只回答一个问题：
+> 「持有与 `--public-key` 对应私钥的人，是否对这份 proof 的 `proofHash` 签过名？」——不回答「他是谁」「何时签的」「记录是否真实」。
+
+### 9.1 命令与退出码
+
+```text
+atlas proof keygen --out <private.json> [--public-out <public.json>] [--force] [--json]
+atlas proof sign <PROOF.json> --key <private.json> [--out <sig.json>] [--json]
+atlas proof verify <PROOF.json> --signature <sig.json> --public-key <public.json|64hex> [--json]
+```
+
+**`keygen`**
+- 用操作系统随机源（`rand_core::OsRng`，getrandom）生成 Ed25519 密钥对。
+- `--out` 必填：私钥 JSON；`--public-out` 可选，默认把私钥路径末尾的 `.json` 换成 `.pub.json`（如 `keys/alice.json` → `keys/alice.pub.json`；不以 `.json` 结尾则追加 `.pub.json`）。
+- 目标文件已存在时**拒绝覆盖**并以 **exit 2** 退出（错误信息写明文件与 `--force`）；加 `--force` 才覆盖。`--out` 与 `--public-out` 指向同一文件 → exit 2。
+- Unix 上写私钥后尽力 `chmod 0600`（best-effort；Windows 依赖用户目录 ACL，未做额外 ACL 加固）。
+- 成功 exit 0。`--json` 输出摘要（`generated/algorithm/publicKey/keyId/privateKeyFile/publicKeyFile/privateKeyPrinted:false/note`），**绝不输出私钥 seed**；人类输出同样不打印 seed。
+
+**`sign`**
+- 读 `PROOF.json` 与私钥；先做 proof 自检（`verify_proof_value`：结构、内部一致性、`proofHash`）。**无效 → exit 1，不写签名**（`--json` 时 stdout 为 `{"signed": false, "errors": [...]}`；人类模式错误在 stderr：`error: cannot sign: ...`）。
+- 私钥文档无效（schema/schemaVersion/算法不对、seed 或公钥格式错、`publicKey` 与 seed 推导不符、`keyId` 不符）→ **exit 1**，不写签名（同样输出 `signed:false` 报告）。
+- 读文件失败（proof 或私钥缺失/不可读，IO 错）→ **exit 2**（stderr `error:`；stdout 不输出报告）。
+- 成功 exit 0：写签名 JSON；默认输出 `<PROOF.json>.sig.json`（如 `proof.json.sig.json`；`--out` 可改，原子写、自动建父目录）。**不改 proof 文件**；`--out` 指向 proof 文件本身会被拒绝（exit 2）。
+- 同一 proof + 同一 key → Ed25519 确定性签名，输出逐字节相同。
+- `--json` 成功时 stdout 与写出的签名文件逐字节相同（pretty JSON + 换行）。
+
+**`verify`（带签名参数）**
+- 两个参数必须同时给出：`--signature` 缺 `--public-key`、或反之 → clap 用法错误 **exit 2**（不会把签名文件内嵌公钥当作已验证身份）。
+- 先做原 self-integrity 检查，再用**调用方显式给出的公钥**验签。公钥参数可以是 keygen 生成的 `.pub.json`，也可以是命令行上的 64 hex 公钥。
+- 退出码：**0** = proof 合法且签名验证通过；**1** = proof 无效/被改，或签名文件内容无效、与 proof 不绑定、公钥不匹配、Ed25519 验签失败、公钥文档无效；**2** = proof / 签名 / 公钥文件不可读、缺伴随 flag、IO/用法错误。
+- `--json` 报告 = 旧字段（`valid/errors/proofHash/computedProofHash/hashMatches/note`）+ `signature` 块：
+
+```json
+"signature": {
+  "present": true,
+  "verified": true,
+  "algorithm": "ed25519",
+  "keyId": "sha256:<64 hex of the explicit public key>",
+  "publicKey": "<64 hex of the explicit public key>",
+  "proofHash": "<signature.proofHash>",
+  "matchesProofHash": true,
+  "publicKeyMatches": true,
+  "errors": [],
+  "note": "verified only against the --public-key explicitly supplied by the caller; the publicKey embedded in the signature file is never trusted as identity."
+}
+```
+
+  - `signature.verified` 只有在 proof 自检通过且所有签名检查通过时才为 true；顶层 `valid` = self 错误为空 && signature 错误为空；签名错误在顶层 `errors` 里以 `signature: …` 前缀追加。
+  - `signature.keyId` / `signature.publicKey` 是**显式公钥**的值（不是从签名文件里抄的）；`signature.errors` 是签名侧的具体错误列表。
+  - `note` 改为签名版（`SIGNED_VERIFY_NOTE`）：明确「against the EXPLICITLY SUPPLIED public key」+ 不证明身份/时间、不重验。人类输出多一行 `signature: verified (ed25519, keyId sha256:…)` 或 `signature: not verified (ed25519, keyId …)`。
+- **无签名参数的 verify 行为、输出字段/`note`、退出码完全不变**（JSON 报告不出现 `signature` 字段）。
+- verify 仍不访问仓库、不重算 artifacts、不重跑任何东西；也不会判断公钥是否「可信」。
+
+示例（摘要）：
+
+```console
+$ atlas proof keygen --out keys/alice.json --json
+{ "generated": true, "algorithm": "ed25519", "publicKey": "…", "keyId": "sha256:…",
+  "privateKeyFile": "keys/alice.json", "publicKeyFile": "keys/alice.pub.json", "privateKeyPrinted": false, … }
+$ atlas proof sign change-proof.json --key keys/alice.json
+Change Proof signed - change-proof.json
+  signature file: change-proof.json.sig.json
+  algorithm: ed25519
+  keyId: sha256:…
+  proofHash: …
+  …
+$ atlas proof verify change-proof.json --signature change-proof.json.sig.json --public-key keys/alice.pub.json
+Proof OK - change-proof.json
+  proofHash: …
+  signature: verified (ed25519, keyId sha256:…)
+  self-integrity + optional Ed25519 signature: … EXPLICITLY SUPPLIED public key … does NOT prove the signer's identity …
+```
+
+### 9.2 文件格式
+
+**私钥 JSON**（`keygen --out`；`schema: "autoatlas.ed25519_private_key"`，`schemaVersion: "1"`，`algorithm: "ed25519"`）：
+
+```json
+{
+  "schema": "autoatlas.ed25519_private_key",
+  "schemaVersion": "1",
+  "algorithm": "ed25519",
+  "privateKey": "<64 hex = 32-byte Ed25519 seed>",
+  "publicKey": "<64 hex = 32-byte Ed25519 public key>",
+  "keyId": "sha256:<sha256 hex of the 32 raw public-key bytes>",
+  "note": "PRIVATE KEY MATERIAL: … keep this file secret …"
+}
+```
+
+**公钥 JSON**（`keygen --public-out`；`schema: "autoatlas.ed25519_public_key"`）：
+
+```json
+{ "schema": "autoatlas.ed25519_public_key", "schemaVersion": "1", "algorithm": "ed25519",
+  "publicKey": "<64 hex>", "keyId": "sha256:<64 hex>" }
+```
+
+`--public-key` 接受：keygen 的公钥 JSON（必须有 `publicKey`；若出现 `algorithm`/`schema`/`keyId` 必须与公钥 bytes 一致；`keyId` 必须等于 sha256(publicKey bytes) 的 `sha256:` 形式）或直接 64 hex；最小 `{ "publicKey": "<64 hex>" }` 也接受。把**私钥 JSON** 当 `--public-key` 传入会被明确拒绝（exit 1）。
+
+**签名 JSON**（`sign` 输出；`schema: "autoatlas.change_proof_signature"`，`schemaVersion: "1"`，`algorithm: "ed25519"`）：
+
+```json
+{
+  "schema": "autoatlas.change_proof_signature",
+  "schemaVersion": "1",
+  "algorithm": "ed25519",
+  "proofHash": "<proof.proofHash: 64 lowercase hex>",
+  "publicKey": "<64 hex>",
+  "keyId": "sha256:<64 hex>",
+  "signature": "<128 hex = 64-byte Ed25519 signature>",
+  "message": "<136 hex = the 68 signed bytes; see 9.3>",
+  "note": "Ed25519 signature over the domain-separated proofHash only …"
+}
+```
+
+读取时 `keyId` / `message` / `note` 可选；`message` 若存在必须等于按 `proofHash` 重算的签名字节；`keyId` 若存在必须与公钥 bytes 的 sha256 一致。生成时 `keyId` / `message` / `note` 总是写入。
+
+### 9.3 签名字节规范（domain separation）与 keyId
+
+- `SIGNATURE_DOMAIN = b"autoatlas.change_proof.signature.v1\0"`：ASCII 35 字节 + 1 个 NUL = **36 字节**（Rust 常量 `autoatlas::proof::SIGNATURE_DOMAIN`）。
+- 被签名 message **恰好 68 字节**：`SIGNATURE_DOMAIN || raw32(proofHash)`，其中 `raw32(proofHash)` 是 64 位 hex `proofHash` 解码出的 32 个原始字节（**不是** 64 个 ASCII hex 字符）。可调用 `autoatlas::proof::signature_message(proofHash)` 得到同一字节串。
+- 签名算法：`ed25519`（crates.io `ed25519-dalek 2.2.0`，`SigningKey::sign`）；验证用 `VerifyingKey::verify_strict`。
+- `keyId = "sha256:" + lowercase_hex( sha256( 32 raw public-key bytes ) )`（**不是**对 hex 字符串的 sha256，也不是对 proof 的哈希）。
+- **独立复算**（不需要本工具的 verify 代码）：
+  1. `proofHash = proof.proofHash`（应等于按 §3 canonical 重算的值；本工具自检时一起验）；
+  2. `msg = b"autoatlas.change_proof.signature.v1\0" + bytes.fromhex(proofHash)`；
+  3. 用你信任的公钥（32 字节）对 `(msg, bytes.fromhex(signature.signature))` 做 Ed25519 验证（严格/非允许小阶）；
+  4. 检查 `signature.proofHash == proofHash`、`signature.publicKey == 你的公钥 hex`、`signature.keyId == "sha256:" + sha256(pubkey_bytes).hexdigest()`；
+  5. `signature.message`（若存在）应等于 `msg.hex()`。
+
+### 9.4 信任模型（必须读）
+
+- **签名证明什么**：持有与所给公钥对应的私钥的人，对这份 proof 的 `proofHash` 签过名（且 proof 自检通过、签名与 proofHash/公钥绑定）。`proofHash` 覆盖整个 proof body，所以任何 body 改动（即使重算 `proofHash`）都会让旧签名失配。
+- **不证明什么**：签名者身份、组织归属、签名时间、签名时 proof 是否真的「正确/安全」、记录事实真假。`verified` 仍是 §4 的 recorded-pass 规则。
+- **公钥必须带外可信**：`verify` 只信调用方显式给出的 `--public-key`；它不会、也无法判断这把公钥属于谁。若攻击者能同时替换 proof、签名和公钥，验签仍会「通过」——所以必须通过你信任的渠道获得公钥（或指纹）。
+- **私钥泄露 = 可任意签名**：任何拿到私钥文件的人都能为任意 `proofHash` 生成有效签名；没有撤销/吊销/多签机制。
+- **没有时间戳 / 透明日志**：proofHash、签名文件、key 文件都不含可信时间；不能证明「何时签的」或「曾经公开存在过」。没有透明日志、没有第三方审计、没有身份绑定（无 PKI/DID）。
+- **不防同时替换三件套**：验签成功只说明「用你给的那把公钥验过了」，不是「来源已验证」。
+- **不重验事实**：与旧行为一致——verify 不访问仓库、不重算 artifacts、不重跑 agent/命令/assess。
+
+### 9.5 仍未实现（G-03 余下缺口）
+
+- 公钥分发与信任 / 身份绑定（key → 人/组织的可信映射）；密钥撤销、轮换、多签、门限签名；
+- 透明日志 / 公开可审计的签名记录、第三方独立审计；
+- 可信时间戳（如 RFC 3161）或签名时间证明；
+- 在线公钥目录 / 证书链 / PKI / DID；
+- 签名**不**重新验证 proof 记录的事实，也不读仓库/artifacts 重算；外部独立验证器仍未实现；
+- 因此**不能**把现状写成「G-03 已解决 / 可信证明完成」——目前只是**可选** Ed25519 签名 + 显式公钥自校验，余下缺口如上。

@@ -26,6 +26,8 @@
 //! memory). `atlas proof verify` is read-only. See `docs/CHANGE_PROOF.md`.
 
 use anyhow::{bail, Context, Result};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fmt::Write as _;
@@ -49,7 +51,7 @@ pub const VERIFY_NOTE: &str = "self-integrity only: verify checks the proof stru
 /// Static caveats carried by every proof. They are part of the hashed body.
 pub const LIMITATIONS: [&str; 10] = [
     "This proof is a deterministic, read-only projection of already-recorded artifacts (run.json, assessment.json, project.map.json and adjacent prompt/review files). Generating or verifying it does not run the agent, execute commands, re-assess the code, or re-verify any recorded claim.",
-    "proofHash is a self-integrity checksum of this document's canonical JSON body (proofHash excluded). It is not a digital signature, not a public-key identity, not an external timestamp, and not proof of origin: anyone who can rewrite this file can recompute the hash.",
+    "proofHash is a self-integrity checksum of this document's canonical JSON body (proofHash excluded). It is not a digital signature, not a public-key identity, not an external timestamp, and not proof of origin: anyone who can rewrite this file can recompute the hash. An optional Ed25519 signature over proofHash can be produced and checked separately (atlas proof sign / verify --signature --public-key); it proves only possession of the matching signing key, not identity, time, or the truth of the recorded facts.",
     "verified=true only restates the recorded-outcome rule: run.status=passed, finalVerdict is PASS or PASS_WITH_ADVISORY, no recorded policyViolations, no recorded outOfScopeFiles, and budget.exceeded=false. It is not an independent verification, not a guarantee of correctness or safety, and not a statement that tests or commands actually executed. The underlying gate is AutoAtlas's own recorded check (static rules, plus optional command/SARIF gates as configured for that run); its scope is limited and may miss real defects.",
     "A legacy or minimal run record that lacks gating fields is never treated as verified: a missing field fails its rule and the reason lists it. A legacy run whose recorded gating fields satisfy the rule can still be verified=true; its missing before/after snapshots are reported through changes.beforeAfterAvailable=false, changes.legacySnapshot and gaps - verified does not mean the evidence is complete.",
     "before/after values are the bounded EvidenceSnapshot summaries recorded by atlas rewrite (verdict, counts, finding summaries, cumulative changedFiles, verificationComplete). No patch text, source content, prompt text or agent log is copied; this proof contains no full diff.",
@@ -57,7 +59,7 @@ pub const LIMITATIONS: [&str; 10] = [
     "validation.commands mirrors command_check evidence events projected from the current .autoatlas/assessment.json executedChecks. It is not a per-attempt command log; commands that were never executed produce no event, and missing command coverage is reported as gaps, not as a pass.",
     "artifacts[] hashes are of the bytes observed when this proof was generated. They do not prove those bytes existed during the run (assessment.json and project.map.json may have been regenerated afterwards), and workspace files may have changed since the run. verify does not re-hash the repository.",
     "Prompt and approval hashes are recorded file hashes and metadata only; an auto/prompts/*.applied.json record is provenance metadata, not an authenticated signature, identity proof, or authenticated approval.",
-    "This is the Change Proof MVP: no external verifier, signing, certificate, transparency log or blockchain anchor is provided. verify only checks proof structure and the self-integrity hash; it does not prove that the recorded facts are true.",
+    "This is the Change Proof MVP: optional Ed25519 signatures (a sidecar signature file verified against an explicitly supplied --public-key) are provided; external independent verifiers, public-key distribution/trust, identity binding, key revocation, certificates, trusted timestamps, transparency logs and blockchain anchors are NOT provided. verify only checks proof structure, the self-integrity hash and (optionally) a signature; it does not prove that the recorded facts are true.",
 ];
 
 // ---------------------------------------------------------------------------
@@ -1695,4 +1697,719 @@ pub fn render_text(p: &ChangeProof) -> String {
         "  note: recorded-evidence summary, not a re-verification; proofHash is a self-integrity checksum, not a signature. Run `atlas proof verify <FILE>` to check self-integrity."
     );
     out
+}
+
+// ---------------------------------------------------------------------------
+// Optional Ed25519 signatures: `atlas proof keygen` / `sign` / `verify --signature`
+// ---------------------------------------------------------------------------
+//
+// Trust model (also in docs/CHANGE_PROOF.md and docs/en/CHANGE_PROOF.md):
+// * A signature proves that the holder of the private key matching the public key
+//   signed the domain-separated byte string derived from this proof's proofHash.
+// * It does NOT prove the signer's identity, the signing time, transparency-log
+//   inclusion, or that the recorded facts are true; verify still does not read
+//   the repository or re-run anything.
+// * `verify` accepts ONLY a public key supplied explicitly by the caller
+//   (`--public-key`). The publicKey embedded in the signature file is never
+//   trusted as identity: it must equal the explicit key.
+// * Public-key distribution/trust, revocation, transparency logs and trusted
+//   timestamps are NOT implemented.
+
+/// `schema` of a signature JSON document.
+pub const SIGNATURE_SCHEMA: &str = "autoatlas.change_proof_signature";
+/// Schema version of the signature / key documents.
+pub const SIGNATURE_SCHEMA_VERSION: &str = "1";
+/// `schema` of the private key JSON written by `atlas proof keygen`.
+pub const PRIVATE_KEY_SCHEMA: &str = "autoatlas.ed25519_private_key";
+/// `schema` of the public key JSON written by `atlas proof keygen`.
+pub const PUBLIC_KEY_SCHEMA: &str = "autoatlas.ed25519_public_key";
+/// `schemaVersion` of the key documents.
+pub const KEY_SCHEMA_VERSION: &str = "1";
+/// The only signature algorithm supported by this MVP.
+pub const ED25519_ALGORITHM: &str = "ed25519";
+/// Domain-separation prefix for signed bytes: ASCII `autoatlas.change_proof.signature.v1`
+/// followed by one NUL byte (`0x00`). The signed message is exactly
+/// `SIGNATURE_DOMAIN || raw32(proofHash)` = 36 + 32 = 68 bytes.
+pub const SIGNATURE_DOMAIN: &[u8] = b"autoatlas.change_proof.signature.v1\0";
+
+/// `note` placed in signature documents.
+pub const SIGNATURE_DOC_NOTE: &str = "Ed25519 signature over the domain-separated proofHash only (message = ASCII 'autoatlas.change_proof.signature.v1' + NUL + the 32 raw bytes of proofHash). It proves possession of the private key matching publicKey; it does not prove identity, signing time, transparency-log inclusion, or that the recorded facts are true.";
+/// `note` in the verify report / human output when a signature is checked.
+pub const SIGNED_VERIFY_NOTE: &str = "self-integrity + optional Ed25519 signature: the proof structure, internal consistency and proofHash were checked, and the signature was verified against the EXPLICITLY SUPPLIED public key. This proves only that the holder of the matching private key signed this proofHash; it does NOT prove the signer's identity, signing time, or that the recorded facts are true, and it does not re-verify the run. Public-key trust/distribution, transparency logs and trusted timestamps are not provided.";
+/// `note` in the `signature` block of the verify report.
+pub const SIGNATURE_BLOCK_NOTE: &str = "verified only against the --public-key explicitly supplied by the caller; the publicKey embedded in the signature file is never trusted as identity.";
+/// `note` in the `atlas proof keygen --json` summary.
+pub const KEYGEN_NOTE: &str = "The private key was written only to the private-key file and is never printed. Keep it secret. Publish the public key through a channel you trust; this tool does not establish trust in a public key.";
+/// `note` in the `atlas proof sign` human summary.
+pub const SIGN_NOTE: &str = "The signature covers proofHash only (domain-separated); it does not re-verify the proof's facts and does not prove identity or signing time. The proof file itself was not modified.";
+/// `note` inside the private key file.
+pub const PRIVATE_KEY_NOTE: &str = "PRIVATE KEY MATERIAL: anyone holding this 32-byte seed can sign Change Proofs as this keyId. Keep this file secret; never commit it or paste it into reports. Unix permissions are set to 0600 best-effort; on Windows the file relies on the user-profile ACLs.";
+
+/// Private key JSON written by `atlas proof keygen`.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PrivateKeyFile {
+    pub schema: String,
+    pub schema_version: String,
+    pub algorithm: String,
+    /// 32-byte Ed25519 seed, 64 lower-case hex chars.
+    pub private_key: String,
+    /// 32-byte Ed25519 public key, 64 lower-case hex chars.
+    pub public_key: String,
+    /// `sha256:<hex>` of the 32 raw public-key bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Public key JSON written by `atlas proof keygen` (the file accepted by `--public-key`).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicKeyFile {
+    pub schema: String,
+    pub schema_version: String,
+    pub algorithm: String,
+    pub public_key: String,
+    pub key_id: String,
+}
+
+/// Signature JSON written by `atlas proof sign` and read by `atlas proof verify --signature`.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureDoc {
+    pub schema: String,
+    pub schema_version: String,
+    pub algorithm: String,
+    /// The proofHash this signature is over (64 lower-case hex).
+    pub proof_hash: String,
+    /// 32-byte Ed25519 public key, 64 lower-case hex.
+    pub public_key: String,
+    /// `sha256:<hex>` of the 32 raw public-key bytes (optional on read; always written).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<String>,
+    /// 64-byte Ed25519 signature, 128 lower-case hex.
+    pub signature: String,
+    /// Hex of the exact signed message (`SIGNATURE_DOMAIN || raw32(proofHash)`); optional on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+fn decode_hex(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let raw = s.as_bytes();
+    let mut out = Vec::with_capacity(raw.len() / 2);
+    for pair in raw.chunks_exact(2) {
+        let hi = (pair[0] as char).to_digit(16)? as u8;
+        let lo = (pair[1] as char).to_digit(16)? as u8;
+        out.push((hi << 4) | lo);
+    }
+    Some(out)
+}
+
+fn decode_hex32(s: &str) -> Option<[u8; 32]> {
+    decode_hex(s)?.try_into().ok()
+}
+
+fn decode_hex64(s: &str) -> Option<[u8; 64]> {
+    decode_hex(s)?.try_into().ok()
+}
+
+/// keyId of an Ed25519 public key: `sha256:` + sha256 hex of the 32 raw public-key bytes.
+pub fn ed25519_key_id(public_key: &[u8; 32]) -> String {
+    format!("sha256:{}", sha256_hex(public_key))
+}
+
+/// Normalize a keyId written as `sha256:<64 hex>` or bare `<64 hex>` (case-insensitive)
+/// to `sha256:<lower hex>`. Returns `None` for any other shape.
+fn normalize_key_id(s: &str) -> Option<String> {
+    let raw = s.strip_prefix("sha256:").unwrap_or(s);
+    let lower = raw.to_ascii_lowercase();
+    if is_sha256_hex(&lower) {
+        Some(format!("sha256:{lower}"))
+    } else {
+        None
+    }
+}
+
+/// The exact byte string that `atlas proof sign` signs:
+/// `SIGNATURE_DOMAIN || raw32(decoded proofHash)` (36 + 32 = 68 bytes).
+/// `proof_hash` must be a 64-character lower-case hex sha256.
+pub fn signature_message(proof_hash: &str) -> Result<Vec<u8>> {
+    if !is_sha256_hex(proof_hash) {
+        bail!("proofHash must be a 64-character lowercase hex sha256, got {:?}", proof_hash);
+    }
+    let raw = decode_hex32(proof_hash).context("proofHash is not valid hex")?;
+    let mut message = Vec::with_capacity(SIGNATURE_DOMAIN.len() + raw.len());
+    message.extend_from_slice(SIGNATURE_DOMAIN);
+    message.extend_from_slice(&raw);
+    Ok(message)
+}
+
+fn default_public_key_path(private_out: &Path) -> PathBuf {
+    let s = private_out.to_string_lossy();
+    match s.strip_suffix(".json") {
+        Some(stem) => PathBuf::from(format!("{stem}.pub.json")),
+        None => PathBuf::from(format!("{s}.pub.json")),
+    }
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
+}
+
+struct LoadedPrivateKey {
+    signing: SigningKey,
+    public_bytes: [u8; 32],
+    key_id: String,
+}
+
+/// Parse + validate a private key file's bytes. Errors are content problems
+/// (the file was readable); callers map them to exit 1 and never echo the seed.
+fn parse_private_key_bytes(bytes: &[u8]) -> std::result::Result<LoadedPrivateKey, String> {
+    let doc: PrivateKeyFile =
+        serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("private key file is not a valid private-key JSON document: {e}"))?;
+    if doc.schema != PRIVATE_KEY_SCHEMA {
+        return Err(format!("private key schema is {:?}, expected {PRIVATE_KEY_SCHEMA:?}", doc.schema));
+    }
+    if doc.schema_version != KEY_SCHEMA_VERSION {
+        return Err(format!("private key schemaVersion is {:?}, expected {KEY_SCHEMA_VERSION:?}", doc.schema_version));
+    }
+    if doc.algorithm != ED25519_ALGORITHM {
+        return Err(format!("private key algorithm is {:?}, expected {ED25519_ALGORITHM:?}", doc.algorithm));
+    }
+    let seed = decode_hex32(&doc.private_key).ok_or_else(|| "privateKey must be 64 hex characters (a 32-byte Ed25519 seed)".to_string())?;
+    let declared_public =
+        decode_hex32(&doc.public_key).ok_or_else(|| "publicKey must be 64 hex characters (32 raw bytes)".to_string())?;
+    let signing = SigningKey::from_bytes(&seed);
+    let public_bytes = signing.verifying_key().to_bytes();
+    if public_bytes != declared_public {
+        return Err("publicKey in the private key file does not match the public key derived from privateKey".to_string());
+    }
+    let key_id = ed25519_key_id(&public_bytes);
+    if let Some(declared) = &doc.key_id {
+        match normalize_key_id(declared) {
+            Some(normalized) if normalized == key_id => {}
+            _ => {
+                return Err(format!(
+                    "keyId {declared:?} does not match sha256 of the public key derived from privateKey ({key_id})"
+                ))
+            }
+        }
+    }
+    Ok(LoadedPrivateKey { signing, public_bytes, key_id })
+}
+
+/// Parse a public key JSON document (as written by `keygen --public-out`). Tolerates
+/// minimal `{ "publicKey": "<64 hex>" }` objects; if `algorithm` / `schema` / `keyId`
+/// are present they must be consistent. A private key file is explicitly rejected.
+fn parse_public_key_bytes(bytes: &[u8]) -> std::result::Result<[u8; 32], String> {
+    let value: Value = serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("public key file is not valid JSON: {e}"))?;
+    let Some(obj) = value.as_object() else {
+        return Err("public key JSON must be an object".to_string());
+    };
+    if let Some(schema) = obj.get("schema").and_then(Value::as_str) {
+        if schema == PRIVATE_KEY_SCHEMA {
+            return Err(
+                "a private key file was passed as --public-key; pass the public key JSON (or the 64-hex public key) instead".to_string(),
+            );
+        }
+        if schema != PUBLIC_KEY_SCHEMA {
+            return Err(format!("public key JSON schema is {schema:?}, expected {PUBLIC_KEY_SCHEMA:?}"));
+        }
+    }
+    if let Some(algorithm) = obj.get("algorithm").and_then(Value::as_str) {
+        if algorithm != ED25519_ALGORITHM {
+            return Err(format!("public key algorithm is {algorithm:?}, expected {ED25519_ALGORITHM:?}"));
+        }
+    }
+    let pk_hex = obj
+        .get("publicKey")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "public key JSON must contain a `publicKey` hex string".to_string())?;
+    let pk = decode_hex32(pk_hex).ok_or_else(|| "publicKey must be 64 hex characters (32 raw bytes)".to_string())?;
+    let expected = ed25519_key_id(&pk);
+    if let Some(key_id) = obj.get("keyId").and_then(Value::as_str) {
+        match normalize_key_id(key_id) {
+            Some(normalized) if normalized == expected => {}
+            _ => return Err(format!("public key JSON keyId ({key_id:?}) does not match sha256 of its publicKey ({expected})")),
+        }
+    }
+    Ok(pk)
+}
+
+/// Load the `--public-key <pub.json|64hex>` argument. Outer `Err` = I/O failure
+/// reading a key file (exit 2); inner `Err` = readable but invalid key content (exit 1).
+fn load_public_key_arg(arg: &str) -> Result<std::result::Result<[u8; 32], String>> {
+    let trimmed = arg.trim();
+    if trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(decode_hex32(trimmed).ok_or_else(|| "the supplied 64-hex public key is not valid".to_string()));
+    }
+    let path = Path::new(arg);
+    let bytes = fs::read(path).with_context(|| format!("read public key file {}", path.display()))?;
+    Ok(parse_public_key_bytes(&bytes))
+}
+
+fn write_failure(json: bool, signed: bool, errors: Vec<String>) -> Result<i32> {
+    if json {
+        let report = json!({"signed": signed, "errors": errors});
+        println!("{}", serde_json::to_string_pretty(&report).context("serialize failure report")?);
+    } else {
+        for err in &errors {
+            eprintln!("error: cannot sign: {err}");
+        }
+    }
+    Ok(1)
+}
+
+/// `atlas proof keygen --out <private.json> [--public-out <public.json>] [--force] [--json]`.
+///
+/// Generates a fresh Ed25519 key pair with the OS RNG. Writes the private key JSON
+/// (never printed) and the public key JSON (default: `<private>.pub.json`).
+/// Exit codes: 0 generated; 2 for I/O problems or when a target already exists
+/// without `--force` (refuses to overwrite; the error names the file).
+pub fn run_keygen(out: &Path, public_out: Option<&Path>, force: bool, json: bool) -> Result<i32> {
+    let public_path: PathBuf = match public_out {
+        Some(p) => p.to_path_buf(),
+        None => default_public_key_path(out),
+    };
+    if same_file(out, &public_path) {
+        bail!("--out and --public-out must be different files (both are {})", out.display());
+    }
+    if !force {
+        if out.exists() {
+            bail!(
+                "refusing to overwrite existing private key file {} (pass --force to overwrite)",
+                out.display()
+            );
+        }
+        if public_path.exists() {
+            bail!(
+                "refusing to overwrite existing public key file {} (pass --force to overwrite)",
+                public_path.display()
+            );
+        }
+    }
+
+    let mut seed = [0u8; 32];
+    let mut rng = OsRng;
+    rng.fill_bytes(&mut seed);
+    let signing = SigningKey::from_bytes(&seed);
+    let public_bytes = signing.verifying_key().to_bytes();
+    let private_hex = hex_encode(&seed);
+    let public_hex = hex_encode(&public_bytes);
+    let key_id = ed25519_key_id(&public_bytes);
+
+    let private_doc = PrivateKeyFile {
+        schema: PRIVATE_KEY_SCHEMA.to_string(),
+        schema_version: KEY_SCHEMA_VERSION.to_string(),
+        algorithm: ED25519_ALGORITHM.to_string(),
+        private_key: private_hex,
+        public_key: public_hex.clone(),
+        key_id: Some(key_id.clone()),
+        note: Some(PRIVATE_KEY_NOTE.to_string()),
+    };
+    let public_doc = PublicKeyFile {
+        schema: PUBLIC_KEY_SCHEMA.to_string(),
+        schema_version: KEY_SCHEMA_VERSION.to_string(),
+        algorithm: ED25519_ALGORITHM.to_string(),
+        public_key: public_hex.clone(),
+        key_id: key_id.clone(),
+    };
+    let private_text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&private_doc).context("serialize private key document")?
+    );
+    let public_text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&public_doc).context("serialize public key document")?
+    );
+
+    // Build both documents in memory first, then write. Private key first, public
+    // second; if the public write fails we remove the just-created private key when
+    // it did not overwrite anything.
+    atomic_write(out, private_text.as_bytes()).with_context(|| format!("write private key file {}", out.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(out, fs::Permissions::from_mode(0o600));
+    }
+    if let Err(e) = atomic_write(&public_path, public_text.as_bytes()) {
+        if !force {
+            let _ = fs::remove_file(out);
+        }
+        return Err(e).with_context(|| format!("write public key file {}", public_path.display()));
+    }
+
+    let summary = json!({
+        "generated": true,
+        "algorithm": ED25519_ALGORITHM,
+        "publicKey": public_hex,
+        "keyId": key_id,
+        "privateKeyFile": out.display().to_string(),
+        "publicKeyFile": public_path.display().to_string(),
+        "privateKeyPrinted": false,
+        "note": KEYGEN_NOTE,
+    });
+    if json {
+        println!("{}", serde_json::to_string_pretty(&summary).context("serialize keygen summary")?);
+    } else {
+        println!("Ed25519 key pair generated.");
+        println!("  private key: {}", out.display());
+        println!("  public key:  {}", public_path.display());
+        if let Some(k) = summary["publicKey"].as_str() {
+            println!("  publicKey: {k}");
+        }
+        if let Some(k) = summary["keyId"].as_str() {
+            println!("  keyId: {k}");
+        }
+        println!("  note: {KEYGEN_NOTE}");
+        println!("  (the private key seed is only in the private-key file; it is never printed)");
+    }
+    Ok(0)
+}
+
+/// `atlas proof sign <PROOF.json> --key <private.json> [--out <sig.json>] [--json]`.
+///
+/// Refuses (exit 1, no signature written) when the proof fails self-integrity or
+/// the private key document is invalid. Unreadable proof/key files are I/O errors
+/// (exit 2, reported by `main`). The proof file is never modified. Default output:
+/// `<PROOF.json>.sig.json`. On success `--json` prints exactly the signature JSON
+/// written to the output file.
+pub fn run_sign(proof_file: &Path, key_file: &Path, out: Option<&Path>, json: bool) -> Result<i32> {
+    let proof_bytes = fs::read(proof_file).with_context(|| format!("read proof file {}", proof_file.display()))?;
+    let key_bytes = fs::read(key_file).with_context(|| format!("read private key file {}", key_file.display()))?;
+
+    let proof_value = match serde_json::from_slice::<Value>(strip_bom(&proof_bytes)) {
+        Ok(v) => v,
+        Err(err) => return write_failure(json, false, vec![format!("invalid JSON in proof: {err}")]),
+    };
+    let self_errors = verify_proof_value(&proof_value);
+    if !self_errors.is_empty() {
+        let errors: Vec<String> = self_errors
+            .into_iter()
+            .map(|e| format!("proof self-integrity failed: {e}"))
+            .collect();
+        return write_failure(json, false, errors);
+    }
+    let proof_hash = proof_value.get("proofHash").and_then(Value::as_str).unwrap_or("").to_string();
+    let loaded = match parse_private_key_bytes(&key_bytes) {
+        Ok(k) => k,
+        Err(msg) => return write_failure(json, false, vec![format!("invalid private key: {msg}")]),
+    };
+    let message = match signature_message(&proof_hash) {
+        Ok(m) => m,
+        Err(e) => return write_failure(json, false, vec![format!("proofHash cannot be signed: {e:#}")]),
+    };
+    let signature = loaded.signing.sign(&message);
+    let doc = SignatureDoc {
+        schema: SIGNATURE_SCHEMA.to_string(),
+        schema_version: SIGNATURE_SCHEMA_VERSION.to_string(),
+        algorithm: ED25519_ALGORITHM.to_string(),
+        proof_hash: proof_hash.clone(),
+        public_key: hex_encode(&loaded.public_bytes),
+        key_id: Some(loaded.key_id.clone()),
+        signature: hex_encode(&signature.to_bytes()),
+        message: Some(hex_encode(&message)),
+        note: Some(SIGNATURE_DOC_NOTE.to_string()),
+    };
+    let pretty = serde_json::to_string_pretty(&doc).context("serialize change proof signature")?;
+    let out_path: PathBuf = match out {
+        Some(p) => p.to_path_buf(),
+        None => PathBuf::from(format!("{}.sig.json", proof_file.display())),
+    };
+    if same_file(&out_path, proof_file) {
+        bail!(
+            "refusing to write the signature over the proof file itself ({}); pass a different --out",
+            proof_file.display()
+        );
+    }
+    let mut bytes = pretty.clone().into_bytes();
+    bytes.push(b'\n');
+    atomic_write(&out_path, &bytes).with_context(|| format!("write signature file {}", out_path.display()))?;
+
+    if json {
+        print!("{pretty}\n");
+    } else {
+        println!("Change Proof signed - {}", proof_file.display());
+        println!("  signature file: {}", out_path.display());
+        println!("  algorithm: {ED25519_ALGORITHM}");
+        println!("  keyId: {}", loaded.key_id);
+        println!("  proofHash: {proof_hash}");
+        println!("  publicKey: {}", hex_encode(&loaded.public_bytes));
+        println!("  note: {SIGN_NOTE}");
+    }
+    Ok(0)
+}
+
+/// `atlas proof verify <FILE> [--signature <sig.json>] [--public-key <pub.json|64hex>] [--json]`.
+///
+/// With no signature flags this is exactly [`run_verify`] (old behavior/output/exit
+/// codes). With both flags it first checks proof self-integrity, then verifies the
+/// Ed25519 signature **against the explicitly supplied public key** (the embedded
+/// `publicKey` in the signature file must match it; it is never trusted as identity).
+///
+/// Exit codes: 0 valid (and, in signed mode, signature verified); 1 readable but
+/// invalid/tampered/mismatched; 2 unreadable proof/signature/public-key file, a
+/// missing companion flag, or other I/O error.
+pub fn run_verify_signed(
+    file: &Path,
+    json: bool,
+    signature: Option<&Path>,
+    public_key: Option<&str>,
+) -> Result<i32> {
+    match (signature, public_key) {
+        (None, None) => return run_verify(file, json),
+        (Some(_), None) => bail!(
+            "--signature requires --public-key (the publicKey embedded in the signature file is not trusted as identity)"
+        ),
+        (None, Some(_)) => bail!("--public-key requires --signature (there is no signature to verify)"),
+        (Some(sig_file), Some(pk_arg)) => {
+            let bytes = fs::read(file).with_context(|| format!("read proof file {}", file.display()))?;
+            let parsed = serde_json::from_slice::<Value>(strip_bom(&bytes));
+            let (self_errors, stored_hash, computed_hash) = match parsed {
+                Ok(value) => {
+                    let errs = verify_proof_value(&value);
+                    let stored = value.get("proofHash").and_then(Value::as_str).map(str::to_string);
+                    let computed = compute_proof_hash(&value).ok();
+                    (errs, stored, computed)
+                }
+                Err(err) => (vec![format!("invalid JSON: {err}")], None, None),
+            };
+            let hash_matches = match (&stored_hash, &computed_hash) {
+                (Some(a), Some(b)) => a == b && is_sha256_hex(a),
+                _ => false,
+            };
+
+            // Read the signature file and the explicit public key first: unreadable
+            // files are I/O errors (exit 2). Content problems become exit-1 errors.
+            let sig_bytes = fs::read(sig_file).with_context(|| format!("read signature file {}", sig_file.display()))?;
+            let mut sig_errors: Vec<String> = Vec::new();
+            let mut key_id: Option<String> = None;
+            let mut public_key_hex: Option<String> = None;
+            let mut sig_proof_hash: Option<String> = None;
+            let mut matches_proof_hash: Option<bool> = None;
+            let mut public_key_matches: Option<bool> = None;
+
+            let explicit_key: Option<[u8; 32]> = match load_public_key_arg(pk_arg)? {
+                Ok(bytes) => {
+                    key_id = Some(ed25519_key_id(&bytes));
+                    public_key_hex = Some(hex_encode(&bytes));
+                    Some(bytes)
+                }
+                Err(msg) => {
+                    sig_errors.push(format!("public key: {msg}"));
+                    None
+                }
+            };
+
+            let doc: Option<SignatureDoc> = match serde_json::from_slice::<SignatureDoc>(strip_bom(&sig_bytes)) {
+                Ok(d) => Some(d),
+                Err(e) => {
+                    sig_errors.push(format!(
+                        "signature JSON is not a valid autoatlas.change_proof_signature document: {e}"
+                    ));
+                    None
+                }
+            };
+
+            if let Some(d) = &doc {
+                if d.schema != SIGNATURE_SCHEMA {
+                    sig_errors.push(format!("signature schema is {:?}, expected {SIGNATURE_SCHEMA:?}", d.schema));
+                }
+                if d.schema_version != SIGNATURE_SCHEMA_VERSION {
+                    sig_errors.push(format!(
+                        "signature schemaVersion is {:?}, expected {SIGNATURE_SCHEMA_VERSION:?}",
+                        d.schema_version
+                    ));
+                }
+                if d.algorithm != ED25519_ALGORITHM {
+                    sig_errors.push(format!(
+                        "signature algorithm is {:?}, expected {ED25519_ALGORITHM:?}",
+                        d.algorithm
+                    ));
+                }
+                sig_proof_hash = Some(d.proof_hash.clone());
+
+                // 1) the signature must be bound to THIS proof's proofHash.
+                if !is_sha256_hex(&d.proof_hash) {
+                    sig_errors.push(format!(
+                        "signature.proofHash is not a 64-character lowercase sha256 hex: {:?}",
+                        d.proof_hash
+                    ));
+                    matches_proof_hash = Some(false);
+                } else if let Some(ph) = stored_hash.as_deref() {
+                    let m = d.proof_hash == ph;
+                    matches_proof_hash = Some(m);
+                    if !m {
+                        sig_errors.push(format!(
+                            "signature.proofHash ({}) does not match the proof's proofHash ({ph})",
+                            d.proof_hash
+                        ));
+                    }
+                } else {
+                    matches_proof_hash = Some(false);
+                    sig_errors.push("the proof has no proofHash to bind the signature to".to_string());
+                }
+
+                let sig_arr: Option<[u8; 64]> = match decode_hex64(&d.signature) {
+                    Some(a) => Some(a),
+                    None => {
+                        sig_errors.push("signature.signature must be 128 hex characters (64 raw bytes)".to_string());
+                        None
+                    }
+                };
+                let doc_pub = decode_hex32(&d.public_key);
+                if doc_pub.is_none() {
+                    sig_errors.push("signature.publicKey must be 64 hex characters (32 raw bytes)".to_string());
+                }
+
+                // 2) the embedded publicKey must equal the explicitly supplied key.
+                match (explicit_key, doc_pub) {
+                    (Some(ek), Some(dp)) => {
+                        let m = ek == dp;
+                        public_key_matches = Some(m);
+                        if !m {
+                            sig_errors.push("signature.publicKey does not match the explicitly supplied public key".to_string());
+                        }
+                    }
+                    (Some(_), None) => public_key_matches = Some(false),
+                    (None, _) => public_key_matches = None,
+                }
+
+                // 3) keyId must equal sha256 of the public-key bytes it claims.
+                if let Some(kid) = &d.key_id {
+                    match normalize_key_id(kid) {
+                        Some(norm) => {
+                            if let Some(ek) = &explicit_key {
+                                let expected = ed25519_key_id(ek);
+                                if norm != expected {
+                                    sig_errors.push(format!(
+                                        "signature.keyId ({kid}) does not match sha256 of the explicitly supplied public key ({expected})"
+                                    ));
+                                }
+                            }
+                            if let Some(dp) = &doc_pub {
+                                let expected = ed25519_key_id(dp);
+                                if norm != expected {
+                                    sig_errors.push(format!(
+                                        "signature.keyId ({kid}) does not match sha256 of signature.publicKey ({expected})"
+                                    ));
+                                }
+                            }
+                        }
+                        None => sig_errors.push(format!("signature.keyId is not `sha256:<64 hex>` or 64 hex: {kid:?}")),
+                    }
+                }
+
+                // 4) the optional message field, when present, must be the exact
+                // domain-separated message for signature.proofHash.
+                if let Some(msg_hex) = &d.message {
+                    if let Ok(expected_msg) = signature_message(&d.proof_hash) {
+                        if !msg_hex.eq_ignore_ascii_case(&hex_encode(&expected_msg)) {
+                            sig_errors.push(
+                                "signature.message does not equal the domain-separated message for signature.proofHash"
+                                    .to_string(),
+                            );
+                        }
+                    }
+                }
+
+                // 5) real Ed25519 verification (strict) with the EXPLICIT public key.
+                if let (Some(ek), Some(sig_arr)) = (explicit_key, sig_arr) {
+                    if is_sha256_hex(&d.proof_hash) {
+                        match VerifyingKey::from_bytes(&ek) {
+                            Ok(vk) => {
+                                let msg = signature_message(&d.proof_hash).expect("validated proofHash");
+                                let sg = Signature::from_bytes(&sig_arr);
+                                if vk.verify_strict(&msg, &sg).is_err() {
+                                    sig_errors.push(format!(
+                                        "ed25519 signature verification failed against the explicitly supplied public key (keyId {})",
+                                        ed25519_key_id(&ek)
+                                    ));
+                                }
+                            }
+                            Err(_) => sig_errors.push(
+                                "the explicitly supplied public key is not a valid Ed25519 verification key".to_string(),
+                            ),
+                        }
+                    }
+                }
+            }
+
+            if !self_errors.is_empty() {
+                sig_errors.push("proof self-integrity failed; the signature is not accepted for an invalid proof".to_string());
+            }
+            let valid = self_errors.is_empty() && sig_errors.is_empty();
+            let signature_verified = valid;
+            let mut all_errors = self_errors;
+            all_errors.extend(sig_errors.iter().map(|e| format!("signature: {e}")));
+
+            let report = json!({
+                "valid": valid,
+                "errors": all_errors,
+                "proofHash": stored_hash,
+                "computedProofHash": computed_hash,
+                "hashMatches": hash_matches,
+                "signature": {
+                    "present": true,
+                    "verified": signature_verified,
+                    "algorithm": ED25519_ALGORITHM,
+                    "keyId": key_id,
+                    "publicKey": public_key_hex,
+                    "proofHash": sig_proof_hash,
+                    "matchesProofHash": matches_proof_hash,
+                    "publicKeyMatches": public_key_matches,
+                    "errors": sig_errors,
+                    "note": SIGNATURE_BLOCK_NOTE,
+                },
+                "note": SIGNED_VERIFY_NOTE,
+            });
+
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report).context("serialize verify report")?);
+            } else if valid {
+                println!("Proof OK - {}", file.display());
+                if let Some(h) = report["proofHash"].as_str() {
+                    println!("  proofHash: {h}");
+                }
+                println!(
+                    "  signature: verified (ed25519, keyId {})",
+                    report["signature"]["keyId"].as_str().unwrap_or("unknown")
+                );
+                println!("  {SIGNED_VERIFY_NOTE}");
+            } else {
+                println!("Proof INVALID - {}", file.display());
+                if let Some(errs) = report["errors"].as_array() {
+                    for err in errs {
+                        println!("  - {}", err.as_str().unwrap_or("(non-string error)"));
+                    }
+                }
+                println!(
+                    "  signature: not verified (ed25519, keyId {})",
+                    report["signature"]["keyId"].as_str().unwrap_or("unknown")
+                );
+                println!("  {SIGNED_VERIFY_NOTE}");
+            }
+            Ok(if valid { 0 } else { 1 })
+        }
+    }
 }

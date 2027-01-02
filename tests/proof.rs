@@ -1356,3 +1356,821 @@ fn prompt_and_approval_hashes_are_recorded_metadata_not_signatures() {
         assert_exit(&v, 0, name);
     }
 }
+
+// ===========================================================================
+// Optional Ed25519 signatures (G-03 first slice): keygen / sign / verify
+// ===========================================================================
+
+fn hex_of(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for b in bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+fn hex_bytes(s: &str) -> Vec<u8> {
+    assert!(s.len() % 2 == 0, "hex length");
+    let raw = s.as_bytes();
+    (0..raw.len() / 2)
+        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).expect("hex digits"))
+        .collect()
+}
+
+fn verify_signed_json(repo: &Path, proof: &str, sig: &str, public_key: &str) -> Output {
+    atlas(
+        repo,
+        &[
+            "proof",
+            "verify",
+            proof,
+            "--signature",
+            sig,
+            "--public-key",
+            public_key,
+            "--json",
+        ],
+    )
+}
+
+// ---------------------------------------------------------------------------
+// 14. keygen -> sign -> verify roundtrip (real Ed25519, explicit public key)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn ed25519_keygen_sign_verify_roundtrip() {
+    let (repo, _scripts) = passed_fixture("sign-run");
+    let proof_file = repo.path().join("signed-proof.json");
+    let made = atlas(
+        repo.path(),
+        &["proof", ".", "--run", "sign-run", "--json", "--out", "signed-proof.json"],
+    );
+    assert_exit(&made, 0, "make proof");
+    let proof = read_json(&proof_file);
+    let proof_hash = proof["proofHash"].as_str().unwrap().to_string();
+    let proof_bytes = fs::read(&proof_file).unwrap();
+    let atlas_before = snapshot_tree(&repo.path().join(".autoatlas"));
+
+    // --- keygen: private JSON + public JSON + JSON summary (never the private seed) ---
+    let kg = atlas(
+        repo.path(),
+        &[
+            "proof",
+            "keygen",
+            "--out",
+            "keys/alice.json",
+            "--public-out",
+            "keys/alice.pub.json",
+            "--json",
+        ],
+    );
+    assert_exit(&kg, 0, "keygen");
+    let kgj = parse_json(&kg);
+    assert_eq!(kgj["generated"], true);
+    assert_eq!(kgj["algorithm"], "ed25519");
+    let pub_hex = kgj["publicKey"].as_str().unwrap().to_string();
+    assert_eq!(pub_hex.len(), 64, "ed25519 public key is 32 bytes / 64 hex");
+    assert!(pub_hex.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+    let pub_bytes: [u8; 32] = hex_bytes(&pub_hex).try_into().unwrap();
+    let key_id = kgj["keyId"].as_str().unwrap().to_string();
+    assert_eq!(key_id, format!("sha256:{}", sha256_hex(&pub_bytes)));
+    assert_eq!(kgj["privateKeyFile"], "keys/alice.json");
+    assert_eq!(kgj["publicKeyFile"], "keys/alice.pub.json");
+    assert_eq!(kgj["privateKeyPrinted"], false);
+    assert!(kgj["note"].as_str().unwrap().contains("never printed"));
+
+    let priv_doc = read_json(&repo.path().join("keys/alice.json"));
+    let pub_doc = read_json(&repo.path().join("keys/alice.pub.json"));
+    assert_eq!(priv_doc["schema"], "autoatlas.ed25519_private_key");
+    assert_eq!(priv_doc["schemaVersion"], "1");
+    assert_eq!(priv_doc["algorithm"], "ed25519");
+    assert_eq!(priv_doc["publicKey"], pub_hex);
+    assert_eq!(priv_doc["keyId"], key_id);
+    let seed_hex = priv_doc["privateKey"].as_str().unwrap().to_string();
+    assert_eq!(seed_hex.len(), 64, "ed25519 seed is 32 bytes / 64 hex");
+    assert!(seed_hex.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+    assert_ne!(seed_hex, pub_hex);
+    assert_eq!(pub_doc["schema"], "autoatlas.ed25519_public_key");
+    assert_eq!(pub_doc["schemaVersion"], "1");
+    assert_eq!(pub_doc["algorithm"], "ed25519");
+    assert_eq!(pub_doc["publicKey"], pub_hex);
+    assert_eq!(pub_doc["keyId"], key_id);
+    // keygen --json / human output must never leak the private seed
+    assert!(!stdout(&kg).contains(&seed_hex), "keygen --json must never print the private key");
+    assert!(!stderr(&kg).contains(&seed_hex), "keygen stderr must never print the private key");
+
+    // independent Ed25519 check: the seed derives exactly the published public key
+    let seed_arr: [u8; 32] = hex_bytes(&seed_hex).try_into().unwrap();
+    let signing = ed25519_dalek::SigningKey::from_bytes(&seed_arr);
+    assert_eq!(hex_of(&signing.verifying_key().to_bytes()), pub_hex);
+
+    // --- sign: default output is <proof>.sig.json; --json prints exactly that file ---
+    let signed = atlas(
+        repo.path(),
+        &["proof", "sign", "signed-proof.json", "--key", "keys/alice.json", "--json"],
+    );
+    assert_exit(&signed, 0, "sign");
+    let sig_file = repo.path().join("signed-proof.json.sig.json");
+    assert!(sig_file.exists(), "default signature output must be <proof>.sig.json");
+    assert_eq!(fs::read(&sig_file).unwrap(), signed.stdout, "sign --json stdout == signature file bytes");
+    let sig = read_json(&sig_file);
+    assert_eq!(sig["schema"], "autoatlas.change_proof_signature");
+    assert_eq!(sig["schemaVersion"], "1");
+    assert_eq!(sig["algorithm"], "ed25519");
+    assert_eq!(sig["proofHash"], proof_hash);
+    assert_eq!(sig["publicKey"], pub_hex);
+    assert_eq!(sig["keyId"], key_id);
+    let sig_hex = sig["signature"].as_str().unwrap().to_string();
+    assert_eq!(sig_hex.len(), 128, "ed25519 signature is 64 bytes / 128 hex");
+    assert!(sig_hex.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+    assert!(sig["note"].as_str().unwrap().contains("does not prove identity"));
+
+    // signed message = domain || raw 32 bytes of proofHash (domain separated, not ASCII hex)
+    let expected_msg: Vec<u8> = [autoatlas::proof::SIGNATURE_DOMAIN, &hex_bytes(&proof_hash)].concat();
+    assert_eq!(expected_msg.len(), 36 + 32);
+    assert_eq!(&expected_msg[..35], b"autoatlas.change_proof.signature.v1");
+    assert_eq!(expected_msg[35], 0u8, "domain ends with a NUL separator");
+    assert_eq!(sig["message"], hex_of(&expected_msg), "message field must be the exact signed bytes");
+    assert_eq!(autoatlas::proof::signature_message(&proof_hash).unwrap(), expected_msg);
+
+    // independent Ed25519 verification (dalek verify_strict, not our verify codepath)
+    let vk = ed25519_dalek::VerifyingKey::from_bytes(&pub_bytes).unwrap();
+    let sg = ed25519_dalek::Signature::from_bytes(&hex_bytes(&sig_hex).try_into().unwrap());
+    vk.verify_strict(&expected_msg, &sg).expect("signature verifies independently");
+    // domain separation matters: same signature must NOT verify for a changed domain byte or
+    // for the hex-ASCII proofHash without the domain prefix.
+    let mut wrong_domain = expected_msg.clone();
+    wrong_domain[35] = b'X';
+    assert!(vk.verify_strict(&wrong_domain, &sg).is_err());
+    assert!(vk.verify_strict(proof_hash.as_bytes(), &sg).is_err());
+    let mut wrong_hash = expected_msg.clone();
+    wrong_hash[36] ^= 0x01;
+    assert!(vk.verify_strict(&wrong_hash, &sg).is_err());
+
+    // signing must not modify the proof file or .autoatlas artifacts
+    assert_eq!(fs::read(&proof_file).unwrap(), proof_bytes, "signing must not modify the proof file");
+    assert_eq!(snapshot_tree(&repo.path().join(".autoatlas")), atlas_before);
+
+    // signing is deterministic (Ed25519): explicit --out (with parent dirs) yields identical bytes
+    let signed2 = atlas(
+        repo.path(),
+        &[
+            "proof",
+            "sign",
+            "signed-proof.json",
+            "--key",
+            "keys/alice.json",
+            "--out",
+            "nested/dir/copy.sig.json",
+            "--json",
+        ],
+    );
+    assert_exit(&signed2, 0, "sign again to explicit --out");
+    assert_eq!(
+        fs::read(repo.path().join("nested/dir/copy.sig.json")).unwrap(),
+        fs::read(&sig_file).unwrap(),
+        "Ed25519 is deterministic: re-signing the same proof with the same key gives identical bytes"
+    );
+    assert_eq!(signed2.stdout, signed.stdout);
+
+    // signing must refuse to overwrite the proof file itself (--out == proof) and leave it intact
+    let overwrite = atlas(
+        repo.path(),
+        &["proof", "sign", "signed-proof.json", "--key", "keys/alice.json", "--out", "signed-proof.json"],
+    );
+    assert_exit(&overwrite, 2, "sign --out <proof> must be refused");
+    assert_eq!(fs::read(&proof_file).unwrap(), proof_bytes, "proof file must stay untouched");
+
+    // --- verify with explicit public-key JSON file ---
+    let v = verify_signed_json(repo.path(), "signed-proof.json", "signed-proof.json.sig.json", "keys/alice.pub.json");
+    assert_exit(&v, 0, "verify signed proof (pub json)");
+    let r = parse_json(&v);
+    assert_eq!(r["valid"], true);
+    assert_eq!(r["errors"], json!([]));
+    assert_eq!(r["hashMatches"], true);
+    assert_eq!(r["proofHash"], proof_hash);
+    assert_eq!(r["computedProofHash"], proof_hash);
+    assert_eq!(r["signature"]["present"], true);
+    assert_eq!(r["signature"]["verified"], true);
+    assert_eq!(r["signature"]["algorithm"], "ed25519");
+    assert_eq!(r["signature"]["keyId"], key_id);
+    assert_eq!(r["signature"]["publicKey"], pub_hex);
+    assert_eq!(r["signature"]["proofHash"], proof_hash);
+    assert_eq!(r["signature"]["matchesProofHash"], true);
+    assert_eq!(r["signature"]["publicKeyMatches"], true);
+    assert_eq!(r["signature"]["errors"], json!([]));
+    let note = r["note"].as_str().unwrap();
+    assert!(note.contains("EXPLICITLY SUPPLIED public key"), "note: {note}");
+    assert!(note.contains("does NOT prove the signer's identity"), "note: {note}");
+    assert!(note.contains("does not re-verify the run"), "note: {note}");
+
+    // verify with the 64-hex public key passed directly (no file)
+    let v_hex = verify_signed_json(repo.path(), "signed-proof.json", "signed-proof.json.sig.json", &pub_hex);
+    assert_exit(&v_hex, 0, "verify signed proof (64hex)");
+    let rh = parse_json(&v_hex);
+    assert_eq!(rh["valid"], true);
+    assert_eq!(rh["signature"]["verified"], true);
+    assert_eq!(rh["signature"]["keyId"], key_id);
+    assert_eq!(rh["signature"]["publicKey"], pub_hex);
+
+    // human output is explicit about what was verified
+    let vh = atlas(
+        repo.path(),
+        &[
+            "proof",
+            "verify",
+            "signed-proof.json",
+            "--signature",
+            "signed-proof.json.sig.json",
+            "--public-key",
+            "keys/alice.pub.json",
+        ],
+    );
+    assert_exit(&vh, 0, "verify signed proof (human)");
+    let htext = stdout(&vh);
+    assert!(htext.contains("Proof OK"), "{htext}");
+    assert!(htext.contains("signature: verified (ed25519, keyId sha256:"), "{htext}");
+    assert!(htext.contains("does NOT prove the signer's identity"), "{htext}");
+}
+
+// ---------------------------------------------------------------------------
+// 15. keygen: refuses to overwrite, default public path, fresh randomness
+// ---------------------------------------------------------------------------
+
+#[test]
+fn keygen_refuses_overwrite_and_defaults_public_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+
+    // default public path: strip trailing ".json" and append ".pub.json"
+    let kg = atlas(root, &["proof", "keygen", "--out", "k/bob.json", "--json"]);
+    assert_exit(&kg, 0, "keygen default public-out");
+    let kgj = parse_json(&kg);
+    assert_eq!(kgj["publicKeyFile"], "k/bob.pub.json");
+    assert_eq!(kgj["privateKeyFile"], "k/bob.json");
+    assert!(root.join("k/bob.json").is_file());
+    assert!(root.join("k/bob.pub.json").is_file());
+    let before_priv = fs::read(root.join("k/bob.json")).unwrap();
+    let before_pub = fs::read(root.join("k/bob.pub.json")).unwrap();
+
+    // refusing to overwrite the existing private key: exit 2, clear message, files unchanged
+    let again = atlas(root, &["proof", "keygen", "--out", "k/bob.json", "--json"]);
+    assert_exit(&again, 2, "keygen must refuse to overwrite the private key");
+    assert!(again.stdout.is_empty());
+    assert!(stderr(&again).contains("refusing to overwrite"), "stderr: {}", stderr(&again));
+    assert_eq!(fs::read(root.join("k/bob.json")).unwrap(), before_priv, "existing private key untouched");
+    assert_eq!(fs::read(root.join("k/bob.pub.json")).unwrap(), before_pub);
+
+    // refusing to overwrite an existing public key (private target is new): no partial write
+    let again2 = atlas(
+        root,
+        &["proof", "keygen", "--out", "k/carol.json", "--public-out", "k/bob.pub.json", "--json"],
+    );
+    assert_exit(&again2, 2, "keygen must refuse to overwrite the public key");
+    assert!(stderr(&again2).contains("refusing to overwrite"), "stderr: {}", stderr(&again2));
+    assert!(!root.join("k/carol.json").exists(), "no partial private key on refusal");
+    assert_eq!(fs::read(root.join("k/bob.pub.json")).unwrap(), before_pub);
+
+    // --force overwrites both files with fresh key material
+    let forced = atlas(root, &["proof", "keygen", "--out", "k/bob.json", "--force", "--json"]);
+    assert_exit(&forced, 0, "keygen --force");
+    let forcedj = parse_json(&forced);
+    assert_ne!(forcedj["publicKey"], kgj["publicKey"], "new key material generated");
+    assert_eq!(read_json(&root.join("k/bob.json"))["publicKey"], forcedj["publicKey"]);
+    assert_eq!(read_json(&root.join("k/bob.pub.json"))["publicKey"], forcedj["publicKey"]);
+
+    // two runs -> distinct keys (OS RNG, not deterministic)
+    let k1 = atlas(root, &["proof", "keygen", "--out", "k/r1.json", "--json"]);
+    let k2 = atlas(root, &["proof", "keygen", "--out", "k/r2.json", "--json"]);
+    assert_exit(&k1, 0, "keygen r1");
+    assert_exit(&k2, 0, "keygen r2");
+    let j1 = parse_json(&k1);
+    let j2 = parse_json(&k2);
+    assert_ne!(j1["publicKey"], j2["publicKey"]);
+    assert_ne!(
+        read_json(&root.join("k/r1.json"))["privateKey"],
+        read_json(&root.join("k/r2.json"))["privateKey"]
+    );
+
+    // human keygen output also never prints the private seed
+    let h = atlas(root, &["proof", "keygen", "--out", "k/human.json"]);
+    assert_exit(&h, 0, "keygen human");
+    let seed = read_json(&root.join("k/human.json"))["privateKey"].as_str().unwrap().to_string();
+    assert!(!stdout(&h).contains(&seed), "human keygen output must never print the private key");
+    assert!(stdout(&h).contains("keyId: sha256:"), "{}", stdout(&h));
+    assert!(stdout(&h).contains("never printed"), "{}", stdout(&h));
+}
+
+// ---------------------------------------------------------------------------
+// 16. sign refuses invalid proofs / bad keys (exit 1) and unreadable inputs (exit 2)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn sign_rejects_invalid_proof_and_bad_keys_without_writing_signature() {
+    let (repo, _scripts) = passed_fixture("sign-bad");
+    let proof_file = repo.path().join("bad-sign-proof.json");
+    let made = atlas(
+        repo.path(),
+        &["proof", ".", "--run", "sign-bad", "--json", "--out", "bad-sign-proof.json"],
+    );
+    assert_exit(&made, 0, "make proof");
+    let kg = atlas(repo.path(), &["proof", "keygen", "--out", "keys/k.json", "--json"]);
+    assert_exit(&kg, 0, "keygen");
+    let good_key = read_json(&repo.path().join("keys/k.json"));
+    let sig_default = repo.path().join("bad-sign-proof.json.sig.json");
+    assert!(!sig_default.exists());
+
+    // 1) tampered proof -> exit 1, refuses to sign, no signature written
+    let mut tampered = read_json(&proof_file);
+    tampered["outcome"]["verdict"] = json!("BLOCKED");
+    write_file(repo.path(), "tampered-proof.json", &serde_json::to_string_pretty(&tampered).unwrap());
+    let out = atlas(
+        repo.path(),
+        &["proof", "sign", "tampered-proof.json", "--key", "keys/k.json", "--json"],
+    );
+    assert_exit(&out, 1, "sign must refuse an invalid proof");
+    let rj = parse_json(&out);
+    assert_eq!(rj["signed"], false);
+    assert!(
+        rj["errors"].as_array().unwrap().iter().any(|e| e.as_str().unwrap().contains("proofHash mismatch")),
+        "report: {rj}"
+    );
+    assert!(
+        !repo.path().join("tampered-proof.json.sig.json").exists(),
+        "no signature may be written for an invalid proof"
+    );
+
+    // 2) malformed / invalid private key documents -> exit 1, no signature written
+    let mut cases: Vec<(&str, Value)> = Vec::new();
+    cases.push(("bad-hex", {
+        let mut k = good_key.clone();
+        k["privateKey"] = json!("zz-not-hex");
+        k
+    }));
+    cases.push(("wrong-schema", {
+        let mut k = good_key.clone();
+        k["schema"] = json!("something.else");
+        k
+    }));
+    cases.push(("wrong-alg", {
+        let mut k = good_key.clone();
+        k["algorithm"] = json!("rsa");
+        k
+    }));
+    cases.push(("pub-mismatch", {
+        let mut k = good_key.clone();
+        k["publicKey"] = json!("00".repeat(32));
+        k
+    }));
+    cases.push(("short-seed", {
+        let mut k = good_key.clone();
+        k["privateKey"] = json!("abcd");
+        k
+    }));
+    cases.push(("keyid-mismatch", {
+        let mut k = good_key.clone();
+        k["keyId"] = json!(format!("sha256:{}", "11".repeat(32)));
+        k
+    }));
+    cases.push(("missing-public", {
+        let mut k = good_key.clone();
+        k.as_object_mut().unwrap().remove("publicKey");
+        k
+    }));
+    for (name, key_doc) in &cases {
+        let rel = format!("keys/bad-{name}.json");
+        write_file(repo.path(), &rel, &serde_json::to_string_pretty(key_doc).unwrap());
+        let out = atlas(
+            repo.path(),
+            &["proof", "sign", "bad-sign-proof.json", "--key", &rel, "--json"],
+        );
+        assert_exit(&out, 1, &format!("sign with invalid key case {name}"));
+        let rj = parse_json(&out);
+        assert_eq!(rj["signed"], false, "{name}: {rj}");
+        assert!(!rj["errors"].as_array().unwrap().is_empty(), "{name}: {rj}");
+        assert!(
+            !repo.path().join("bad-sign-proof.json.sig.json").exists(),
+            "{name}: no signature written for an invalid key"
+        );
+    }
+    // invalid key JSON syntax
+    write_file(repo.path(), "keys/bad-json.json", "{ not json");
+    let out = atlas(
+        repo.path(),
+        &["proof", "sign", "bad-sign-proof.json", "--key", "keys/bad-json.json", "--json"],
+    );
+    assert_exit(&out, 1, "sign with unparsable key JSON");
+    assert_eq!(parse_json(&out)["signed"], false);
+
+    // 3) unreadable/missing files -> exit 2 (I/O error, reported on stderr, no partial stdout)
+    let out = atlas(
+        repo.path(),
+        &["proof", "sign", "bad-sign-proof.json", "--key", "keys/missing.json", "--json"],
+    );
+    assert_exit(&out, 2, "sign with missing key file");
+    assert!(out.stdout.is_empty());
+    let out = atlas(
+        repo.path(),
+        &["proof", "sign", "missing-proof.json", "--key", "keys/k.json", "--json"],
+    );
+    assert_exit(&out, 2, "sign with missing proof file");
+    assert!(out.stdout.is_empty());
+
+    // 4) human mode: clear stderr error on an invalid proof, exit 1, no stdout
+    let h = atlas(repo.path(), &["proof", "sign", "tampered-proof.json", "--key", "keys/k.json"]);
+    assert_exit(&h, 1, "sign human invalid proof");
+    assert!(
+        stderr(&h).contains("cannot sign") && stderr(&h).contains("proof self-integrity failed"),
+        "stderr: {}",
+        stderr(&h)
+    );
+    assert!(h.stdout.is_empty());
+
+    // 5) a good proof with the good key still signs fine after all the failures
+    let ok = atlas(
+        repo.path(),
+        &["proof", "sign", "bad-sign-proof.json", "--key", "keys/k.json", "--json"],
+    );
+    assert_exit(&ok, 0, "good proof + good key still signs");
+    assert!(sig_default.exists());
+}
+
+// ---------------------------------------------------------------------------
+// 17. signed verify rejects proof/signature tampering (hash + Ed25519)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn signed_verify_rejects_proof_and_signature_tampering() {
+    let (repo, _scripts) = passed_fixture("sig-tamper");
+    let made = atlas(
+        repo.path(),
+        &["proof", ".", "--run", "sig-tamper", "--json", "--out", "proof.json"],
+    );
+    assert_exit(&made, 0, "make proof");
+    let kg = atlas(repo.path(), &["proof", "keygen", "--out", "keys/a.json", "--json"]);
+    assert_exit(&kg, 0, "keygen");
+    let sign = atlas(repo.path(), &["proof", "sign", "proof.json", "--key", "keys/a.json", "--json"]);
+    assert_exit(&sign, 0, "sign");
+    let proof = read_json(&repo.path().join("proof.json"));
+    let sig = read_json(&repo.path().join("proof.json.sig.json"));
+    let proof_hash = proof["proofHash"].as_str().unwrap().to_string();
+    let key_id = sig["keyId"].as_str().unwrap().to_string();
+
+    // baseline passes and reports the signer key id
+    let base = verify_signed_json(repo.path(), "proof.json", "proof.json.sig.json", "keys/a.pub.json");
+    assert_exit(&base, 0, "signed baseline");
+    let br = parse_json(&base);
+    assert_eq!(br["valid"], true);
+    assert_eq!(br["signature"]["verified"], true);
+    assert_eq!(br["signature"]["keyId"], key_id);
+
+    // (a) tamper a proof value without touching proofHash: self-integrity fails, signature rejected
+    let mut t = proof.clone();
+    t["outcome"]["verdict"] = json!("PASS_WITH_ADVISORY");
+    write_file(repo.path(), "t-proof-value.json", &serde_json::to_string_pretty(&t).unwrap());
+    let out = verify_signed_json(repo.path(), "t-proof-value.json", "proof.json.sig.json", "keys/a.pub.json");
+    assert_exit(&out, 1, "tampered proof value");
+    let r = parse_json(&out);
+    assert_eq!(r["valid"], false);
+    assert_eq!(r["hashMatches"], false);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(
+        r["errors"].as_array().unwrap().iter().any(|e| e.as_str().unwrap().contains("proofHash mismatch")),
+        "{r}"
+    );
+    assert!(
+        r["signature"]["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.as_str().unwrap().contains("proof self-integrity failed")),
+        "an invalid proof must never report signature verified: {r}"
+    );
+
+    // (b) tamper a proof value AND recompute proofHash: the self hash is consistent again,
+    // but the old signature is bound to the old proofHash -> signature check fails (exit 1)
+    let mut t2 = proof.clone();
+    t2["changes"]["changedFiles"][0]["path"] = json!("src/a.js");
+    reseal(&mut t2);
+    let new_hash = t2["proofHash"].as_str().unwrap().to_string();
+    assert_ne!(new_hash, proof_hash);
+    write_file(repo.path(), "t-proof-resealed.json", &serde_json::to_string_pretty(&t2).unwrap());
+    let out = verify_signed_json(repo.path(), "t-proof-resealed.json", "proof.json.sig.json", "keys/a.pub.json");
+    assert_exit(&out, 1, "resealed tampered proof");
+    let r = parse_json(&out);
+    assert_eq!(r["valid"], false);
+    assert_eq!(r["hashMatches"], true, "self hash is consistent again");
+    assert_eq!(r["signature"]["verified"], false);
+    assert_eq!(r["signature"]["matchesProofHash"], false);
+    assert!(
+        r["errors"].as_array().unwrap().iter().any(|e| e.as_str().unwrap().contains("signature.proofHash")),
+        "{r}"
+    );
+
+    // (c) tamper signature.signature bytes -> real Ed25519 verification fails
+    let mut s1 = sig.clone();
+    let orig = sig["signature"].as_str().unwrap().to_string();
+    let last = if orig.ends_with('0') { '1' } else { '0' };
+    let flipped = format!("{}{}", &orig[..orig.len() - 1], last);
+    s1["signature"] = json!(flipped);
+    write_file(repo.path(), "t-sig-bytes.json", &serde_json::to_string_pretty(&s1).unwrap());
+    let out = verify_signed_json(repo.path(), "proof.json", "t-sig-bytes.json", "keys/a.pub.json");
+    assert_exit(&out, 1, "tampered signature bytes");
+    let r = parse_json(&out);
+    assert_eq!(r["valid"], false);
+    assert_eq!(r["hashMatches"], true);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(
+        r["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.as_str().unwrap().contains("ed25519 signature verification failed")),
+        "{r}"
+    );
+
+    // (d) tamper signature.proofHash -> binding fails
+    let mut s2 = sig.clone();
+    s2["proofHash"] = json!("22".repeat(32));
+    write_file(repo.path(), "t-sig-hash.json", &serde_json::to_string_pretty(&s2).unwrap());
+    let out = verify_signed_json(repo.path(), "proof.json", "t-sig-hash.json", "keys/a.pub.json");
+    assert_exit(&out, 1, "tampered signature.proofHash");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["verified"], false);
+    assert_eq!(r["signature"]["matchesProofHash"], false);
+
+    // (e) tamper signature.message -> not the domain-separated message for that proofHash
+    let mut s3 = sig.clone();
+    s3["message"] = json!("00".repeat(68));
+    write_file(repo.path(), "t-sig-message.json", &serde_json::to_string_pretty(&s3).unwrap());
+    let out = verify_signed_json(repo.path(), "proof.json", "t-sig-message.json", "keys/a.pub.json");
+    assert_exit(&out, 1, "tampered signature.message");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(
+        r["errors"].as_array().unwrap().iter().any(|e| e.as_str().unwrap().contains("signature.message")),
+        "{r}"
+    );
+
+    // (f) tamper signature.keyId -> does not match sha256 of the key bytes
+    let mut s4 = sig.clone();
+    s4["keyId"] = json!(format!("sha256:{}", "33".repeat(32)));
+    write_file(repo.path(), "t-sig-keyid.json", &serde_json::to_string_pretty(&s4).unwrap());
+    let out = verify_signed_json(repo.path(), "proof.json", "t-sig-keyid.json", "keys/a.pub.json");
+    assert_exit(&out, 1, "tampered signature.keyId");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(
+        r["errors"].as_array().unwrap().iter().any(|e| e.as_str().unwrap().contains("keyId")),
+        "{r}"
+    );
+
+    // (g) malformed signature JSON -> exit 1 with a signature error (no panic, no report-less exit)
+    write_file(repo.path(), "t-sig-badjson.json", "{ not json");
+    let out = verify_signed_json(repo.path(), "proof.json", "t-sig-badjson.json", "keys/a.pub.json");
+    assert_exit(&out, 1, "malformed signature JSON");
+    let r = parse_json(&out);
+    assert_eq!(r["valid"], false);
+    assert_eq!(r["hashMatches"], true, "the proof itself is still valid");
+    assert_eq!(r["signature"]["present"], true);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(
+        r["errors"].as_array().unwrap().iter().any(|e| e.as_str().unwrap().contains("signature JSON")),
+        "{r}"
+    );
+
+    // signed human failure output is explicit and exits 1
+    let h = atlas(
+        repo.path(),
+        &[
+            "proof",
+            "verify",
+            "proof.json",
+            "--signature",
+            "t-sig-badjson.json",
+            "--public-key",
+            "keys/a.pub.json",
+        ],
+    );
+    assert_exit(&h, 1, "tampered signature (human)");
+    let ht = stdout(&h);
+    assert!(ht.contains("Proof INVALID"), "{ht}");
+    assert!(ht.contains("signature: not verified (ed25519"), "{ht}");
+}
+
+// ---------------------------------------------------------------------------
+// 18. signed verify rejects wrong / tampered public keys (never trusts embedded key)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn signed_verify_rejects_wrong_or_tampered_public_keys() {
+    let (repo, _scripts) = passed_fixture("sig-keys");
+    let made = atlas(
+        repo.path(),
+        &["proof", ".", "--run", "sig-keys", "--json", "--out", "proof.json"],
+    );
+    assert_exit(&made, 0, "make proof");
+    let kga = atlas(repo.path(), &["proof", "keygen", "--out", "keys/a.json", "--json"]);
+    let kgb = atlas(repo.path(), &["proof", "keygen", "--out", "keys/b.json", "--json"]);
+    assert_exit(&kga, 0, "keygen a");
+    assert_exit(&kgb, 0, "keygen b");
+    let a_pub = parse_json(&kga)["publicKey"].as_str().unwrap().to_string();
+    let a_kid = parse_json(&kga)["keyId"].as_str().unwrap().to_string();
+    let b_pub = parse_json(&kgb)["publicKey"].as_str().unwrap().to_string();
+    let b_kid = parse_json(&kgb)["keyId"].as_str().unwrap().to_string();
+    let sign = atlas(repo.path(), &["proof", "sign", "proof.json", "--key", "keys/a.json", "--json"]);
+    assert_exit(&sign, 0, "sign with a");
+    let sig = read_json(&repo.path().join("proof.json.sig.json"));
+
+    // wrong public key file -> exit 1 (crypto fails against the explicit key; embedded key not trusted)
+    let out = verify_signed_json(repo.path(), "proof.json", "proof.json.sig.json", "keys/b.pub.json");
+    assert_exit(&out, 1, "wrong public key file");
+    let r = parse_json(&out);
+    assert_eq!(r["valid"], false);
+    assert_eq!(r["hashMatches"], true, "the proof itself is still self-consistent");
+    assert_eq!(r["signature"]["verified"], false);
+    assert_eq!(r["signature"]["keyId"], b_kid, "the signature block reports the EXPLICIT key's id");
+    assert_eq!(r["signature"]["publicKey"], b_pub);
+    assert_eq!(r["signature"]["publicKeyMatches"], false);
+    assert!(
+        r["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.as_str().unwrap().contains("does not match the explicitly supplied public key")),
+        "{r}"
+    );
+
+    // wrong public key passed as raw 64 hex -> exit 1 too
+    let out = verify_signed_json(repo.path(), "proof.json", "proof.json.sig.json", &b_pub);
+    assert_exit(&out, 1, "wrong public key hex");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["verified"], false);
+    assert_eq!(r["signature"]["keyId"], b_kid);
+
+    // a signature file rewritten to carry B's publicKey/keyId must not pass with A's explicit key
+    let mut s = sig.clone();
+    s["publicKey"] = json!(b_pub);
+    s["keyId"] = json!(b_kid);
+    write_file(repo.path(), "t-sig-otherkey.json", &serde_json::to_string_pretty(&s).unwrap());
+    let out = verify_signed_json(repo.path(), "proof.json", "t-sig-otherkey.json", "keys/a.pub.json");
+    assert_exit(&out, 1, "signature claims another publicKey");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["verified"], false);
+    assert_eq!(r["signature"]["publicKeyMatches"], false);
+    // ... and also fails when verified with B's explicit key (the signature bytes are A's)
+    let out = verify_signed_json(repo.path(), "proof.json", "t-sig-otherkey.json", "keys/b.pub.json");
+    assert_exit(&out, 1, "signature claims B but the signature bytes are from A");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["publicKeyMatches"], true);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(
+        r["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.as_str().unwrap().contains("ed25519 signature verification failed")),
+        "{r}"
+    );
+
+    // tampered public-key JSON: its keyId does not match its own publicKey -> exit 1, never accepted
+    let mut bad_pub_doc = read_json(&repo.path().join("keys/a.pub.json"));
+    bad_pub_doc["keyId"] = json!(b_kid);
+    write_file(repo.path(), "keys/tampered.pub.json", &serde_json::to_string_pretty(&bad_pub_doc).unwrap());
+    let out = verify_signed_json(repo.path(), "proof.json", "proof.json.sig.json", "keys/tampered.pub.json");
+    assert_exit(&out, 1, "tampered public-key JSON keyId");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(
+        r["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.as_str().unwrap().contains("public key") || e.as_str().unwrap().contains("keyId")),
+        "{r}"
+    );
+
+    // a private key file must not be accepted as --public-key (never silently use its public half)
+    let out = verify_signed_json(repo.path(), "proof.json", "proof.json.sig.json", "keys/a.json");
+    assert_exit(&out, 1, "private key file passed as --public-key");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(
+        r["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.as_str().unwrap().contains("private key file")),
+        "{r}"
+    );
+
+    // not-a-valid-public-key bytes -> exit 1, no panic; never verified
+    let out = verify_signed_json(repo.path(), "proof.json", "proof.json.sig.json", &"ff".repeat(32));
+    assert_exit(&out, 1, "invalid public key hex bytes");
+    let r = parse_json(&out);
+    assert_eq!(r["signature"]["verified"], false);
+    assert!(!r["signature"]["errors"].as_array().unwrap().is_empty(), "{r}");
+
+    // the original combination still passes
+    let ok = verify_signed_json(repo.path(), "proof.json", "proof.json.sig.json", "keys/a.pub.json");
+    assert_exit(&ok, 0, "original key still verifies");
+    let r = parse_json(&ok);
+    assert_eq!(r["valid"], true);
+    assert_eq!(r["signature"]["verified"], true);
+    assert_eq!(r["signature"]["keyId"], a_kid);
+    assert_eq!(r["signature"]["publicKey"], a_pub);
+}
+
+// ---------------------------------------------------------------------------
+// 19. signature flags usage; unsigned verify stays backward compatible
+// ---------------------------------------------------------------------------
+
+#[test]
+fn verify_signature_flags_usage_and_unsigned_backward_compat() {
+    let (repo, _scripts) = passed_fixture("compat-run");
+    let made = atlas(
+        repo.path(),
+        &["proof", ".", "--run", "compat-run", "--json", "--out", "proof.json"],
+    );
+    assert_exit(&made, 0, "make proof");
+    let kg = atlas(repo.path(), &["proof", "keygen", "--out", "keys/k.json", "--json"]);
+    assert_exit(&kg, 0, "keygen");
+
+    // --signature without --public-key -> usage error exit 2 (never uses the embedded key)
+    let out = atlas(repo.path(), &["proof", "verify", "proof.json", "--signature", "proof.json.sig.json"]);
+    assert_eq!(out.status.code(), Some(2), "signature without public-key must be a usage error");
+    assert!(stderr(&out).contains("--public-key"), "stderr: {}", stderr(&out));
+    assert!(out.stdout.is_empty());
+    // --public-key without --signature -> usage error exit 2
+    let out = atlas(repo.path(), &["proof", "verify", "proof.json", "--public-key", "keys/k.pub.json"]);
+    assert_eq!(out.status.code(), Some(2), "public-key without signature must be a usage error");
+    assert!(stderr(&out).contains("--signature"), "stderr: {}", stderr(&out));
+    assert!(out.stdout.is_empty());
+
+    // unsigned verify JSON report is the OLD self-integrity report: same keys, same note, no signature block
+    let plain = atlas(repo.path(), &["proof", "verify", "proof.json", "--json"]);
+    assert_exit(&plain, 0, "unsigned verify still valid");
+    let r = parse_json(&plain);
+    assert_eq!(r["valid"], true);
+    assert_eq!(r["errors"], json!([]));
+    assert_eq!(r["hashMatches"], true);
+    assert!(r.get("signature").is_none(), "unsigned report must not gain a signature block");
+    assert_eq!(r["note"], autoatlas::proof::VERIFY_NOTE, "unsigned note unchanged");
+    let keys: Vec<&str> = r.as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        ["computedProofHash", "errors", "hashMatches", "note", "proofHash", "valid"],
+        "unsigned report fields unchanged"
+    );
+    // unsigned human output unchanged (no signature line)
+    let ph = atlas(repo.path(), &["proof", "verify", "proof.json"]);
+    assert_exit(&ph, 0, "unsigned verify human");
+    let ht = stdout(&ph);
+    assert!(ht.starts_with("Proof OK - "), "{ht}");
+    assert!(!ht.contains("signature:"), "unsigned human output must not mention a verified signature: {ht}");
+
+    // a signed proof is NOT treated as signed without the flags: only self-integrity is checked
+    let signed = atlas(repo.path(), &["proof", "sign", "proof.json", "--key", "keys/k.json", "--json"]);
+    assert_exit(&signed, 0, "sign");
+    let unsigned_after_sign = atlas(repo.path(), &["proof", "verify", "proof.json", "--json"]);
+    assert_exit(&unsigned_after_sign, 0, "unsigned verify ignores the sidecar signature");
+    assert!(parse_json(&unsigned_after_sign).get("signature").is_none());
+
+    // tampered proof without signature flags still exits 1 (old behavior)
+    let mut t = read_json(&repo.path().join("proof.json"));
+    t["changes"]["changedFiles"][0]["path"] = json!("src/a.js");
+    write_file(repo.path(), "tampered.json", &serde_json::to_string_pretty(&t).unwrap());
+    let tv = atlas(repo.path(), &["proof", "verify", "tampered.json", "--json"]);
+    assert_exit(&tv, 1, "unsigned tampered verify still exits 1");
+    assert_eq!(parse_json(&tv)["valid"], false);
+
+    // missing signature / public-key files in signed mode -> exit 2 (unreadable), no stdout report
+    let out = atlas(
+        repo.path(),
+        &["proof", "verify", "proof.json", "--signature", "missing.sig.json", "--public-key", "keys/k.pub.json", "--json"],
+    );
+    assert_exit(&out, 2, "missing signature file");
+    assert!(out.stdout.is_empty());
+    assert!(stderr(&out).contains("read signature file"), "stderr: {}", stderr(&out));
+    let out = atlas(
+        repo.path(),
+        &["proof", "verify", "proof.json", "--signature", "proof.json.sig.json", "--public-key", "keys/missing.pub.json", "--json"],
+    );
+    assert_exit(&out, 2, "missing public-key file");
+    assert!(out.stdout.is_empty());
+    assert!(stderr(&out).contains("read public key file"), "stderr: {}", stderr(&out));
+
+    // help lists the new options of all three subcommands
+    let hk = stdout(&atlas(repo.path(), &["proof", "keygen", "--help"]));
+    for needle in ["--out", "--public-out", "--force", "--json"] {
+        assert!(hk.contains(needle), "keygen help missing {needle}: {hk}");
+    }
+    let hs = stdout(&atlas(repo.path(), &["proof", "sign", "--help"]));
+    for needle in ["--key", "--out", "--json", "<PROOF_JSON>"] {
+        assert!(hs.contains(needle), "sign help missing {needle}: {hs}");
+    }
+    let hv = stdout(&atlas(repo.path(), &["proof", "verify", "--help"]));
+    for needle in ["--signature", "--public-key", "--json"] {
+        assert!(hv.contains(needle), "verify help missing {needle}: {hv}");
+    }
+}

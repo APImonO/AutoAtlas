@@ -2,13 +2,14 @@
 
 # AutoAtlas Change Proof (`atlas proof`) — MVP
 
-> Scope: **Change Proof MVP** (`src/proof.rs`, `atlas proof` / `atlas proof verify`, `tests/proof.rs`, this document).
+> Scope: **Change Proof MVP + optional Ed25519 signatures** (`src/proof.rs`, `atlas proof` / `atlas proof verify`, `atlas proof keygen|sign`, `tests/proof.rs`, this document).
 > It assembles the facts that one `atlas rewrite` has **already recorded** into a standalone, reviewable, deterministic Change Proof file, then checks the file's own integrity with `atlas proof verify`.
 > This document describes the actual output of `autoatlas.change_proof` schema v1; capabilities that are not implemented are listed explicitly as limitations.
 >
-> **Read this sentence first**: `verify` only proves that "this JSON file was not accidentally altered after it was generated" (self-integrity / tamper-evident).
-> It is **not** a cryptographic signature, **not** proof of origin or identity, **not** re-verification, and it **does not prove** that the recorded facts are true.
-> Generating a proof runs no agent, executes no command, does not re-analyze/re-assess source code, and modifies no artifacts.
+> **Read this sentence first**: without signature flags, `verify` only proves that "this JSON file was not accidentally altered after it was generated" (self-integrity / tamper-evident).
+> With `--signature` and `--public-key`, it additionally verifies an optional Ed25519 signature against the **public key explicitly supplied by the caller** (§9):
+> that proves "the holder of the matching private key signed this proof's `proofHash`", but it is **not** proof of identity, time or origin, **not** re-verification, and it **does not prove** that the recorded facts are true.
+> Generating/signing a proof runs no agent, executes no command, does not re-analyze/re-assess source code, and modifies no artifacts (`keygen` / `sign` only write their own output files).
 
 Related: [`docs/EVIDENCE_CHAIN.md`](../EVIDENCE_CHAIN.md) (Chinese; evidence chain and `EvidenceSnapshot`),
 [`docs/AUTO_REWRITE.md`](../AUTO_REWRITE.md) (Chinese; `run.json` and before/after snapshots), [`src/proof.rs`](../../src/proof.rs),
@@ -26,9 +27,10 @@ and the adjacent prompt / applied records (hashing sha256/bytes only), and outpu
 - `changes` holds the changes, scope, budget and attempts actually recorded by the run (including real before/after `EvidenceSnapshot` summaries; missing ones are written as `null`);
 - `validation` holds the real `command_check` events (only those actually executed) and all `gaps` (evidence gaps + gaps found by proof itself);
 - `proofHash = sha256(canonical-json(body without proofHash))`; `atlas proof verify` recomputes it and checks structure/internal consistency;
+- optional Ed25519 signatures (`atlas proof keygen` / `sign` / `verify --signature --public-key`, §9): they cover `proofHash` only and are verified with an explicit public key;
 - nothing was run, and no unrecorded field was invented.
 
-It is not: a new verifier, a new verdict source, a signing tool, a certificate authority, a patch/source store, or an independent source of truth.
+It is not: a new verifier, a new verdict source, a certificate authority, a patch/source store, or an independent source of truth. A signature is only an optional signature over `proofHash`; it is not proof of identity, time or truth.
 
 ---
 
@@ -74,7 +76,9 @@ atlas proof verify <FILE> [--json]
 ```
 
 - Read the file → parse JSON (tolerates a UTF-8 BOM) → recompute `proofHash` → check schema / required fields / internal consistency → print the conclusion.
-- **Read-only**: it touches nothing but that file; it does not look at the repository, does not re-run anything, and does not read artifacts.
+- **Read-only**: it touches nothing but that file (plus explicitly supplied signature/public-key files); it does not look at the repository, does not re-run anything, and does not read artifacts.
+
+> Optional signature: `atlas proof verify <PROOF.json> --signature <sig.json> --public-key <pub.json|64hex> [--json]` — first perform the self-check above, then verify the Ed25519 signature with the **explicitly supplied public key** (§9). The two signature flags must be given together; either one alone is a usage error (**exit 2**). Without signature flags the output and exit codes are exactly unchanged (the JSON report has **no** `signature` field).
 
 | Code | Condition |
 |---|---|
@@ -110,14 +114,14 @@ $ atlas proof . --run proof-pass --out change-proof.json
 AutoAtlas Change Proof - my-repo
   run: proof-pass (.autoatlas/runs/proof-pass)
   status: passed | mode: isolated
-  proofHash: d9b308cb…5396be
+  proofHash: 39a9ee9d…920578
   ...
   verified: true (recorded_pass)
   reason: recorded pass: run.status=passed; finalVerdict=PASS; policyViolations=0; outOfScopeFiles=0; budget.exceeded=false
   ...
 $ atlas proof verify change-proof.json
 Proof OK - change-proof.json
-  proofHash: d9b308cb…5396be
+  proofHash: 39a9ee9d…920578
   self-integrity only: verify checks …
 $ echo $?
 0
@@ -177,8 +181,8 @@ proofHash = hex( sha256( canonical_json(body).as_bytes() ) )
 
 - It does not verify that any hash still matches files on disk or the repository (`verify` only has the proof file; it does not access the repository);
 - it does not re-run the agent / commands / assessment; it does not prove the facts behind `verified` are true; it does not verify the origin or signature of prompt/approval;
-- it cannot stop someone who **rewrites the body and recomputes `proofHash`**: there is no key/signature, so anyone can recompute it (so `verify` is only tamper-evident, not tamper-proof).
-  The internal consistency checks only catch crude edits where a value was changed without updating related fields; they cannot stop someone who deliberately constructs consistent fake data.
+- without signature flags, it cannot stop someone who **rewrites the body and recomputes `proofHash`**: there is no key, so anyone can recompute it (self-integrity is only tamper-evident, not tamper-proof). The internal consistency checks only catch crude edits where a value was changed without updating related fields; they cannot stop someone who deliberately constructs consistent fake data;
+- with `--signature --public-key` (§9), a rewritten proof that keeps the old signature fails verification; but anyone holding the matching private key can re-sign any new `proofHash`, and a signature does **not** prove the signer's identity, signing time, or that the recorded facts are true. Public-key trust/distribution, revocation, transparency logs and timestamps are not implemented.
 
 ---
 
@@ -364,7 +368,7 @@ For readability a few fields are omitted and long hashes/messages are abbreviate
   "schemaVersion": "1",
   "kind": "autoatlas.change_proof",
   "hashAlgorithm": "sha256(canonical-json(body without proofHash))",
-  "proofHash": "d9b308cb43833942c22860820db4e968beb0d7cbfcf5b4864a13c900549396be",
+  "proofHash": "39a9ee9d3554c33e926403b7f4afcfca70223cfc03b76014013fea0146920578",
   "subject": {
     "repoName": "repo", "commit": null, "runId": "proof-smoke", "runDir": ".autoatlas/runs/proof-smoke",
     "status": "passed", "mode": "isolated", "task": null,
@@ -481,7 +485,7 @@ it does **not** affect `outcome.verified` (`verified` only looks at the 5 record
 ## 7. Authenticity boundaries and security limitations (MVP)
 
 1. **Does not execute, does not re-verify**: neither generating nor verifying a proof runs an agent, executes commands from `quality.yaml`, re-runs analyze/assess on source, or recomputes the verdict; `verified` is merely a restatement of recorded results.
-2. **Not a signature**: `proofHash` is a keyless self-check sum; there is no private-key signature, public-key identity, certificate, timestamp, transparency log, or blockchain anchor. Whoever can edit the file can recompute the hash; `verify` can only detect accidental modifications / unsynchronized crude edits.
+2. **Optional Ed25519 signature (not proof of identity/time)**: `proofHash` itself is only a keyless self-check sum; `atlas proof keygen/sign` provide an **optional** Ed25519 signature, and `verify --signature --public-key` verifies it with an explicit public key (§9). There is **no** public-key distribution/trust, identity binding, revocation, certificate, trusted timestamp, transparency log, or blockchain anchor; without signature flags, anyone who can edit the file and recompute the hash can still impersonate it (tamper-evident only), and a signature does not prove the recorded facts are true.
 3. **Does not prove origin**: the proof file itself does not prove who generated it or with which tool version, nor that the recorded facts are true.
 4. **Snapshots are summaries**: `before`/`after` are bounded `EvidenceSnapshot` summaries (verdict/counts/finding summary/changedFiles/verificationComplete); there is **no** patch, source-file content, full diff, prompt body, or agent log. Do not treat this as complete evidence for code review.
 5. **Current file state ≠ state at run time**: `artifacts[].sha256` are the bytes at the moment the proof was generated; `assessment.json` / `project.map.json` may have been regenerated/overwritten after the run. The proof does not guarantee the bytes were the same at run time, nor that the workspace has not changed since. `verify` does not re-hash the repository.
@@ -489,7 +493,7 @@ it does **not** affect `outcome.verified` (`verified` only looks at the 5 record
 7. **evidenceHash is the hash of the bundle at generation time**: `reviews.json` and others also affect it; it does not authenticate anything by itself.
 8. **Approval is metadata**: the hash/appliedAt/appliedBy in the applied record are **recorded values** (`activePromptHashMatches` only compares the current file hash); they are not authenticated approvals or signatures.
 9. **`verified=true` is not a correctness/safety guarantee**: the five recorded fields are only the runner's existing gate results; static rules have limited scope, whether commands are meaningful depends on configuration, and `verified` does not mean the code is correct, well-tested, or mergeable.
-10. **Read-only and write scope**: generation reads artifacts and optionally atomically writes `--out`; `verify` reads only the target file. It does not modify `.autoatlas/**`, does not auto-audit, and does not write `.autoatlas/evidence.json`.
+10. **Read-only and write scope**: `atlas proof` generation reads artifacts and optionally atomically writes `--out`; `verify` reads only the target file (plus explicitly supplied signature/public-key files); `keygen` writes only the two key files, `sign` writes only the signature file. None of them modify the proof file or `.autoatlas/**`, auto-audit, or write `.autoatlas/evidence.json`.
 11. **Path safety**: the proof never writes absolute paths; `--run` / `task` are validated as single path segments; promptFile / artifacts accept only safe repo-relative paths (no `..`, absolute paths, or drive letters). `--out` is a path explicitly given by the user (resolved against the invocation cwd), with the same write permissions as ordinary file writes.
 
 The same set of limits is machine-readable in `proof.limitations` (10 fixed English strings, covered by the hash).
@@ -498,7 +502,7 @@ The same set of limits is machine-readable in `proof.limitations` (10 fixed Engl
 
 ## 8. Tests
 
-`tests/proof.rs` has **13** integration tests (all really run the `atlas` binary + temp fixtures + a fake Node agent; no network):
+`tests/proof.rs` has **19** integration tests (the original 13 self-integrity tests are unchanged + 6 new Ed25519 signature tests; all really run the `atlas` binary + temp fixtures + a fake Node agent; no network):
 
 | # | Test | Coverage |
 |---|---|---|
@@ -515,14 +519,173 @@ The same set of limits is machine-readable in `proof.limitations` (10 fixed Engl
 | 11 | `verified_gate_requires_every_recorded_condition` | 9 single-field breaks (status / verdict / out-of-scope / policy / budget exceeded / budget, policy, outOfScope, finalVerdict missing) → verified=false + matching reason, proof still self-consistent; `PASS_WITH_ADVISORY` allowed and preserved as-is |
 | 12 | `command_checks_come_from_executed_evidence_not_from_configuration` | commands configured but no `--run-commands`: commands=[] + `verification_incomplete`; after actually executing: 1 real command_check (fields/counts/evidenceId), gaps cleared |
 | 13 | `prompt_and_approval_hashes_are_recorded_metadata_not_signatures` | activePrompt/attemptPrompt/applied record hash/bytes; approval metadata and the `not a signature` note; later editing the active prompt → mismatch gap, both hashes coexist, proofHash changes; both proofs pass verify |
+| 14 | `ed25519_keygen_sign_verify_roundtrip` | keygen produces keys (`--json` never prints the seed); sign defaults to `<proof>.sig.json` and `--json` == the file; the signature is re-verified independently with `ed25519_dalek::verify_strict`; message = domain\0 + raw32(proofHash) and domain separation matters; sign does not modify proof/`.autoatlas` and refuses `--out` over the proof; verify accepts pub.json and 64hex and reports `signature.{present,verified,algorithm,keyId,publicKey,proofHash,matchesProofHash,publicKeyMatches,errors}`; human output says verified |
+| 15 | `keygen_refuses_overwrite_and_defaults_public_out` | default public path `<private>.pub.json`; existing files are never overwritten without `--force` (exit 2, unchanged, no partial write); `--force` overwrites; two keygen runs yield different keys (OS RNG); human output never leaks the seed |
+| 16 | `sign_rejects_invalid_proof_and_bad_keys_without_writing_signature` | tampered proof → sign exits 1 with no signature; 7 bad private keys (bad hex/schema/algorithm/public-key mismatch/short seed/keyId mismatch/missing publicKey) and bad JSON → exit 1, no signature; missing proof/key file → exit 2; human errors go to stderr |
+| 17 | `signed_verify_rejects_proof_and_signature_tampering` | changed proof value (self fails + `signature.verified=false`); changed proof value with recomputed proofHash (self hash matches but `signature.proofHash` binding fails); changed signature bytes (Ed25519 fails); changed signature.proofHash/message/keyId; malformed signature JSON → all exit 1 with an explicit report |
+| 18 | `signed_verify_rejects_wrong_or_tampered_public_keys` | wrong public-key file / wrong 64hex → exit 1 and the signature block reports the **explicit** key's keyId; signature file rewritten to carry another key (fails with both A and B); public-key JSON with a tampered keyId → exit 1; private-key JSON passed as `--public-key` is rejected; invalid public-key bytes → exit 1; the original combination still passes |
+| 19 | `verify_signature_flags_usage_and_unsigned_backward_compat` | only `--signature` or only `--public-key` → clap usage error exit 2; without signature flags the `--json` report fields/`note`/human output/exit codes are exactly the old ones (no signature block); after signing, verify without flags still only checks self-integrity; missing sig/pub file → exit 2; `keygen/sign/verify --help` list the new options |
 
-Run results:
+Run results (local full run after adding signatures):
 
 ```text
-$ cargo test --test proof            # 13 passed; 0 failed
-$ cargo test                         # 281 passed; 0 failed   (incl. 46 lib unit tests; Windows local)
+$ cargo test --test proof            # 19 passed; 0 failed
+$ cargo test                         # 291 passed; 0 failed   (incl. 46 lib unit tests; Windows local; 268 → 291 → 291)
 ```
 
-Also: on the GitHub-hosted `ubuntu-latest` run 53087828484 of `.github/workflows/ci.yml`, `cargo test` reports 280 passed / 0 failed (1 `#[cfg(windows)]` test is not compiled on Linux); numbers and reproduction method follow [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese).
+Also: GitHub-hosted `ubuntu-latest` run 53087828484 of `.github/workflows/ci.yml` recorded 290 passed / 0 failed **before** signatures were added (1 `#[cfg(windows)]` test is not compiled on Linux); the new signature tests have not been re-run on a GitHub-hosted runner, and this document does not claim CI passed those 6 new tests. Numbers and reproduction follow [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (if updated) and the local run above.
 
-Known capability limits are in §7 and in `proof.limitations` / `verify`'s `note` (no signing, no external independent verifier, no re-verification).
+Known capability limits are in §7 / §9.4–9.5 and in `proof.limitations` / `verify`'s `note`: optional Ed25519 signatures are available; public-key distribution/trust and identity binding, key revocation, transparency logs, trusted timestamps, third-party audit, an external independent verifier and re-verification are still not implemented.
+
+---
+
+## 9. Optional Ed25519 signatures and independent verification (first G-03 slice)
+
+> Status: **optional signing is implemented** (`atlas proof keygen` / `atlas proof sign` / `atlas proof verify --signature --public-key`).
+> This is not "G-03 solved": public-key distribution and trust, identity binding, revocation, transparency logs, trusted timestamps and third-party audit are **not** done. A signature answers one question only:
+> "Did the holder of the private key matching `--public-key` sign this proof's `proofHash`?" — not "who are they", "when did they sign", or "are the recorded facts true".
+
+### 9.1 Commands and exit codes
+
+```text
+atlas proof keygen --out <private.json> [--public-out <public.json>] [--force] [--json]
+atlas proof sign <PROOF.json> --key <private.json> [--out <sig.json>] [--json]
+atlas proof verify <PROOF.json> --signature <sig.json> --public-key <public.json|64hex> [--json]
+```
+
+**`keygen`**
+- Generates an Ed25519 key pair with the OS random source (`rand_core::OsRng`, getrandom).
+- `--out` is required: the private key JSON. `--public-out` is optional; the default replaces a trailing `.json` on the private path with `.pub.json` (e.g. `keys/alice.json` → `keys/alice.pub.json`; otherwise `.pub.json` is appended).
+- Existing target files are **never overwritten** without `--force`: it refuses with **exit 2** (the error names the file and `--force`). `--out` and `--public-out` pointing at the same file → exit 2.
+- On Unix the private key file is `chmod 0600` best-effort after writing; on Windows the file relies on the user-profile ACLs (no extra ACL hardening).
+- Success is exit 0. `--json` prints a summary (`generated/algorithm/publicKey/keyId/privateKeyFile/publicKeyFile/privateKeyPrinted:false/note`) and **never prints the private seed**; the human output does not print the seed either.
+
+**`sign`**
+- Reads `PROOF.json` and the private key, then runs proof self-integrity first (`verify_proof_value`: structure, internal consistency, `proofHash`). **Invalid → exit 1, no signature written** (with `--json`, stdout is `{"signed": false, "errors": [...]}`; human mode writes `error: cannot sign: ...` to stderr).
+- Invalid private-key document (wrong schema/schemaVersion/algorithm, malformed seed or public key hex, `publicKey` not derived from the seed, `keyId` mismatch) → **exit 1**, no signature written (same `signed:false` report).
+- Unreadable files (missing proof or key, IO error) → **exit 2** (stderr `error:`; stdout gets no report).
+- Success is exit 0: writes the signature JSON; default output is `<PROOF.json>.sig.json` (e.g. `proof.json.sig.json`; `--out` overrides; atomic write, parent dirs created). **The proof file is not modified**; `--out` pointing at the proof file itself is refused (exit 2).
+- Same proof + same key → deterministic Ed25519 signature, byte-identical output.
+- On success `--json` prints exactly the written signature file (pretty JSON + newline).
+
+**`verify` (with signature flags)**
+- Both flags are required together: `--signature` without `--public-key`, or vice versa, is a clap usage error (**exit 2**); the public key embedded in the signature file is never accepted as an identity.
+- Runs the original self-integrity check first, then verifies the signature with the **explicitly supplied public key**: a `.pub.json` produced by keygen, or 64 hex on the command line.
+- Exit codes: **0** = proof valid and signature verified; **1** = invalid/tampered proof, or invalid signature document, signature not bound to this proof, public-key mismatch, Ed25519 verification failure, invalid public-key document; **2** = unreadable proof / signature / public-key file, missing companion flag, IO or usage error.
+- With `--json`, the report is the old fields (`valid/errors/proofHash/computedProofHash/hashMatches/note`) plus a `signature` block:
+
+```json
+"signature": {
+  "present": true,
+  "verified": true,
+  "algorithm": "ed25519",
+  "keyId": "sha256:<64 hex of the explicit public key>",
+  "publicKey": "<64 hex of the explicit public key>",
+  "proofHash": "<signature.proofHash>",
+  "matchesProofHash": true,
+  "publicKeyMatches": true,
+  "errors": [],
+  "note": "verified only against the --public-key explicitly supplied by the caller; the publicKey embedded in the signature file is never trusted as identity."
+}
+```
+
+  - `signature.verified` is true only when proof self-integrity passed and every signature check passed; top-level `valid` = no self errors && no signature errors; signature errors are appended to top-level `errors` with a `signature: …` prefix.
+  - `signature.keyId` / `signature.publicKey` are the **explicit public key's** values (not copied from the signature file); `signature.errors` lists the concrete signature-side errors.
+  - `note` is replaced by the signed-mode note (`SIGNED_VERIFY_NOTE`): "against the EXPLICITLY SUPPLIED public key" + does not prove identity/time + no re-verification. Human output adds `signature: verified (ed25519, keyId sha256:…)` or `signature: not verified (ed25519, keyId …)`.
+- **Without signature flags, verify behavior, output fields/`note` and exit codes are exactly unchanged** (the JSON report has no `signature` field).
+- verify still does not access the repository, re-hash artifacts or re-run anything; it also does not judge whether the public key is "trusted".
+
+Example (excerpt):
+
+```console
+$ atlas proof keygen --out keys/alice.json --json
+{ "generated": true, "algorithm": "ed25519", "publicKey": "…", "keyId": "sha256:…",
+  "privateKeyFile": "keys/alice.json", "publicKeyFile": "keys/alice.pub.json", "privateKeyPrinted": false, … }
+$ atlas proof sign change-proof.json --key keys/alice.json
+Change Proof signed - change-proof.json
+  signature file: change-proof.json.sig.json
+  algorithm: ed25519
+  keyId: sha256:…
+  proofHash: …
+  …
+$ atlas proof verify change-proof.json --signature change-proof.json.sig.json --public-key keys/alice.pub.json
+Proof OK - change-proof.json
+  proofHash: …
+  signature: verified (ed25519, keyId sha256:…)
+  self-integrity + optional Ed25519 signature: … EXPLICITLY SUPPLIED public key … does NOT prove the signer's identity …
+```
+
+### 9.2 File formats
+
+**Private key JSON** (`keygen --out`; `schema: "autoatlas.ed25519_private_key"`, `schemaVersion: "1"`, `algorithm: "ed25519"`):
+
+```json
+{
+  "schema": "autoatlas.ed25519_private_key",
+  "schemaVersion": "1",
+  "algorithm": "ed25519",
+  "privateKey": "<64 hex = 32-byte Ed25519 seed>",
+  "publicKey": "<64 hex = 32-byte Ed25519 public key>",
+  "keyId": "sha256:<sha256 hex of the 32 raw public-key bytes>",
+  "note": "PRIVATE KEY MATERIAL: … keep this file secret …"
+}
+```
+
+**Public key JSON** (`keygen --public-out`; `schema: "autoatlas.ed25519_public_key"`):
+
+```json
+{ "schema": "autoatlas.ed25519_public_key", "schemaVersion": "1", "algorithm": "ed25519",
+  "publicKey": "<64 hex>", "keyId": "sha256:<64 hex>" }
+```
+
+`--public-key` accepts a keygen public-key JSON (must contain `publicKey`; if `algorithm`/`schema`/`keyId` are present they must be consistent with the key bytes; `keyId` must equal the `sha256:` form of sha256 over the raw public-key bytes) or 64 hex directly; a minimal `{ "publicKey": "<64 hex>" }` is also accepted. Passing a **private-key JSON** as `--public-key` is rejected explicitly (exit 1).
+
+**Signature JSON** (`sign` output; `schema: "autoatlas.change_proof_signature"`, `schemaVersion: "1"`, `algorithm: "ed25519"`):
+
+```json
+{
+  "schema": "autoatlas.change_proof_signature",
+  "schemaVersion": "1",
+  "algorithm": "ed25519",
+  "proofHash": "<proof.proofHash: 64 lowercase hex>",
+  "publicKey": "<64 hex>",
+  "keyId": "sha256:<64 hex>",
+  "signature": "<128 hex = 64-byte Ed25519 signature>",
+  "message": "<136 hex = the 68 signed bytes; see 9.3>",
+  "note": "Ed25519 signature over the domain-separated proofHash only …"
+}
+```
+
+On read, `keyId` / `message` / `note` are optional; if `message` is present it must equal the message recomputed from `proofHash`; if `keyId` is present it must match the sha256 of the public-key bytes. `sign` always writes `keyId` / `message` / `note`.
+
+### 9.3 Signed-byte specification (domain separation) and keyId
+
+- `SIGNATURE_DOMAIN = b"autoatlas.change_proof.signature.v1\0"`: 35 ASCII bytes + one NUL = **36 bytes** (Rust constant `autoatlas::proof::SIGNATURE_DOMAIN`).
+- The signed message is **exactly 68 bytes**: `SIGNATURE_DOMAIN || raw32(proofHash)`, where `raw32(proofHash)` is the 32 raw bytes obtained by decoding the 64-hex `proofHash` (**not** the 64 ASCII hex characters). `autoatlas::proof::signature_message(proofHash)` returns the same bytes.
+- Algorithm: `ed25519` (crates.io `ed25519-dalek 2.2.0`, `SigningKey::sign`); verification uses `VerifyingKey::verify_strict`.
+- `keyId = "sha256:" + lowercase_hex( sha256( 32 raw public-key bytes ) )` (not a hash of the hex string, not a hash of the proof).
+- **Independent recomputation** (no need for this tool's verify code):
+  1. `proofHash = proof.proofHash` (should equal the value recomputed from the canonical body per §3; the tool also checks that);
+  2. `msg = b"autoatlas.change_proof.signature.v1\0" + bytes.fromhex(proofHash)`;
+  3. verify the Ed25519 signature `(msg, bytes.fromhex(signature.signature))` with the 32-byte public key you trust (strict / reject small order);
+  4. check `signature.proofHash == proofHash`, `signature.publicKey == your public key hex`, and `signature.keyId == "sha256:" + sha256(pubkey_bytes).hexdigest()`;
+  5. `signature.message` (if present) should equal `msg.hex()`.
+
+### 9.4 Trust model (must read)
+
+- **What a signature proves**: the holder of the private key matching the given public key signed this proof's `proofHash` (with proof self-integrity passing and the signature bound to proofHash/public key). `proofHash` covers the whole proof body, so any body change (even with a recomputed `proofHash`) breaks the old signature.
+- **What it does not prove**: the signer's identity, organisational affiliation, signing time, whether the proof was actually "correct/safe" when signed, or whether the recorded facts are true. `verified` is still the recorded-pass rule of §4.
+- **The public key must be trusted out of band**: `verify` trusts only the `--public-key` explicitly supplied by the caller; it cannot tell whom that key belongs to. If an attacker can replace proof, signature and public key together, verification still "passes" — obtain the public key (or its fingerprint) through a channel you trust.
+- **Private-key leak = arbitrary signing**: anyone holding the private key file can produce valid signatures for any `proofHash`; there is no revocation or multi-signature mechanism.
+- **No timestamps / transparency logs**: proofHash, signature file and key file carry no trusted time; they cannot prove "when it was signed" or "that it publicly existed". There is no transparency log, no third-party audit, no identity binding (no PKI/DID).
+- **Does not resist replacing all three artifacts together**: successful verification only means "it verified with the key you supplied", not "the origin is verified".
+- **Does not re-verify facts**: as before, verify does not access the repository, re-hash artifacts, or re-run the agent/commands/assess.
+
+### 9.5 Still not implemented (remaining G-03 gaps)
+
+- Public-key distribution/trust and identity binding (a trusted key → person/org mapping); key revocation, rotation, multi-signature, threshold signatures;
+- transparency logs / publicly auditable signature records, third-party independent audit;
+- trusted timestamps (e.g. RFC 3161) or proof of signing time;
+- online public-key directories, certificate chains, PKI, DID;
+- a signature does **not** re-verify the recorded facts and does not read the repository/artifacts to recompute them; an external independent verifier is still not implemented;
+- therefore the current state must **not** be described as "G-03 solved / trusted proof complete": it is only **optional** Ed25519 signing with explicit-public-key self-verification, with the gaps above remaining.

@@ -3,8 +3,9 @@
 > 适用：AutoAtlas `0.3.0`（CLI `atlas`；`Cargo.toml`）。命令与退出码以 `atlas --help` / `atlas gate --help` 与 [`src/main.rs`](../src/main.rs) 为准。
 >
 > **状态与实测范围**
-> - **本仓库 CI 已在 GitHub-hosted runner 通过。** [`ci.yml`](../.github/workflows/ci.yml) 在 `ubuntu-latest` 成功完成：run **53087828484**（`cargo test` 280 passed / 0 failed（Linux 适用测试）、release build、demo analyze/assess、gate 断言 exit 1、artifact `autoatlas-assessment`）。Windows 本机 `cargo test` 为 **281 passed**，多出的 1 个是 `#[cfg(windows)]` 的 badge 测试。
-> - **仍未实测**：[`action.yml`](../action.yml) 的消费方 Action / AI-PR Guardian 在真实 PR 上的行为、Windows/macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3`；本地 YAML 校验与消费示例仍不能替代这些。
+> - **本仓库的 `build-test` job 已在 GitHub-hosted runner 通过。** [`ci.yml`](../.github/workflows/ci.yml) 的 `ubuntu-latest` `build-test` 成功完成：run **53087828484**（`cargo test` 290 passed / 0 failed（Linux 适用测试）、release build、demo analyze/assess、gate 断言 exit 1、artifact `autoatlas-assessment`）。Windows 本机 `cargo test` 为 **291 passed**，多出的 1 个是 `#[cfg(windows)]` 的 badge 测试。
+> - **新增的 `windows-smoke` 与 `docs-check` job 尚未在 GitHub-hosted runner 实跑（待验证）。** 前者在 `windows-latest` 上用 `atlas.exe` + bash 复现 demo 合约（期望 291 passed），后者在 `ubuntu-latest` 上运行 `python3 scripts/check_docs.py`；二者目前只有本机验证，hosted 结果待补。
+> - **仍未实测**：[`action.yml`](../action.yml) 的消费方 Action / AI-PR Guardian 在真实 PR 上的行为、macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3`；本地 YAML 校验与消费示例仍不能替代这些。
 > - **MCP 未在具体 harness 客户端实测。** `atlas mcp` 只通过原始 stdio JSON-RPC 验证
 >   （`initialize` / `tools/list`）；Claude Code、Codex、Cursor、DeepSeek Harness 的配置只是常见写法示例。
 > - **没有真实 IDE 扩展 / LSP，也没有 AI 执行器。** 详见[当前限制](#10-当前限制)。
@@ -14,7 +15,8 @@
 
 | 文件 | 作用 |
 |---|---|
-| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | 本仓库自用的 CI：`cargo test` → `cargo build --release` → analyze / assess demo → 断言 gate 退出 1 → 上传 artifacts |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | 本仓库自用的 CI：`build-test`（`ubuntu-latest`：`cargo test` → `cargo build --release` → analyze / assess demo → 断言 gate 退出 1 → 上传 artifacts；hosted 已通过）、`windows-smoke`（`windows-latest`：同合约的 `atlas.exe` + bash 版本；待 hosted 实跑）、`docs-check`（`ubuntu-latest`：`python3 scripts/check_docs.py`；待 hosted 实跑） |
+| [`scripts/check_docs.py`](../scripts/check_docs.py) | 文档检查脚本（Python 标准库）：tracked Markdown 相对链接、归档文档引用、README / TRUST_BENCHMARKS / GAP_LIST 当前口径 |
 | [`action.yml`](../action.yml) | 根 composite Action **AutoAtlas Gate**：从 action 自带源码构建 CLI 并对调用方仓库执行 `gate --quiet`（或其它命令） |
 | [`scripts/atlas-link.ps1`](../scripts/atlas-link.ps1) | Auto Link（PowerShell 5.1+）：幂等写入 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc` 的托管块 |
 | [`scripts/atlas-link.sh`](../scripts/atlas-link.sh) | Auto Link 的 bash 版本（Linux / macOS / Git Bash） |
@@ -31,7 +33,7 @@
 
 | 能力 | 入口 | 验证状态 | 仍需注意 |
 |---|---|---|---|
-| 本仓库 CI | `.github/workflows/ci.yml` | ✅ GitHub-hosted `ubuntu-latest` 通过：run 53087828484；280/280 Linux 适用测试、release build、analyze/assess、gate 断言 exit 1、artifact 上传 | Windows/macOS hosted runner 未跑；fork PR 策略未验证；`codeql-action/upload-sarif@v3` 未在本 CI 运行 |
+| 本仓库 CI | `.github/workflows/ci.yml` | ✅ `build-test`（`ubuntu-latest`）已在 GitHub-hosted 通过：run 53087828484；290/290 Linux 适用测试、release build、analyze/assess、gate 断言 exit 1、artifact 上传。`windows-smoke` 与 `docs-check` 已加入 workflow，本地验证通过、**待 hosted 实跑** | Windows/macOS hosted runner 未跑；fork PR 策略未验证；`codeql-action/upload-sarif@v3` 未在本 CI 运行 |
 | 消费仓库门禁 Action | `action.yml` | YAML 解析通过；Run 步骤的 bash 逻辑用 MinGit bash 5.3 模拟（gate→1、assess→0、缺二进制→2） | **未在 GitHub 托管 runner / 真实 PR 实测**；`cargo build` 步骤未在 bash 下模拟（本仓库 CI 不调用该 action） |
 | 规则文件写入（推荐） | `atlas link [PATH] [--dry-run\\|--check]` | 本地 Rust 集成测试与临时 root 冒烟通过（见 [`ATLAS_LINK.md`](ATLAS_LINK.md)） | 未在 Linux / macOS 真机运行；Cursor 是否自动加载 `.mdc` 未验证 |
 | 规则文件写入（脚本） | `scripts/atlas-link.ps1` / `.sh` | PowerShell 5.1 临时目录：58 断言 / 10 场景通过（含幂等、-WhatIf、CRLF、异常标记）；bash 版：MinGit bash 5.3 下 49 项检查通过 | 脚本仅在本机对应 shell 实测；bash 版未在 Linux / macOS 真机跑过 |
@@ -86,20 +88,23 @@ target/
 
 ## 2. 本仓库自带 CI（`.github/workflows/ci.yml`）
 
-- 触发：`push`、`pull_request`；权限仅 `contents: read`；`ubuntu-latest`；job 名 **`build-test`**；
-  `timeout-minutes: 20`；PR 上并发取消旧 run。
-- 步骤与预期：
+- 触发：`push`、`pull_request`、`workflow_dispatch`；权限仅 `contents: read`；PR 上并发取消旧 run。
+- 三个独立 job（同一个 workflow，无 matrix）：**`build-test`**（`ubuntu-latest`，既有，hosted 已通过）、**`windows-smoke`**（`windows-latest`，新增，**待 hosted 实跑**）、**`docs-check`**（`ubuntu-latest`，新增，**待 hosted 实跑**）。
 
-  | 步骤 | 命令 / action | 预期 |
-  |---|---|---|
-  | Checkout | `actions/checkout@v4` | — |
-  | Rust | `dtolnay/rust-toolchain@stable` | 安装 stable 工具链 |
-  | 测试 | `cargo test` | 全部 Rust 测试通过 |
-  | 构建 | `cargo build --release` | 生成 `target/release/atlas` |
-  | 分析 demo | `./target/release/atlas analyze examples/polyglot-demo` | **退出 0** |
-  | 评估 demo | `./target/release/atlas assess examples/polyglot-demo` | **退出 0**；verdict 是 `BLOCKED`（8 blocking / 1 advisory，9 findings） |
-  | Gate demo | `./target/release/atlas gate examples/polyglot-demo --quiet` | **必须退出 1**；脚本显式断言，若不是 1 则用 `::error::` 失败 |
-  | 上传 artifacts | `actions/upload-artifact@v4`，`if: always()`，`if-no-files-found: warn`，`retention-days: 14` | artifact 名 `autoatlas-assessment`：`assessment.sarif`、`passport.md`、`assessment.json` |
+### 2.1 `build-test`（ubuntu-latest；已在 GitHub-hosted 通过）
+
+`timeout-minutes: 20`；步骤与预期：
+
+| 步骤 | 命令 / action | 预期 |
+|---|---|---|
+| Checkout | `actions/checkout@v4` | — |
+| Rust | `dtolnay/rust-toolchain@stable` | 安装 stable 工具链 |
+| 测试 | `cargo test` | 全部 Rust 测试通过（Linux 适用 290） |
+| 构建 | `cargo build --release` | 生成 `target/release/atlas` |
+| 分析 demo | `./target/release/atlas analyze examples/polyglot-demo` | **退出 0** |
+| 评估 demo | `./target/release/atlas assess examples/polyglot-demo` | **退出 0**；verdict 是 `BLOCKED`（8 blocking / 1 advisory，9 findings） |
+| Gate demo | `./target/release/atlas gate examples/polyglot-demo --quiet` | **必须退出 1**；脚本显式断言，若不是 1 则用 `::error::` 失败 |
+| 上传 artifacts | `actions/upload-artifact@v4`，`if: always()`，`if-no-files-found: warn`，`retention-days: 14` | artifact 名 `autoatlas-assessment`：`assessment.sarif`、`passport.md`、`assessment.json` |
 
 - 为什么 Gate demo 是"断言退出 1"：`examples/polyglot-demo` 是**故意埋了问题**的演示仓库
   （4 条 boundary + 4 条 cycles，另有 1 条 largeFile advisory）。它的 gate 永远是 BLOCKED；
@@ -109,10 +114,38 @@ target/
 - 在 GitHub 上查看：仓库 **Actions → CI → build-test → Artifacts → autoatlas-assessment**。
   job 的结论由 `cargo test` / `cargo build` / `analyze` / `assess` / gate 断言决定。
 - **GitHub-hosted 运行记录**：`ubuntu-latest`，run **53087828484**（<https://github.com/APImonO/AutoAtlas/actions/runs/53087828484>）：
-  - `cargo test` → **280 passed / 0 failed**（Linux 上 `#[cfg(windows)]` 的 1 个 badge 测试不编译；Windows 本机 `cargo test` 为 281 passed，含该测试）；
+  - `cargo test` → **290 passed / 0 failed**（Linux 上 `#[cfg(windows)]` 的 1 个 badge 测试不编译；Windows 本机 `cargo test` 为 291 passed，含该测试）；
   - `cargo build --release`、`analyze`、`assess`（exit 0，BLOCKED）、`gate --quiet`（断言 exit 1）全部成功；
   - `upload-artifact@v4` 上传 `autoatlas-assessment`（3 个 artifact）。
-- **仍未实测**：`action.yml` 消费方 Action / AI-PR Guardian 真实 PR、Windows/macOS hosted runner、fork PR 策略。
+
+### 2.2 `windows-smoke`（windows-latest；新增，待 hosted 实跑）
+
+`runs-on: windows-latest`；`timeout-minutes: 30`；独立的 `actions/checkout@v4` + `dtolnay/rust-toolchain@stable`，不依赖任何 matrix 或前一个 job。
+
+| 步骤 | 命令 / action | 预期 |
+|---|---|---|
+| Checkout | `actions/checkout@v4` | — |
+| Rust | `dtolnay/rust-toolchain@stable` | 安装 stable 工具链 |
+| 测试 | `cargo test` | 全部 Rust 测试通过；Windows 期望 **291 passed / 0 failed**（290 个共享测试 + 1 个仅在 `cfg(windows)` 下编译的 badge 测试） |
+| 构建 | `cargo build --release` | 生成 `target/release/atlas.exe` |
+| 分析 demo | `./target/release/atlas.exe analyze examples/polyglot-demo`（`shell: bash`） | **退出 0** |
+| 评估 demo | `./target/release/atlas.exe assess examples/polyglot-demo`（`shell: bash`） | **退出 0**；脚本同时断言 `.autoatlas/assessment.json` 的 `"verdict"` 是 `BLOCKED` |
+| Gate demo | `./target/release/atlas.exe gate examples/polyglot-demo --quiet`（`shell: bash`） | **必须退出 1**；`::error::` 断言逻辑同 §2.1 |
+| 上传 artifacts | `actions/upload-artifact@v4`，`if: always()`，`if-no-files-found: warn`，`retention-days: 14` | artifact 名 `autoatlas-assessment-windows`：`assessment.sarif`、`passport.md`、`assessment.json` |
+
+- **验证状态**：`windows-smoke` 是新增 job，**尚未在 GitHub-hosted `windows-latest` 上实跑**；当前依据是本机 Windows 上的 291 passed、release 构建与 demo 合约。
+- Windows 的 `cargo test` / `cargo build --release` 用 runner 默认 shell（PowerShell）；三条 demo 命令显式 `shell: bash`（Git Bash），按 `atlas.exe` 路径与 POSIX 断言执行。artifact 上传步骤 `if: always()`，失败时也不掩盖前面的失败。
+- 在 GitHub 上查看：**Actions → CI → windows-smoke → Artifacts → autoatlas-assessment-windows**。
+
+### 2.3 `docs-check`（ubuntu-latest；新增，待 hosted 实跑）
+
+- `runs-on: ubuntu-latest`；`timeout-minutes: 10`；不安装 Rust：checkout → `python3 scripts/check_docs.py`。
+- [`scripts/check_docs.py`](../scripts/check_docs.py) 仅用 Python 标准库（跨平台；在 git 工作树里用 `git ls-files` 找 tracked `*.md`，否则 fallback `os.walk` 并跳过 `.git` / `target` / `.local-archive` / `node_modules`）：
+  - **相对链接**：检查所有 tracked Markdown 的相对 Markdown 链接（忽略 `http` / `https` / `#` / `mailto` 等；剥去 fenced code 与行内 code 里的样例链接；处理 URL 编码如 `%20`；不检查 anchors）；每个相对目标必须存在，broken 即失败。
+  - **归档文档引用**：不得引用已归档的计划/过程文档文件名（按 basename 匹配；当前 tracked Markdown 0 命中）。
+  - **当前口径**：`README.md` 与 `README.en.md` 均包含 `291`、`290`、`Apache-2.0`、`-Lite`、`--open`、`-AutoUpdate`，且不含 `GPL-3.0-or-later` 与归档文档名；`docs/TRUST_BENCHMARKS.md` 含 `291`、`290`；`docs/GAP_LIST.md` 与 `docs/en/GAP_LIST.md` 均含 `G-02`。
+- 输出 `[PASS]` / `[FAIL]` 与失败明细，全部通过 exit 0、任一失败 exit 1；支持 `--root <dir>`（对临时副本运行，不修改 tracked 文件）与 `--json`（单个 JSON 报告）。
+- 本地已通过（见 §12）；**CI 中的 `docs-check` job 尚未在 GitHub-hosted runner 实跑**，待 push 后补结果。
 
 本地 equivalents（Git Bash / Linux）：
 
@@ -122,6 +155,7 @@ cargo build --release
 ./target/release/atlas analyze examples/polyglot-demo
 ./target/release/atlas assess  examples/polyglot-demo
 ./target/release/atlas gate    examples/polyglot-demo --quiet; echo "gate exit=$?"   # 期望 1
+python3 scripts/check_docs.py
 ```
 
 Windows PowerShell：
@@ -130,6 +164,7 @@ Windows PowerShell：
 .\target\release\atlas.exe analyze examples/polyglot-demo
 .\target\release\atlas.exe assess  examples/polyglot-demo
 .\target\release\atlas.exe gate    examples/polyglot-demo --quiet; "gate exit=$LASTEXITCODE"   # 期望 1
+python scripts/check_docs.py
 ```
 
 ---
@@ -599,7 +634,8 @@ printf '%s\n' \
   格式按版本可能不同。若客户端要求 resources / prompts 等能力，可能无法使用。
 - **无 AI 执行器**：`prompt` / `fix-prompt` 只生成提示词（写到 `.autoatlas/tasks|prompts` 或 `--print`），
   不调用模型、不改代码、不自动回写、不建 PR / worktree。修复仍由人或外部 coding agent 完成。
-- **GitHub-hosted 覆盖范围**：本仓库 `.github/workflows/ci.yml` 已在 `ubuntu-latest` 实测通过（run 53087828484，280/280 Linux 适用测试）。仍未验证：`action.yml` 消费方 Action / AI-PR Guardian 真实 PR、Windows/macOS hosted runner、fork PR 策略、`codeql-action/upload-sarif@v3`、code scanning 可用性。
+- **GitHub-hosted 覆盖范围**：本仓库 `.github/workflows/ci.yml` 的 `build-test` 已在 `ubuntu-latest` 实测通过（run 53087828484，290/290 Linux 适用测试）。仍待验证：新增的 `windows-smoke`（`windows-latest`）与 `docs-check`（`ubuntu-latest`）hosted job、`action.yml` 消费方 Action / AI-PR Guardian 真实 PR、macOS hosted runner、fork PR 策略、`codeql-action/upload-sarif@v3`、code scanning 可用性。
+- **文档检查边界**：`scripts/check_docs.py` 只查 tracked Markdown 的相对链接存在性、归档文档引用与若干口径字符串；不检查外链可达性、anchors、图片内容或语义正确性。
 - Node.js 20 deprecation 警告：run 日志提示 `actions/checkout@v4`、`actions/upload-artifact@v4` 被强制跑在 Node 24 上（不失败，仅 warning）；未来需升级 action 版本。
 - **没有 PR 评论 / Checks API 行内 annotation / GitHub App**：门禁信号是退出码 + artifacts + 可选的通用
   SARIF 上传；没有专门的 PR 摘要评论机器人，没有把 finding 映射到行内 GitHub annotation。
@@ -647,8 +683,9 @@ GitHub-hosted runner、真实 harness 客户端、VS Code 或真实 git 提交�
   （8 blocking / 1 advisory，9 findings）；`atlas gate … --quiet` 退出 1 且无 stdout；flags 在 path 前、路径带空格时同样正常。
   临时副本上 `gate → baseline set → gate → gate --no-baseline` 为 `1 → 0（9 fingerprints）→ 0 → 1`；baseline 后 `fix-prompt --print` 退出 2。
   `--run-commands` 与 `--sarif` 是 opt-in（`--help` 中存在），本指南的 CI 示例未启用。
-- **YAML / JSON 结构**：`.github/workflows/ci.yml`（`build-test`、`ubuntu-latest`、8 个 step、gate 断言、artifact 3 个文件）、
-  `action.yml`（composite、2 个 input、3 个 step）、`examples/harness/tasks.json`（4 个任务标签）用 PyYAML / JSON 解析校验通过。
+- **YAML / JSON 结构**：`.github/workflows/ci.yml`（3 个 job：`build-test` / `windows-smoke` / `docs-check`；`windows-smoke` 的 `windows-latest`、timeout 30、bash gate 断言与 verdict 断言、Windows artifact 名；`docs-check` 调用 `python3 scripts/check_docs.py`）、
+  `action.yml`（composite、2 个 input、3 个 step）、`examples/harness/tasks.json`（4 个任务标签）用 PyYAML / JSON 解析校验通过；`build-test` job 与改动前逐字段一致。
+- **文档检查脚本**：`python scripts/check_docs.py` 在当前仓库通过（tracked Markdown 相对链接 0 broken；归档文档引用 0；README / TRUST_BENCHMARKS / GAP_LIST 当前口径通过）；并用 `--root` 临时 fixture 验证了坏链接、归档引用、缺 token、禁词等失败样例都会 exit 1。
 - **Action 的 Run 步骤本地模拟（MinGit bash）**：`gate --quiet` → 退出 1；`assess --json` → 退出 0；二进制缺失 → 退出 2
   并输出 `::error::AutoAtlas binary not found or not executable: ...`。未模拟 `cargo build` 步骤本身。
 - **脚本（临时目录）**：`scripts/test-atlas-link.ps1` → 58 assertions / 10 scenarios 全过；bash 版 49 项检查通过；
@@ -659,7 +696,8 @@ GitHub-hosted runner、真实 harness 客户端、VS Code 或真实 git 提交�
 **仍未验证**：`action.yml` 在 GitHub-hosted runner 的下载 / 构建 / 真实退出码传播；`upload-sarif` 与 code scanning 接收；
 fork PR 策略与 required check 的实际拦截；Claude Code / Codex / Cursor / DeepSeek Harness 等真实 MCP 客户端；
 Linux / macOS 上的 `atlas link` 与 bash 脚本真机运行（本仓库 CI 的 `ubuntu-latest` `cargo test` 已通过）；真实 `git commit` 触发
-pre-commit；VS Code 内运行 `tasks.json`；Windows / macOS hosted runner。
+pre-commit；VS Code 内运行 `tasks.json`；Windows / macOS hosted runner；新增 `windows-smoke` / `docs-check` job 的
+GitHub-hosted 实跑结果（待补）。
 
 ---
 

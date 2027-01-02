@@ -87,7 +87,7 @@ enum Commands {
         #[arg(long, value_name = "ID")]
         run: Option<String>,
     },
-    /// Build a deterministic Change Proof from a recorded rewrite run, or verify an existing proof file (self-integrity only)
+    /// Build a deterministic Change Proof, generate Ed25519 keys, sign a proof, or verify a proof's self-integrity and optional signature
     Proof {
         #[command(subcommand)]
         action: Option<ProofAction>,
@@ -294,11 +294,46 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum ProofAction {
-    /// Verify the structure, internal consistency and self-integrity hash of a Change Proof JSON file
-    /// (exit 0 valid, 1 invalid/tampered, 2 unreadable or usage error; read-only; NOT a signature check)
+    /// Generate an Ed25519 key pair: private-key JSON (secret, never printed) and public-key JSON
+    Keygen {
+        /// Private key JSON file to create (refuses to overwrite unless --force; keep it secret)
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+        /// Public key JSON file to create (default: <private>.pub.json)
+        #[arg(long = "public-out", value_name = "FILE")]
+        public_out: Option<PathBuf>,
+        /// Overwrite existing key files (default: refuse and exit 2)
+        #[arg(long)]
+        force: bool,
+        /// Print a JSON summary (publicKey / keyId / file paths only; the private key is never printed)
+        #[arg(long)]
+        json: bool,
+    },
+    /// Sign a Change Proof's proofHash with an Ed25519 private key (the proof file itself is not modified)
+    Sign {
+        #[arg(value_name = "PROOF_JSON")]
+        proof: PathBuf,
+        /// Private key JSON created by `atlas proof keygen`
+        #[arg(long, value_name = "FILE")]
+        key: PathBuf,
+        /// Signature JSON output (default: <PROOF_JSON>.sig.json)
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+        /// Print the signature JSON (same bytes as the written signature file) on stdout
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify a Change Proof's structure, internal consistency and self-integrity hash; optionally also verify an Ed25519 signature against an explicitly supplied public key
+    /// (exit 0 valid, 1 invalid/tampered, 2 unreadable or usage error; read-only; a signature only proves possession of the private key for that proofHash)
     Verify {
-        #[arg(value_name = "FILE")]
+        #[arg(value_name = "PROOF_JSON")]
         file: PathBuf,
+        /// Signature JSON produced by `atlas proof sign` (requires --public-key; never trusts the key embedded in the signature)
+        #[arg(long, value_name = "FILE", requires = "public_key")]
+        signature: Option<PathBuf>,
+        /// Explicit public key: public-key JSON file or 64 hex chars (required with --signature)
+        #[arg(long = "public-key", value_name = "FILE|64HEX", requires = "signature")]
+        public_key: Option<String>,
         /// Emit a machine-readable verification report on stdout
         #[arg(long)]
         json: bool,
@@ -409,7 +444,21 @@ fn run(cli: Cli) -> Result<i32> {
             // Read-only projection of an existing rewrite run; the only write is the
             // explicit --out target. `verify` checks proof self-integrity only.
             match action {
-                Some(ProofAction::Verify { file, json }) => autoatlas::proof::run_verify(&file, json),
+                Some(ProofAction::Keygen { out, public_out, force, json }) => {
+                    autoatlas::proof::run_keygen(&out, public_out.as_deref(), force, json)
+                }
+                Some(ProofAction::Sign { proof, key, out, json }) => {
+                    autoatlas::proof::run_sign(&proof, &key, out.as_deref(), json)
+                }
+                Some(ProofAction::Verify { file, json, signature, public_key }) => {
+                    // No signature flags -> the original self-integrity behavior/output.
+                    autoatlas::proof::run_verify_signed(
+                        &file,
+                        json,
+                        signature.as_deref(),
+                        public_key.as_deref(),
+                    )
+                }
                 None => {
                     let root = resolved(&path);
                     autoatlas::proof::run_create(

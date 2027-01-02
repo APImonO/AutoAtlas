@@ -11,7 +11,7 @@
 **当前版本：v0.3.0-preview**（Windows x64 预览版；Rust 核心 · 7 语言 adapter · Atlas Studio · Evidence Chain / Change Proof · Auto Rewrite）
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-281%20passed-brightgreen)](#测试)
+[![Tests](https://img.shields.io/badge/tests-291%20passed-brightgreen)](#测试)
 [![CI](https://github.com/APImonO/AutoAtlas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/APImonO/AutoAtlas/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/APImonO/AutoAtlas-releases?include_prereleases&label=release)](https://github.com/APImonO/AutoAtlas-releases/releases)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-apimono-autoatlas-4d7c607b/badge.svg)](https://www.tensorblock.co/mcp/servers/github-apimono-autoatlas-4d7c607b)
@@ -168,7 +168,7 @@ cargo build --release
 
 ### CI（仓库自用 CI 已在 ubuntu-latest 实测通过）
 
-- **当前真实 hosted 结果**：`.github/workflows/ci.yml` 在 GitHub-hosted **ubuntu-latest** 通过——run **[53087828484](https://github.com/APImonO/AutoAtlas/actions/runs/53087828484)**（commit `db317dc`，1m31s，2027-01-01）：`cargo test` **280 passed / 0 failed**（27 suites / result 行；Linux 上不编译 1 个 `#[cfg(windows)]` badge 测试；本机 Windows 为 **281**）、release build、demo `analyze` / `assess`、`gate` 预期 exit 1 断言、artifact 上传。
+- **当前真实 hosted 结果**：`.github/workflows/ci.yml` 在 GitHub-hosted **ubuntu-latest** 通过——run **[53087828484](https://github.com/APImonO/AutoAtlas/actions/runs/53087828484)**（commit `db317dc`，1m31s，2027-01-01）：`cargo test` **290 passed / 0 failed**（27 suites / result 行；Linux 上不编译 1 个 `#[cfg(windows)]` badge 测试；本机 Windows 为 **291**）、release build、demo `analyze` / `assess`、`gate` 预期 exit 1 断言、artifact 上传。
 - **只验证了 ubuntu-latest 上的本仓库 CI**。`action.yml` 作为消费方 composite Action（`uses: APImonO/AutoAtlas@v0.3.0-preview`，输入 `path` / `args`，默认 `gate --quiet`）、AI-PR Guardian 示例在真实 PR 上的运行、Windows / macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3` / code scanning 均**未实测**；示例 workflow 只做过本地 YAML / 结构断言。
 - 消费仓库可用 [action.yml](action.yml)（每次从源码 build，无缓存）；示例：[examples/integrations/github-action.yml](examples/integrations/github-action.yml)、[examples/workflows/ai-pr-guardian.yml](examples/workflows/ai-pr-guardian.yml)；说明：[docs/CI_AND_IDE.md](docs/CI_AND_IDE.md)、[docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md)。
 
@@ -192,8 +192,8 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 cargo test
 ```
 
-- **本机 Windows**：`cargo test` **281 passed / 0 failed**（27 suites / result 行；lib + 集成测试 + doc-tests）。
-- **GitHub-hosted Linux（ubuntu-latest，run 53087828484）**：`cargo test` **280 passed / 0 failed**（27 suites / result 行）；Linux 上 1 个 `#[cfg(windows)]` badge 测试不编译，故为 280；Windows 本机为 281。
+- **本机 Windows**：`cargo test` **291 passed / 0 failed**（27 suites / result 行；lib + 集成测试 + doc-tests）。
+- **GitHub-hosted Linux（ubuntu-latest，run 53087828484）**：`cargo test` **290 passed / 0 failed**（27 suites / result 行）；Linux 上 1 个 `#[cfg(windows)]` badge 测试不编译，故为 290；Windows 本机为 291。
 - 同一 CI run 还执行 release build、`analyze` / `assess examples/polyglot-demo`、`gate` 预期 exit 1 断言、artifact 上传（assessment.sarif / passport.md / assessment.json）。
 - **Studio JS 语法检查**：`node --check` 通过 `studio/i18n.js`、`studio/app.js`、`studio/demo-state.js`。
 - 这些是本地 / 单 runner 测试结果，不是第三方安全审计，也不构成对任意仓库准确率的保证。

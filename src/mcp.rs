@@ -11,12 +11,14 @@ use std::path::{Path, PathBuf};
 
 use crate::analyze::analyze_and_write;
 use crate::assess::{assess_repo_with_options, load_baseline, write_assessment_artifacts, AssessOptions};
+use crate::auto_prompt::generate_draft;
 use crate::config::load_config;
 use crate::model::{AnalysisResult, Assessment};
 use crate::policy::load_policy;
 use crate::prompt::{generate_fix_prompt, generate_prompt, write_prompt_artifacts, PromptOptions};
+use crate::proof::generate_proof;
 use crate::structure::StudioOp;
-use crate::studio::compile_value;
+use crate::studio::{compile_value, evidence_value};
 
 fn tool_text(text: impl Into<String>) -> Value {
     json!({"content": [{"type": "text", "text": text.into()}], "isError": false})
@@ -122,20 +124,60 @@ fn tool_defs() -> Value {
         {
             "name": "atlas_get_structure_policy",
             "description": "Read the persisted structure policy (.autoatlas/structure-policy.yaml): forbidEdges, allowEdges and lockedContracts. Read-only; never writes files. Returns the default empty policy when the file is missing; malformed YAML is a tool error.",
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}
         },
         {
             "name": "atlas_list_plans",
             "description": "Read the structure plan history index (.autoatlas/structure-plans/index.json): one entry per compiled plan hash, newest first (planHash, baseCommit, taskCount, summary, compiledAt). Read-only. Returns [] when the index does not exist yet; malformed or non-array index is a tool error.",
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}
         },
         {
             "name": "atlas_list_rewrite_runs",
             "description": "Summarize completed rewrite run records found at .autoatlas/runs/*/run.json. Read-only; never starts or resumes a rewrite run. Returns an array sorted by startedAt descending (records without startedAt sort by finishedAt), then runId ascending. limit defaults to 10 and must be an integer from 1 to 50; an invalid limit is a tool error (no clamping). Directories without run.json are skipped; a malformed run.json is a tool error. Only summary fields are returned (runId, runDir, status, exitCode, mode, task, stopReason, finalVerdict, finalBlocking, changedFiles, changedFileCount, outOfScopeCount, policyViolationCount, restored, startedAt, finishedAt) — not the full attempts/logs.",
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10, "description": "Maximum number of most-recent runs to return (1..50, default 10)."}
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "atlas_get_evidence",
+            "description": "Read the AutoAtlas Evidence Chain projection (schema autoatlas.evidence; same structure as `atlas evidence --json`) from EXISTING artifacts only. Read-only: never writes files, never re-runs audit/assess and never executes commands or agents. Optional run=<runId> projects the recorded attempts of that run under .autoatlas/runs/<runId>/run.json (safe single directory name); omit it for the current repository evidence. Missing/invalid artifacts (.autoatlas/assessment.json, .autoatlas/project.map.json or the requested run record) are tool errors with an actionable message.",
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "run": {"type": "string", "description": "Optional rewrite run id under .autoatlas/runs/<runId> (a single safe directory name, no path separators or '..'). Omit (or null) for the current repository evidence."}
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "atlas_get_change_proof",
+            "description": "Build the AutoAtlas Change Proof (kind autoatlas.change_proof, schemaVersion 1; same JSON as `atlas proof --json`) for one recorded rewrite run. Read-only: never runs the agent or configured commands, never re-assesses, never writes files and never modifies run.json/evidence artifacts. Optional run=<runId> selects a recorded run; omit it to pick the newest recorded run deterministically. Missing runs, missing assessment artifacts and unsafe run ids are tool errors. Gaps (for example no recorded before/after snapshots) are reported in the proof's gaps/limitations instead of being fabricated. proofHash is a self-integrity checksum, NOT a signature or proof of origin.",
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "run": {"type": "string", "description": "Optional rewrite run id under .autoatlas/runs/<runId> (a single safe directory name). Omit (or null) to select the newest recorded run by startedAt."}
+                },
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "atlas_draft_auto_prompt",
+            "description": "Preview the evidence-driven auto-prompt draft (same draft JSON as `atlas auto-prompt . --json` preview: schemaVersion, kind, id, prompt, hash, scope, evidenceHash, generatedAt, verdict, blockers, gaps, unknowns and counts) WITHOUT writing anything. Read-only: never writes .autoatlas/auto/prompts drafts, never writes active prompts, never runs an agent or rewrite; requires existing evidence artifacts (generate them with the CLI e.g. `atlas audit .` or `atlas assess .`). A clean/advisory-only repo or a blocking finding without a file location is a tool error. Optional id overrides the deterministic default auto-<first 12 hex of evidenceHash>. write=true is REJECTED with a tool error: this MCP tool never writes drafts.",
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "Optional draft id: 1..96 chars, ASCII letters/digits at both ends, then letters, digits, '.', '_' or '-' (no path separators). Default: auto-<first 12 hex of evidenceHash>."},
+                    "write": {"type": "boolean", "description": "Must be omitted or false. This MCP tool only previews drafts; write=true is rejected with a tool error and nothing is written. Use the CLI `atlas auto-prompt . --write` to persist a draft."}
                 },
                 "additionalProperties": false
             }
@@ -230,6 +272,31 @@ fn run_limit_arg(args: &Value) -> Result<usize> {
         );
     }
     Ok(limit as usize)
+}
+
+/// Parse the optional `run` argument shared by the read-only consumer tools. Absent or `null`
+/// means "default" (current evidence / newest recorded run). A present value must be a
+/// non-empty string; surrounding whitespace is trimmed. Path safety (single directory name, no
+/// separators or `..`) and existence are enforced by the read-only builders themselves
+/// (`studio::evidence_value` / `proof::generate_proof`), which never write.
+fn optional_run_arg(args: &Value, tool: &str) -> Result<Option<String>> {
+    match args.get("run") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(raw)) => {
+            let run = raw.trim();
+            if run.is_empty() {
+                bail!(
+                    "argument \"run\" for {} must be a non-empty run id string (omit it to use the default)",
+                    tool
+                );
+            }
+            Ok(Some(run.to_string()))
+        }
+        Some(_) => bail!(
+            "argument \"run\" for {} must be a string run id (omit it to use the default)",
+            tool
+        ),
+    }
 }
 
 /// Summarize completed rewrite runs under `.autoatlas/runs/*/run.json` (read-only).
@@ -416,6 +483,40 @@ fn handle_tool(root: &Path, name: &str, args: &Value) -> Result<Value> {
             let rows = list_rewrite_runs(root, limit)?;
             Ok(tool_text(serde_json::to_string_pretty(&rows)?))
         }
+        // ---- G-06 read-only consumer surface: existing evidence / proof / draft projections.
+        // These call the same read-only builders as `atlas evidence`, `atlas proof` and
+        // `atlas auto-prompt` (no --write/--out): they never write files, never modify run.json,
+        // never re-run audit/assess, never execute commands/agents and never start a rewrite.
+        "atlas_get_evidence" => {
+            let run = optional_run_arg(args, "atlas_get_evidence")?;
+            let evidence = evidence_value(root, run.as_deref())?;
+            Ok(tool_text(serde_json::to_string_pretty(&evidence)?))
+        }
+        "atlas_get_change_proof" => {
+            let run = optional_run_arg(args, "atlas_get_change_proof")?;
+            let proof = generate_proof(root, run.as_deref())?;
+            Ok(tool_text(serde_json::to_string_pretty(&proof)?))
+        }
+        "atlas_draft_auto_prompt" => {
+            // Explicitly refuse write:true (and any non-boolean value). No draft, active prompt,
+            // applied record or any other file is written by this MCP tool.
+            match args.get("write") {
+                None | Some(Value::Bool(false)) => {}
+                Some(Value::Bool(true)) => bail!(
+                    "atlas_draft_auto_prompt is read-only: argument \"write\": true is not supported and nothing was written. This MCP tool only previews drafts; use `atlas auto-prompt . --write` from the CLI if you want to persist a draft."
+                ),
+                Some(_) => bail!(
+                    "argument \"write\" must be a boolean; this MCP tool is read-only and only accepts an omitted or false value"
+                ),
+            }
+            let id = match args.get("id") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(raw)) => Some(raw.clone()),
+                Some(_) => bail!("argument \"id\" must be a string draft id"),
+            };
+            let draft = generate_draft(root, id.as_deref())?;
+            Ok(tool_text(serde_json::to_string_pretty(&draft)?))
+        }
         other => bail!("Unknown tool: {}", other),
     }
 }
@@ -449,7 +550,7 @@ pub fn serve(root: &Path) -> Result<()> {
                     "protocolVersion": pv,
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "autoatlas", "version": env!("CARGO_PKG_VERSION")},
-                    "instructions": "AutoAtlas MCP server. Use the atlas_* tools to inspect the language-agnostic project map, run the quality gate, and generate constrained prompts. Structure tools: atlas_compile_structure compiles Studio ops into a plan/prompts/policy and HAS SIDE EFFECTS under .autoatlas/** only (structure policy, prompts, tasks, plan archive and index; it never edits source files or runs an agent/rewrite); atlas_get_structure_policy, atlas_list_plans and atlas_list_rewrite_runs are read-only. Quality tools are static-only by default; runCommands=true executes commands configured in .autoatlas/quality.yaml and sarifFiles imports SARIF reports."
+                    "instructions": "AutoAtlas MCP server. Use the atlas_* tools to inspect the language-agnostic project map, run the quality gate, and generate constrained prompts. Structure tools: atlas_compile_structure compiles Studio ops into a plan/prompts/policy and HAS SIDE EFFECTS under .autoatlas/** only (structure policy, prompts, tasks, plan archive and index; it never edits source files or runs an agent/rewrite); atlas_get_structure_policy, atlas_list_plans and atlas_list_rewrite_runs are read-only. Read-only consumer tools (never write files, never run an agent/rewrite, never re-run audit): atlas_get_evidence reads the evidence projection from existing artifacts (optional run id); atlas_get_change_proof builds the Change Proof for a recorded run (optional run id); atlas_draft_auto_prompt previews an auto-prompt draft (optional id; write=true is rejected). Quality tools are static-only by default; runCommands=true executes commands configured in .autoatlas/quality.yaml and sarifFiles imports SARIF reports."
                 }))
             }
             "ping" => Ok(json!({})),

@@ -1,21 +1,34 @@
-//! R4c: raw-stdio tests for the extended AutoAtlas MCP server.
+//! R4c + G-06: raw-stdio tests for the extended AutoAtlas MCP server.
 //!
 //! Every request goes through a real `atlas mcp --root <temp>` child process: nothing calls
-//! `handle_tool` directly. This covers initialize, tools/list schema, the four new tools
-//! (compile structure / get policy / list plans / list rewrite runs) and the legacy six.
+//! `handle_tool` directly. This covers initialize, tools/list schema, the R4c structure tools
+//! (compile structure / get policy / list plans / list rewrite runs), the G-06 read-only
+//! consumer tools (get evidence / get change proof / draft auto prompt) and the legacy six.
 
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
 
-const NEW_TOOLS: [&str; 4] = [
+/// R4c structure/history tools plus the G-06 read-only consumer tools (the 7 non-legacy tools).
+const EXTENDED_TOOLS: [&str; 7] = [
     "atlas_compile_structure",
     "atlas_get_structure_policy",
     "atlas_list_plans",
     "atlas_list_rewrite_runs",
+    "atlas_get_evidence",
+    "atlas_get_change_proof",
+    "atlas_draft_auto_prompt",
+];
+const STRICT_READ_ONLY_TOOLS: [&str; 6] = [
+    "atlas_get_structure_policy",
+    "atlas_list_plans",
+    "atlas_list_rewrite_runs",
+    "atlas_get_evidence",
+    "atlas_get_change_proof",
+    "atlas_draft_auto_prompt",
 ];
 const LEGACY_TOOLS: [&str; 6] = [
     "atlas_get_project_map",
@@ -188,9 +201,14 @@ fn tools_list_exposes_new_tools_and_empty_repo_read_tools_are_safe() {
             call_tool(3, "atlas_get_structure_policy", json!({})),
             call_tool(4, "atlas_list_plans", json!({})),
             call_tool(5, "atlas_list_rewrite_runs", json!({})),
+            // G-06 consumer tools on an empty root: actionable tool errors, never a crash/write.
+            call_tool(6, "atlas_get_evidence", json!({})),
+            call_tool(7, "atlas_get_change_proof", json!({})),
+            call_tool(8, "atlas_draft_auto_prompt", json!({})),
+            call_tool(9, "atlas_draft_auto_prompt", json!({"write": true})),
         ],
     );
-    assert_eq!(responses.len(), 5, "notification must not get a response: {:?}", responses);
+    assert_eq!(responses.len(), 9, "notification must not get a response: {:?}", responses);
 
     // ---- initialize ----
     let init = response(&responses, 1);
@@ -199,7 +217,7 @@ fn tools_list_exposes_new_tools_and_empty_repo_read_tools_are_safe() {
     assert_eq!(init["result"]["serverInfo"]["name"], "autoatlas");
     assert!(init["result"]["capabilities"]["tools"].is_object(), "tools capability missing: {}", init);
     let instructions = init["result"]["instructions"].as_str().unwrap();
-    for name in NEW_TOOLS {
+    for name in EXTENDED_TOOLS {
         assert!(instructions.contains(name), "initialize.instructions should mention {}: {}", name, instructions);
     }
     assert!(
@@ -207,20 +225,25 @@ fn tools_list_exposes_new_tools_and_empty_repo_read_tools_are_safe() {
         "initialize.instructions should state the compile side-effect scope: {}",
         instructions
     );
+    assert!(
+        instructions.to_ascii_lowercase().contains("read-only consumer tools"),
+        "initialize.instructions should describe the read-only consumer tools: {}",
+        instructions
+    );
 
-    // ---- tools/list: 6 legacy + 4 new = 10, each exactly once ----
+    // ---- tools/list: 6 legacy + 4 structure + 3 consumer = 13, each exactly once ----
     let listed = response(&responses, 2);
     let tools = listed["result"]["tools"]
         .as_array()
         .unwrap_or_else(|| panic!("tools/list returned no tools array: {}", listed));
     assert_eq!(
         tools.len(),
-        10,
-        "expected 10 tools (6 legacy + 4 new), got {:?}",
+        13,
+        "expected 13 tools (6 legacy + 4 structure + 3 read-only consumer), got {:?}",
         tools.iter().filter_map(|t| t["name"].as_str()).collect::<Vec<_>>()
     );
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    for name in LEGACY_TOOLS.iter().chain(NEW_TOOLS.iter()) {
+    for name in LEGACY_TOOLS.iter().chain(EXTENDED_TOOLS.iter()) {
         assert_eq!(names.iter().filter(|n| **n == *name).count(), 1, "tool {} should appear exactly once", name);
     }
     for tool in tools {
@@ -291,6 +314,63 @@ fn tools_list_exposes_new_tools_and_empty_repo_read_tools_are_safe() {
         "list_rewrite_runs description must state it is read-only"
     );
 
+    // ---- G-06 read-only consumer tools: schemas, descriptions and readOnlyHint annotations ----
+    let evidence_tool = by_name("atlas_get_evidence");
+    let ev_schema = &evidence_tool["inputSchema"];
+    assert_eq!(ev_schema["additionalProperties"], false);
+    assert_eq!(ev_schema["properties"]["run"]["type"], "string");
+    assert_eq!(ev_schema["properties"].as_object().unwrap().len(), 1, "get_evidence takes only optional `run`");
+    assert!(
+        ev_schema.get("required").map(|r| r.is_null()).unwrap_or(true),
+        "get_evidence `run` must be optional"
+    );
+    let ev_desc = evidence_tool["description"].as_str().unwrap().to_ascii_lowercase();
+    assert!(ev_desc.contains("read-only") && ev_desc.contains("never writes"), "get_evidence description: {}", ev_desc);
+
+    let proof_tool = by_name("atlas_get_change_proof");
+    let proof_schema = &proof_tool["inputSchema"];
+    assert_eq!(proof_schema["additionalProperties"], false);
+    assert_eq!(proof_schema["properties"]["run"]["type"], "string");
+    assert_eq!(proof_schema["properties"].as_object().unwrap().len(), 1, "get_change_proof takes only optional `run`");
+    assert!(
+        proof_schema.get("required").map(|r| r.is_null()).unwrap_or(true),
+        "get_change_proof `run` must be optional"
+    );
+    let proof_desc = proof_tool["description"].as_str().unwrap().to_ascii_lowercase();
+    assert!(proof_desc.contains("read-only") && proof_desc.contains("never writes"), "get_change_proof description: {}", proof_desc);
+    assert!(proof_desc.contains("not a signature"), "proof description must not overclaim signing: {}", proof_desc);
+
+    let draft_tool = by_name("atlas_draft_auto_prompt");
+    let draft_schema = &draft_tool["inputSchema"];
+    assert_eq!(draft_schema["additionalProperties"], false);
+    assert_eq!(draft_schema["properties"]["id"]["type"], "string");
+    assert_eq!(draft_schema["properties"]["write"]["type"], "boolean");
+    assert_eq!(draft_schema["properties"].as_object().unwrap().len(), 2, "draft_auto_prompt takes optional `id` and `write`");
+    assert!(
+        draft_schema.get("required").map(|r| r.is_null()).unwrap_or(true),
+        "draft_auto_prompt arguments must be optional"
+    );
+    let draft_desc = draft_tool["description"].as_str().unwrap().to_ascii_lowercase();
+    assert!(
+        draft_desc.contains("read-only") && draft_desc.contains("write=true") && draft_desc.contains("reject"),
+        "draft_auto_prompt description must state read-only and rejected write:true: {}",
+        draft_desc
+    );
+
+    // All strictly read-only tools carry the MCP annotations; compile_structure must NOT claim read-only.
+    for name in STRICT_READ_ONLY_TOOLS {
+        let ann = &by_name(name)["annotations"];
+        assert_eq!(ann["readOnlyHint"], true, "{} must be annotated readOnlyHint=true", name);
+        assert_eq!(ann["destructiveHint"], false, "{} destructiveHint", name);
+        assert_eq!(ann["idempotentHint"], true, "{} idempotentHint", name);
+        assert_eq!(ann["openWorldHint"], false, "{} openWorldHint", name);
+    }
+    assert_ne!(
+        by_name("atlas_compile_structure")["annotations"]["readOnlyHint"],
+        json!(true),
+        "atlas_compile_structure has side effects and must not be annotated read-only"
+    );
+
     // ---- legacy quality tools keep R3b's runCommands / sarifFiles and strict schemas ----
     for name in ["atlas_get_quality_passport", "atlas_run_gate", "atlas_generate_fix_prompt"] {
         let tool = by_name(name);
@@ -319,9 +399,43 @@ fn tools_list_exposes_new_tools_and_empty_repo_read_tools_are_safe() {
     assert_eq!(policy["lockedContracts"], json!([]));
     assert_eq!(tool_json(response(&responses, 4)), json!([]), "missing plan index must be []");
     assert_eq!(tool_json(response(&responses, 5)), json!([]), "missing runs dir must be []");
+
+    // ---- G-06 consumer tools on an empty root: actionable tool errors (not panics, not empty data) ----
+    let ev_err = response(&responses, 6);
+    assert_tool_error(ev_err, "assessment.json");
+    let ev_err_text = ev_err["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        ev_err_text.contains("atlas audit") || ev_err_text.contains("atlas assess"),
+        "get_evidence missing-artifact error should be actionable: {}",
+        preview(ev_err_text)
+    );
+    let proof_err = response(&responses, 7);
+    assert_tool_error(proof_err, "rewrite");
+    let proof_err_text = proof_err["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        proof_err_text.contains("runs") && proof_err_text.contains("rewrite"),
+        "get_change_proof no-run error should mention runs/rewrite: {}",
+        preview(proof_err_text)
+    );
+    let draft_err = response(&responses, 8);
+    assert_tool_error(draft_err, "assessment.json");
+    let draft_err_text = draft_err["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        draft_err_text.contains("atlas audit") || draft_err_text.contains("atlas assess"),
+        "draft_auto_prompt missing-artifact error should be actionable: {}",
+        preview(draft_err_text)
+    );
+    let write_err = response(&responses, 9);
+    assert_tool_error(write_err, "read-only");
+    let write_err_text = write_err["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        write_err_text.contains("write") && write_err_text.contains("nothing was written"),
+        "write:true rejection should explain nothing was written: {}",
+        preview(write_err_text)
+    );
     assert!(
         !root.join(".autoatlas").exists(),
-        "get_structure_policy / list_plans / list_rewrite_runs must be read-only on an empty root"
+        "all empty-root MCP tools (incl. rejected write:true) must be read-only: no .autoatlas may be created"
     );
 }
 
@@ -763,7 +877,7 @@ fn legacy_six_tools_still_work_over_raw_stdio() {
     );
     assert_eq!(responses.len(), 8, "only the notification is unanswered: {:?}", responses);
 
-    // tools/list still has all six legacy names (plus the four new ones)
+    // tools/list still has all six legacy names (plus the seven extended tools)
     let tools = response(&responses, 2)["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     for name in LEGACY_TOOLS {
@@ -813,4 +927,564 @@ fn legacy_six_tools_still_work_over_raw_stdio() {
     let fix_text = tool_text(response(&responses, 8));
     assert!(fix_text.contains("## SCOPE") && fix_text.contains("ARTIFACTS:"), "fix prompt: {}", preview(fix_text));
     assert!(root.join(".autoatlas/prompts/T-r4c-fix.md").is_file(), "fix prompt artifact missing");
+}
+
+// ===========================================================================
+// G-06: read-only consumer tools — evidence / change proof / auto-prompt draft
+// ===========================================================================
+
+fn atlas_cli(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_atlas"))
+        .args(args)
+        .current_dir(root)
+        .env_remove("ATLAS_AGENT_CMD")
+        .env_remove("AUTOATLAS_AGENT_CMD")
+        .output()
+        .unwrap_or_else(|e| panic!("run atlas CLI {:?}: {}", args, e))
+}
+
+/// Run a CLI projection that must succeed (exit 0) and parse its stdout as JSON.
+fn cli_json(root: &Path, args: &[&str]) -> Value {
+    let out = atlas_cli(root, args);
+    assert!(
+        out.status.success(),
+        "atlas {:?} failed (code {:?})\n--- stdout ---\n{}\n--- stderr ---\n{}",
+        args,
+        out.status.code(),
+        preview(&String::from_utf8_lossy(&out.stdout)),
+        preview(&String::from_utf8_lossy(&out.stderr))
+    );
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "atlas {:?} stdout is not JSON ({}): {}",
+            args,
+            e,
+            preview(&String::from_utf8_lossy(&out.stdout))
+        )
+    })
+}
+
+fn write_json_file(root: &Path, rel: &str, value: &Value) {
+    write_file(root, rel, &serde_json::to_string_pretty(value).unwrap());
+}
+
+/// Every entry under `root` as (relative path, bytes); directories are recorded with a trailing
+/// `/` so even an empty new directory counts as a write. Deterministically sorted.
+fn snapshot_tree(root: &Path) -> Vec<(String, Vec<u8>)> {
+    fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let mut entries: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap()).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let p = e.path();
+            let rel = p.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+            if p.is_dir() {
+                out.push((format!("{}/", rel), Vec::new()));
+                walk(&p, base, out);
+            } else {
+                out.push((rel, fs::read(&p).unwrap()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, &mut out);
+    out
+}
+
+/// A temp repo with:
+/// - a two-file import cycle (`src/a.js` <-> `src/b.js`) audited to BLOCKED so
+///   `.autoatlas/assessment.json` and `.autoatlas/project.map.json` exist;
+/// - `.autoatlas/runs/run-new/run.json` — newest, a minimal legacy run WITHOUT snapshots
+///   (default proof/handoff -> before_after_missing gap, verified=false);
+/// - `.autoatlas/runs/run-old/run.json` — older, with a complete recorded before/after
+///   snapshot pair and all gating fields passing (explicit `run:"run-old"` -> verified=true).
+fn consumer_fixture() -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_file(root, ".autoatlas/quality.yaml", "schemaVersion: \"0.2\"\nprofile: universal\n");
+    write_file(
+        root,
+        "src/a.js",
+        "import { b } from './b.js';\nexport function a() { return b(); }\n",
+    );
+    write_file(
+        root,
+        "src/b.js",
+        "import { a } from './a.js';\nexport function b() { return a(); }\n",
+    );
+    let out = atlas_cli(root, &["audit", "."]);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "cycle fixture must audit BLOCKED (exit 1)\n--- stdout ---\n{}\n--- stderr ---\n{}",
+        preview(&String::from_utf8_lossy(&out.stdout)),
+        preview(&String::from_utf8_lossy(&out.stderr))
+    );
+    assert!(root.join(".autoatlas/assessment.json").is_file());
+    assert!(root.join(".autoatlas/project.map.json").is_file());
+
+    write_json_file(
+        root,
+        ".autoatlas/runs/run-new/run.json",
+        &json!({
+            "schemaVersion": "0.3.0",
+            "runId": "run-new",
+            "mode": "in-place",
+            "status": "exhausted",
+            "exitCode": 1,
+            "startedAt": "2026-01-02T00:00:00Z",
+            "finishedAt": "2026-01-02T00:00:10Z",
+            "attempts": [{"attempt": 1, "verdict": "BLOCKED", "blockingCount": 1}],
+            "changedFiles": ["src/b.js"],
+            "outOfScopeFiles": [],
+            "policyViolations": []
+        }),
+    );
+
+    let before = json!({
+        "verdict": "BLOCKED",
+        "blocking": 1,
+        "advisory": 0,
+        "findings": [{
+            "fingerprint": "cycle:src/a.js|src/b.js",
+            "ruleId": "cycles",
+            "severity": "high",
+            "blocking": true,
+            "file": "src/a.js",
+            "line": 1
+        }],
+        "changedFiles": ["src/a.js"],
+        "verificationComplete": true
+    });
+    let after = json!({
+        "verdict": "PASS",
+        "blocking": 0,
+        "advisory": 0,
+        "findings": [],
+        "changedFiles": [],
+        "verificationComplete": true
+    });
+    write_json_file(
+        root,
+        ".autoatlas/runs/run-old/run.json",
+        &json!({
+            "schemaVersion": "0.3.0",
+            "runId": "run-old",
+            "mode": "isolated",
+            "status": "passed",
+            "exitCode": 0,
+            "task": "T-old",
+            "scope": ["src/a.js"],
+            "outOfScopeFiles": [],
+            "policyViolations": [],
+            "maxAttempts": 1,
+            "allowOutOfScope": false,
+            "baselineUsed": false,
+            "runCommands": false,
+            "startedAt": "2026-01-01T00:00:00Z",
+            "finishedAt": "2026-01-01T00:00:05Z",
+            "runDurationMs": 5000,
+            "budget": {
+                "maxTotalSeconds": 900.0,
+                "maxChangedFiles": 20,
+                "elapsedMs": 5000,
+                "exceeded": false,
+                "exceededBy": [],
+                "observedChangedFiles": 1
+            },
+            "attempts": [{
+                "attempt": 1,
+                "verdict": "PASS",
+                "blockingCount": 0,
+                "advisoryCount": 0,
+                "before": before,
+                "after": after
+            }],
+            "restored": false,
+            "changedFiles": ["src/a.js"],
+            "fileChanges": [{"path": "src/a.js", "status": "modified"}],
+            "finalVerdict": "PASS",
+            "finalBlocking": 0,
+            "finalAdvisory": 0,
+            "stopReason": "passed"
+        }),
+    );
+    tmp
+}
+
+// ---------------------------------------------------------------------------
+// 6. atlas_get_evidence
+// ---------------------------------------------------------------------------
+
+#[test]
+fn get_evidence_matches_library_and_cli_and_handles_run_argument() {
+    let tmp = consumer_fixture();
+    let root = tmp.path();
+
+    // Expected projections from the library and from the CLI (`atlas evidence --json`).
+    let lib_current = autoatlas::studio::evidence_value(root, None).unwrap();
+    let cli_current = cli_json(root, &["evidence", ".", "--json"]);
+    assert_eq!(lib_current, cli_current, "library evidence_value and CLI projection must agree");
+    let lib_old = autoatlas::studio::evidence_value(root, Some("run-old")).unwrap();
+    let cli_old = cli_json(root, &["evidence", ".", "--run", "run-old", "--json"]);
+    assert_eq!(lib_old, cli_old);
+    assert_ne!(lib_old, lib_current, "run projection should add attempt nodes/comparisons");
+
+    // Snapshot AFTER the CLI read-only comparisons so only the MCP calls are measured.
+    let before = snapshot_tree(root);
+
+    let responses = mcp_run(
+        root,
+        &[
+            initialize(1),
+            initialized_notification(),
+            call_tool(2, "atlas_get_evidence", json!({})),
+            call_tool(3, "atlas_get_evidence", json!({"run": "run-old"})),
+            call_tool(4, "atlas_get_evidence", json!({"run": 7})),
+            call_tool(5, "atlas_get_evidence", json!({"run": ""})),
+            call_tool(6, "atlas_get_evidence", json!({"run": "../escape"})),
+            call_tool(7, "atlas_get_evidence", json!({"run": "no-such-run"})),
+            // server must still be alive after the bad-argument errors
+            call_tool(8, "atlas_get_evidence", json!({})),
+        ],
+    );
+    assert_eq!(responses.len(), 8, "only the notification is unanswered: {:?}", responses);
+
+    // current evidence: equals library `evidence_value(root, None)` and CLI `atlas evidence --json`
+    let current = tool_json(response(&responses, 2));
+    assert_eq!(current, lib_current);
+    assert_eq!(current, cli_current);
+    assert_eq!(current["schemaVersion"], "1");
+    assert_eq!(current["kind"], "autoatlas.evidence");
+    assert_eq!(current["verdict"], "BLOCKED");
+    assert!(!current["nodes"].as_array().unwrap().is_empty());
+    assert!(!current["evidence"].as_array().unwrap().is_empty());
+    assert!(current["gaps"].is_array() && current["unknowns"].is_array());
+
+    // run projection: equals library + CLI `--run run-old`; one attempt node is added
+    let with_run = tool_json(response(&responses, 3));
+    assert_eq!(with_run, lib_old);
+    assert_eq!(with_run, cli_old);
+    assert_ne!(with_run, current);
+    let attempt_nodes = with_run["nodes"].as_array().unwrap().iter().filter(|n| n["kind"] == "attempt").count();
+    assert_eq!(attempt_nodes, 1, "run-old has one recorded attempt node: {}", with_run["nodes"]);
+    assert_eq!(with_run["subject"]["runId"], "run-old");
+
+    // bad run arguments: explicit tool errors, never a panic
+    assert_tool_error(response(&responses, 4), "run");
+    assert_tool_error(response(&responses, 5), "run");
+    assert_tool_error(response(&responses, 6), "run");
+    let missing = response(&responses, 7);
+    assert_eq!(missing["result"]["isError"], true, "missing run must be a tool error: {}", preview(&missing.to_string()));
+    let missing_text = missing["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(missing_text.contains("no-such-run"), "missing-run error should name the run: {}", preview(missing_text));
+
+    // server alive after errors; the whole call batch wrote nothing
+    assert_eq!(tool_json(response(&responses, 8)), lib_current);
+    assert_eq!(snapshot_tree(root), before, "atlas_get_evidence must not write or modify any file");
+}
+
+// ---------------------------------------------------------------------------
+// 7. atlas_get_change_proof
+// ---------------------------------------------------------------------------
+
+#[test]
+fn get_change_proof_matches_cli_proof_hash_and_reports_gaps_without_fabricating() {
+    let tmp = consumer_fixture();
+    let root = tmp.path();
+
+    let cli_default = cli_json(root, &["proof", ".", "--json"]);
+    let cli_old = cli_json(root, &["proof", ".", "--run", "run-old", "--json"]);
+    let lib_old = serde_json::to_value(autoatlas::proof::generate_proof(root, Some("run-old")).unwrap()).unwrap();
+    assert_eq!(cli_old, lib_old, "library generate_proof and `atlas proof --json` must agree");
+
+    // fixture sanity: default = newest run (no snapshots -> gaps); explicit run-old = verified snapshot pair
+    assert_eq!(cli_default["subject"]["runId"], "run-new");
+    assert_eq!(cli_old["subject"]["runId"], "run-old");
+    assert_eq!(cli_old["outcome"]["verified"], true);
+    assert_eq!(cli_old["changes"]["beforeAfterAvailable"], true);
+    assert_eq!(cli_default["changes"]["beforeAfterAvailable"], false);
+    assert!(
+        cli_default["validation"]["gaps"].as_array().unwrap().iter().any(|g| g["kind"] == "before_after_missing"),
+        "run-new has no before/after snapshots: {}",
+        cli_default["validation"]["gaps"]
+    );
+
+    let assessment_before = fs::read(root.join(".autoatlas/assessment.json")).unwrap();
+    let map_before = fs::read(root.join(".autoatlas/project.map.json")).unwrap();
+    let run_new_before = fs::read(root.join(".autoatlas/runs/run-new/run.json")).unwrap();
+    let run_old_before = fs::read(root.join(".autoatlas/runs/run-old/run.json")).unwrap();
+    let before = snapshot_tree(root);
+
+    let responses = mcp_run(
+        root,
+        &[
+            initialize(1),
+            initialized_notification(),
+            call_tool(2, "atlas_get_change_proof", json!({})),
+            call_tool(3, "atlas_get_change_proof", json!({"run": "run-old"})),
+            call_tool(4, "atlas_get_change_proof", json!({"run": 7})),
+            call_tool(5, "atlas_get_change_proof", json!({"run": ""})),
+            call_tool(6, "atlas_get_change_proof", json!({"run": "../escape"})),
+            call_tool(7, "atlas_get_change_proof", json!({"run": "no-such-run"})),
+            // server must still be alive after the bad-argument errors
+            call_tool(8, "atlas_get_change_proof", json!({})),
+        ],
+    );
+    assert_eq!(responses.len(), 8, "only the notification is unanswered: {:?}", responses);
+
+    // default proof (newest run): equals `atlas proof . --json`, honest gap path, no fabricated comparison
+    let default_proof = tool_json(response(&responses, 2));
+    assert_eq!(default_proof, cli_default, "MCP proof must equal `atlas proof . --json`");
+    assert_eq!(default_proof["schemaVersion"], "1");
+    assert_eq!(default_proof["kind"], "autoatlas.change_proof");
+    let hash = default_proof["proofHash"].as_str().expect("proofHash string");
+    assert_eq!(hash.len(), 64, "proofHash must be a sha256 hex digest: {}", hash);
+    assert!(hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "proofHash lower-case hex: {}", hash);
+    assert_eq!(default_proof["subject"]["runId"], "run-new");
+    assert_eq!(default_proof["changes"]["beforeAfterAvailable"], false);
+    assert_eq!(default_proof["changes"]["legacySnapshot"], true);
+    assert_eq!(default_proof["changes"]["snapshotsRecorded"], 0);
+    assert!(
+        default_proof["validation"]["gaps"].as_array().unwrap().iter().any(|g| g["kind"] == "before_after_missing"),
+        "missing before/after snapshots must be reported as a gap: {}",
+        default_proof["validation"]["gaps"]
+    );
+    assert!(!default_proof["limitations"].as_array().unwrap().is_empty(), "proof must carry its limitations");
+    assert_eq!(default_proof["outcome"]["verified"], false, "recorded-outcome rule must not pass a legacy/exhausted run");
+    assert!(
+        autoatlas::proof::verify_proof_value(&default_proof).is_empty(),
+        "MCP proof must pass the self-integrity verifier: {:?}",
+        autoatlas::proof::verify_proof_value(&default_proof)
+    );
+
+    // explicit run-old: hash equals `atlas proof . --run run-old --json`; recorded snapshot pair is used as-is
+    let old_proof = tool_json(response(&responses, 3));
+    assert_eq!(old_proof, cli_old);
+    assert_eq!(old_proof["subject"]["runId"], "run-old");
+    assert_eq!(old_proof["proofHash"], cli_old["proofHash"], "proofHash must equal CLI `atlas proof --json`");
+    assert_eq!(old_proof["changes"]["beforeAfterAvailable"], true);
+    assert_eq!(old_proof["changes"]["snapshotsRecorded"], 1);
+    assert_eq!(old_proof["outcome"]["verified"], true);
+    assert_ne!(old_proof["proofHash"], default_proof["proofHash"]);
+    assert!(
+        autoatlas::proof::verify_proof_value(&old_proof).is_empty(),
+        "MCP proof must pass the self-integrity verifier: {:?}",
+        autoatlas::proof::verify_proof_value(&old_proof)
+    );
+
+    // bad run arguments: explicit tool errors, never a panic
+    assert_tool_error(response(&responses, 4), "run");
+    assert_tool_error(response(&responses, 5), "run");
+    let unsafe_resp = response(&responses, 6);
+    assert_eq!(unsafe_resp["result"]["isError"], true, "unsafe run id must be a tool error: {}", preview(&unsafe_resp.to_string()));
+    let unsafe_text = unsafe_resp["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        unsafe_text.contains("invalid --run id") || unsafe_text.contains("..") ,
+        "unsafe run id error should explain the rejected id: {}",
+        preview(unsafe_text)
+    );
+    let missing = response(&responses, 7);
+    assert_eq!(missing["result"]["isError"], true, "missing run must be a tool error: {}", preview(&missing.to_string()));
+    let missing_text = missing["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(missing_text.contains("no-such-run"), "missing-run error should name the run: {}", preview(missing_text));
+
+    // server alive after errors; nothing was written/modified by any MCP call
+    assert_eq!(tool_json(response(&responses, 8)), cli_default);
+    assert_eq!(fs::read(root.join(".autoatlas/assessment.json")).unwrap(), assessment_before);
+    assert_eq!(fs::read(root.join(".autoatlas/project.map.json")).unwrap(), map_before);
+    assert_eq!(fs::read(root.join(".autoatlas/runs/run-new/run.json")).unwrap(), run_new_before);
+    assert_eq!(fs::read(root.join(".autoatlas/runs/run-old/run.json")).unwrap(), run_old_before);
+    assert_eq!(snapshot_tree(root), before, "atlas_get_change_proof must not write or modify any file");
+}
+
+// ---------------------------------------------------------------------------
+// 8. atlas_draft_auto_prompt
+// ---------------------------------------------------------------------------
+
+#[test]
+fn draft_auto_prompt_matches_preview_is_read_only_and_rejects_write() {
+    let tmp = consumer_fixture();
+    let root = tmp.path();
+
+    // Expected drafts from the library and the CLI preview (`atlas auto-prompt --json`, never --write).
+    let lib_default = autoatlas::auto_prompt::generate_draft(root, None).unwrap();
+    let lib_default_json = serde_json::to_value(&lib_default).unwrap();
+    let cli_default = cli_json(root, &["auto-prompt", ".", "--json"]);
+    let lib_named = autoatlas::auto_prompt::generate_draft(root, Some("mcp-draft")).unwrap();
+    let lib_named_json = serde_json::to_value(&lib_named).unwrap();
+    let cli_named = cli_json(root, &["auto-prompt", ".", "--json", "--id", "mcp-draft"]);
+    assert_eq!(lib_default_json, cli_default, "library generate_draft and CLI preview must agree");
+    assert_eq!(lib_named_json, cli_named);
+
+    let before = snapshot_tree(root);
+    assert!(!root.join(".autoatlas/auto").exists(), "precondition: no drafts exist yet");
+    assert!(!root.join(".autoatlas/prompts").exists(), "precondition: no active prompts exist yet");
+    assert!(!root.join(".autoatlas/runs").join("auto-draft-run").exists());
+
+    let responses = mcp_run(
+        root,
+        &[
+            initialize(1),
+            initialized_notification(),
+            call_tool(2, "atlas_draft_auto_prompt", json!({})),
+            call_tool(3, "atlas_draft_auto_prompt", json!({"id": "mcp-draft"})),
+            call_tool(4, "atlas_draft_auto_prompt", json!({"id": "mcp-draft", "write": false})),
+            call_tool(5, "atlas_draft_auto_prompt", json!({"write": true})),
+            call_tool(6, "atlas_draft_auto_prompt", json!({"id": "mcp-draft", "write": true})),
+            call_tool(7, "atlas_draft_auto_prompt", json!({"id": "../escape"})),
+            call_tool(8, "atlas_draft_auto_prompt", json!({"id": 5})),
+            call_tool(9, "atlas_draft_auto_prompt", json!({"write": "yes"})),
+            // server must still be alive after the rejected calls
+            call_tool(10, "atlas_draft_auto_prompt", json!({})),
+        ],
+    );
+    assert_eq!(responses.len(), 10, "only the notification is unanswered: {:?}", responses);
+
+    // default draft: equals library `generate_draft(root, None)` and CLI `auto-prompt --json`
+    let draft = tool_json(response(&responses, 2));
+    assert_eq!(draft, lib_default_json);
+    assert_eq!(draft, cli_default);
+    assert_eq!(draft["schemaVersion"], "1");
+    assert_eq!(draft["kind"], "autoatlas.auto_prompt_draft");
+    let evidence_hash = draft["evidenceHash"].as_str().expect("evidenceHash string");
+    assert_eq!(evidence_hash.len(), 64);
+    assert_eq!(draft["id"], format!("auto-{}", &evidence_hash[..12]), "default id derives from evidenceHash");
+    assert_eq!(draft["scope"], json!(["src/a.js"]));
+    assert_eq!(draft["blockedFindingCount"], 1);
+    assert_eq!(draft["verdict"], "BLOCKED");
+    for key in ["prompt", "hash", "evidenceHash", "blockers", "gaps", "unknowns", "generatedAt", "advisoryFindingCount"] {
+        assert!(draft.get(key).is_some(), "draft JSON is missing `{}`: {}", key, preview(&draft.to_string()));
+    }
+    let prompt = draft["prompt"].as_str().unwrap();
+    assert!(prompt.contains("## SCOPE") && prompt.contains("src/a.js"), "draft prompt should be the full prompt text");
+    assert_eq!(draft["hash"], autoatlas::util::sha256_hex(prompt.as_bytes()), "hash = sha256(prompt bytes)");
+
+    // explicit id: equals library + CLI preview, and keeps the same prompt/hash contract
+    let named = tool_json(response(&responses, 3));
+    assert_eq!(named, lib_named_json);
+    assert_eq!(named, cli_named);
+    assert_eq!(named["id"], "mcp-draft");
+    assert_eq!(named["scope"], json!(["src/a.js"]));
+    let named_prompt = named["prompt"].as_str().unwrap();
+    assert_eq!(named["hash"], autoatlas::util::sha256_hex(named_prompt.as_bytes()));
+    assert_eq!(named["evidenceHash"], draft["evidenceHash"]);
+    assert!(named["blockers"].is_array() && named["gaps"].is_array() && named["unknowns"].is_array());
+
+    // write:false is accepted and identical to the preview
+    let write_false = tool_json(response(&responses, 4));
+    assert_eq!(write_false, lib_named_json);
+
+    // write:true is REJECTED with a clear read-only tool error (nothing written)
+    for id in [5u64, 6] {
+        let resp = response(&responses, id);
+        assert_tool_error(resp, "read-only");
+        let text = resp["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(
+            text.contains("write") && text.contains("nothing was written"),
+            "write:true rejection should explain that nothing was written (id {}): {}",
+            id,
+            preview(text)
+        );
+    }
+
+    // invalid arguments: explicit tool errors, never a panic
+    let bad_id = response(&responses, 7);
+    assert_eq!(bad_id["result"]["isError"], true, "unsafe draft id must be a tool error: {}", preview(&bad_id.to_string()));
+    let bad_id_text = bad_id["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(bad_id_text.contains("invalid draft id"), "unsafe id error: {}", preview(bad_id_text));
+    assert_tool_error(response(&responses, 8), "id");
+    assert_tool_error(response(&responses, 9), "write");
+
+    // server alive; preview still identical; absolutely no writes occurred (not even `.autoatlas/auto`)
+    assert_eq!(tool_json(response(&responses, 10)), lib_default_json);
+    assert!(!root.join(".autoatlas/auto").exists(), "MCP draft preview must never create .autoatlas/auto");
+    assert!(!root.join(".autoatlas/prompts").exists(), "MCP draft preview must never write active prompts");
+    assert!(!root.join(".autoatlas/runs/auto-draft-run").exists());
+    assert_eq!(
+        snapshot_tree(root),
+        before,
+        "atlas_draft_auto_prompt (including rejected write:true calls) must not create or modify any file"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 9. clean repo + unknown tool + malformed args: errors, no crash, no writes
+// ---------------------------------------------------------------------------
+
+#[test]
+fn consumer_tools_on_clean_repo_and_malformed_calls_stay_read_only() {
+    // ---- clean repo: evidence works, draft reports "no blocking findings", proof reports no runs ----
+    let clean = tempfile::tempdir().unwrap();
+    let croot = clean.path();
+    write_file(croot, ".autoatlas/quality.yaml", "schemaVersion: \"0.2\"\nprofile: universal\n");
+    write_file(croot, "src/app.js", "export function add(a, b) { return a + b; }\n");
+    let audit = atlas_cli(croot, &["audit", "."]);
+    assert!(
+        audit.status.success(),
+        "clean fixture should audit without blocking (code {:?})\n--- stdout ---\n{}\n--- stderr ---\n{}",
+        audit.status.code(),
+        preview(&String::from_utf8_lossy(&audit.stdout)),
+        preview(&String::from_utf8_lossy(&audit.stderr))
+    );
+    let clean_before = snapshot_tree(croot);
+    let responses = mcp_run(
+        croot,
+        &[
+            initialize(1),
+            initialized_notification(),
+            call_tool(2, "atlas_get_evidence", json!({})),
+            call_tool(3, "atlas_draft_auto_prompt", json!({})),
+            call_tool(4, "atlas_get_change_proof", json!({})),
+        ],
+    );
+    assert_eq!(responses.len(), 4);
+    let clean_evidence = tool_json(response(&responses, 2));
+    assert_eq!(clean_evidence, autoatlas::studio::evidence_value(croot, None).unwrap());
+    assert!(
+        matches!(clean_evidence["verdict"].as_str(), Some("PASS") | Some("PASS_WITH_ADVISORY")),
+        "clean repo verdict: {}",
+        clean_evidence["verdict"]
+    );
+    assert_tool_error(response(&responses, 3), "No blocking findings");
+    assert_tool_error(response(&responses, 4), "rewrite");
+    assert!(!croot.join(".autoatlas/auto").exists());
+    assert!(!croot.join(".autoatlas/prompts").exists());
+    assert_eq!(snapshot_tree(croot), clean_before, "clean-repo calls must not write anything");
+
+    // ---- consumer fixture: unknown tool / wrong-typed args -> tool errors; ping/method errors intact ----
+    let tmp = consumer_fixture();
+    let root = tmp.path();
+    let before = snapshot_tree(root);
+    let responses = mcp_run(
+        root,
+        &[
+            initialize(1),
+            initialized_notification(),
+            call_tool(2, "atlas_does_not_exist", json!({})),
+            call_tool(3, "atlas_get_evidence", json!({"run": true})),
+            call_tool(4, "atlas_get_change_proof", json!({"run": ["run-old"]})),
+            call_tool(5, "atlas_draft_auto_prompt", json!({"id": false})),
+            // valid calls after the errors prove the server did not crash or wedge
+            call_tool(6, "atlas_get_evidence", json!({})),
+            call_tool(7, "atlas_get_change_proof", json!({"run": "run-old"})),
+            call_tool(8, "atlas_draft_auto_prompt", json!({})),
+            json!({"jsonrpc": "2.0", "id": 9, "method": "ping"}),
+            json!({"jsonrpc": "2.0", "id": 10, "method": "no/such/method"}),
+        ],
+    );
+    assert_eq!(responses.len(), 10);
+    let unknown = response(&responses, 2);
+    assert_eq!(unknown["result"]["isError"], true, "unknown tool must be a tool error: {}", preview(&unknown.to_string()));
+    let unknown_text = unknown["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(unknown_text.contains("Unknown tool"), "unknown-tool error: {}", preview(unknown_text));
+    for id in [3u64, 4, 5] {
+        let resp = response(&responses, id);
+        assert_eq!(resp["result"]["isError"], true, "wrong-typed argument (id {}) must be a tool error: {}", id, preview(&resp.to_string()));
+    }
+    assert_eq!(response(&responses, 9)["result"], json!({}), "ping must still work");
+    assert_eq!(response(&responses, 10)["error"]["code"], -32601, "unknown method must still be a JSON-RPC error");
+    assert_eq!(tool_json(response(&responses, 6)), autoatlas::studio::evidence_value(root, None).unwrap());
+    assert_eq!(tool_json(response(&responses, 7))["subject"]["runId"], "run-old");
+    assert_eq!(tool_json(response(&responses, 8))["kind"], "autoatlas.auto_prompt_draft");
+    assert_eq!(snapshot_tree(root), before, "error/valid consumer calls must not modify any file");
 }
