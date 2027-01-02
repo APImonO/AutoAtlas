@@ -1,25 +1,25 @@
 # AutoAtlas CI — repository's own build / test / demo / docs pipeline.
 #
 # This workflow runs on pushes / pull requests (and can be dispatched manually).
-# Hosted run record for the ubuntu build-test job:
-#   https://github.com/APImonO/AutoAtlas/actions/runs/53087828484
-#   (ubuntu-latest, 280/280 Linux-applicable tests; see docs/CI_AND_IDE.md).
+# Hosted run record (all three jobs green): run 53309284153
+#   https://github.com/APImonO/AutoAtlas/actions/runs/53309284153
+#   commit a886f34; ubuntu-latest + windows-latest; see docs/CI_AND_IDE.md.
 #
 # Jobs
-#   build-test     ubuntu-latest: cargo test -> cargo build --release ->
-#                  analyze / assess demo -> gate must exit 1 -> artifacts.
-#   windows-smoke  windows-latest: cargo test (281 passed expected on Windows:
-#                  280 shared + 1 cfg(windows)-only badge test), release build,
-#                  the same demo contract through Git Bash with atlas.exe, and
-#                  Windows assessment artifacts. NEW: not yet run on a hosted
-#                  runner.
+#   build-test     ubuntu-latest: cargo test (290 passed, 27 suites) ->
+#                  cargo build --release -> analyze / assess demo ->
+#                  gate must exit 1 -> artifacts.
+#   windows-smoke  windows-latest: cargo test (291 passed, 27 suites;
+#                  290 shared + 1 cfg(windows)-only badge test) -> release
+#                  build -> the same demo contract through Git Bash with
+#                  atlas.exe -> Windows assessment artifacts.
 #   docs-check     ubuntu-latest: python3 scripts/check_docs.py (tracked
 #                  Markdown relative links, archived-doc references, current
 #                  README / TRUST_BENCHMARKS / GAP_LIST claims).
-#                  NEW: not yet run on a hosted runner.
 #
-# build-test has a hosted green run. windows-smoke and docs-check were verified
-# locally only; the first hosted results are still to be recorded.
+# All three jobs are verified on GitHub-hosted runners (ubuntu-latest and
+# windows-latest) by run 53309284153; the consumer action.yml is not exercised
+# by this workflow.
 #
 # This workflow is AutoAtlas' own CI. To gate *your* repository with the
 # composite action, see the consumer example in docs/CI_AND_IDE.md.
@@ -86,7 +86,7 @@ jobs:
           retention-days: 14
 
   windows-smoke:
-    # New job: same contract as build-test on Windows. Pending first hosted run.
+    # Same contract as build-test on Windows (hosted run 53309284153: passed).
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -96,7 +96,7 @@ jobs:
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: "Run cargo tests (Windows; 281 passed expected: 280 shared + 1 cfg(windows) badge test)"
+      - name: "Run cargo tests (Windows; 291 passed expected: 290 shared + 1 cfg(windows) badge test)"
         run: cargo test
 
       - name: Build release CLI
@@ -149,8 +149,8 @@ jobs:
           retention-days: 14
 
   docs-check:
-    # New job: documentation links + current public claims (Python stdlib only).
-    # Pending first hosted run.
+    # Documentation links + current public claims (Python stdlib only).
+    # Hosted run 53309284153: PASS 5/5.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

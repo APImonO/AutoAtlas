@@ -96,7 +96,7 @@ ProjectMap + DependencyGraph ──┐
 
 - **分层规则**：CI 只调用「验证」组；「修复」组永不进 CI workflow（自动 rewrite 也仅在本地、默认关闭、需审批）。
 - **兼容策略**：不无故破坏既有命令名；若改名，旧名保留 alias + 一个版本的 deprecation warning 再移除；每个 alias 有测试。
-- 测试基线（数字唯一来源：[TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)）：Windows 本地 `cargo test` **281 passed / 0 failed**（27 个 `test result` 行）；GitHub-hosted `ubuntu-latest` CI **280 passed / 0 failed**（27 行）。
+- 测试基线（数字唯一来源：[TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)）：Windows 本地 `cargo test` **291 passed / 0 failed**（27 个 `test result` 行）；GitHub-hosted `ubuntu-latest` 的 `build-test` **290 passed / 0 failed**（27 行）；`windows-smoke`（`windows-latest`）**291 passed / 0 failed**。
 
 ## 6. Studio 画布与证据链
 
@@ -117,7 +117,7 @@ ProjectMap + DependencyGraph ──┐
 
 ## 8. 测试与兼容护栏
 
-- 测试基线：Windows 本地 `cargo test` **281 passed / 0 failed**；GitHub-hosted `ubuntu-latest` CI **280 passed / 0 failed**（27 个 `test result` 行；Linux 上 1 个 `#[cfg(windows)]` badge 测试不编译）。数据、构成与复现方式见 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)。
+- 测试基线：Windows 本地 `cargo test` **291 passed / 0 failed**；GitHub-hosted `ubuntu-latest` 的 `build-test` **290 passed / 0 failed**（27 个 `test result` 行；Linux 上 1 个 `#[cfg(windows)]` badge 测试不编译）；`windows-smoke`（`windows-latest`）**291 passed / 0 failed**。数据、构成与复现方式见 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)。
 - 关键兼容测试：`tests/audit.rs`、`tests/entry_consistency.rs`、`tests/gate_truth.rs`、`tests/import_confidence.rs`、`tests/plan_version.rs`、`tests/link.rs`、`tests/file_safety.rs`、`tests/mcp_tools.rs`、`tests/proof.rs`；Studio 回归见 `studio/README.md`。
 - JSON schema 变更：`#[serde(default)]` / optional；既有 artifacts 可读；新字段文档化。
 - 文档漂移：测试数字以 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md) 为唯一来源；README 与其它文档引用本页，不另造数字。

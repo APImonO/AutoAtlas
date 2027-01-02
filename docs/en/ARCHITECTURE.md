@@ -98,7 +98,7 @@ ProjectMap + DependencyGraph ──┐
 
 - **Layering rule**: CI calls only the "Verification" group; the "Repair" group never enters the CI workflow (auto rewrite is local only, off by default, needs approval).
 - **Compatibility policy**: existing command names are not broken without reason; if renamed, the old name stays as an alias + one release of deprecation warning before removal; every alias has a test.
-- Test baseline (single source of numbers: [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese)): Windows local `cargo test` **281 passed / 0 failed** (27 `test result` lines); GitHub-hosted `ubuntu-latest` CI **280 passed / 0 failed** (27 lines).
+- Test baseline (single source of numbers: [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese)): Windows local `cargo test` **291 passed / 0 failed** (27 `test result` lines); GitHub-hosted `ubuntu-latest` `build-test` **290 passed / 0 failed** (27 lines); `windows-smoke` (`windows-latest`) **291 passed / 0 failed**.
 
 ## 6. Studio canvas and evidence chain
 
@@ -119,7 +119,7 @@ ProjectMap + DependencyGraph ──┐
 
 ## 8. Testing and compatibility guardrails
 
-- Test baseline: Windows local `cargo test` **281 passed / 0 failed**; GitHub-hosted `ubuntu-latest` CI **280 passed / 0 failed** (27 `test result` lines; on Linux 1 `#[cfg(windows)]` badge test is not compiled). Data, composition, and reproduction: [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese).
+- Test baseline: Windows local `cargo test` **291 passed / 0 failed**; GitHub-hosted `ubuntu-latest` `build-test` **290 passed / 0 failed** (27 `test result` lines; on Linux 1 `#[cfg(windows)]` badge test is not compiled); `windows-smoke` (`windows-latest`) **291 passed / 0 failed**. Data, composition, and reproduction: [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese).
 - Key compatibility tests: `tests/audit.rs`, `tests/entry_consistency.rs`, `tests/gate_truth.rs`, `tests/import_confidence.rs`, `tests/plan_version.rs`, `tests/link.rs`, `tests/file_safety.rs`, `tests/mcp_tools.rs`, `tests/proof.rs`; Studio regressions are recorded in `studio/README.md`.
 - JSON schema changes: `#[serde(default)]` / optional; existing artifacts readable; new fields documented.
 - Doc drift: test numbers have a single source in [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese); README and other docs reference that page and do not invent other numbers.

@@ -530,13 +530,13 @@ $ cargo test --test proof            # 19 passed; 0 failed
 $ cargo test                         # 291 passed; 0 failed   (含 46 个 lib 单测；Windows 本地)
 ```
 
-另：`.github/workflows/ci.yml` 的 GitHub-hosted `ubuntu-latest` run 53087828484 记录的是**加签名之前**的 290 passed / 0 failed（1 个 `#[cfg(windows)]` 测试在 Linux 不编译）；签名新增测试未在 GitHub-hosted runner 上重跑，本文不声称 CI 已通过这 6 个新测试。数字与复现方法以 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)（如已更新）与本地运行结果为准。
+CI：GitHub-hosted run [53309284153](https://github.com/APImonO/AutoAtlas/actions/runs/53309284153)（commit a886f34，2027-01-02）三 job 全绿：`ubuntu-latest` 上 `cargo test` **290 passed / 0 failed**，`windows-latest` 上 **291 passed / 0 failed**，`docs-check` **5/5**；签名测试已在两个 runner 上通过。数字与复现方法见 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)。
 
 已知能力边界见 §7 / §9.4–9.5 与 `proof.limitations` / `verify` 的 `note`：可选 Ed25519 签名已提供；仍未实现公钥分发信任/身份绑定、密钥撤销、透明日志、可信时间戳、第三方审计、外部独立验证器与重新验证。
 
 ---
 
-## 9. 可选 Ed25519 签名与独立验证（G-03 第一刀）
+## 9. 可选 Ed25519 签名与独立验证
 
 > 状态：**可选签名已实现**（`atlas proof keygen` / `atlas proof sign` / `atlas proof verify --signature --public-key`）。
 > 这不是「G-03 已解决」：公钥分发与信任、身份绑定、撤销、透明日志、可信时间戳、第三方审计都**没有**做。签名只回答一个问题：

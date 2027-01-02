@@ -530,16 +530,16 @@ Run results (local full run after adding signatures):
 
 ```text
 $ cargo test --test proof            # 19 passed; 0 failed
-$ cargo test                         # 291 passed; 0 failed   (incl. 46 lib unit tests; Windows local; 268 → 291 → 291)
+$ cargo test                         # 291 passed; 0 failed   (incl. 46 lib unit tests; Windows local; 291)
 ```
 
-Also: GitHub-hosted `ubuntu-latest` run 53087828484 of `.github/workflows/ci.yml` recorded 290 passed / 0 failed **before** signatures were added (1 `#[cfg(windows)]` test is not compiled on Linux); the new signature tests have not been re-run on a GitHub-hosted runner, and this document does not claim CI passed those 6 new tests. Numbers and reproduction follow [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (if updated) and the local run above.
+CI: GitHub-hosted run [53309284153](https://github.com/APImonO/AutoAtlas/actions/runs/53309284153) (commit a886f34, 2027-01-02) — all three jobs green: `cargo test` **290 passed / 0 failed** on `ubuntu-latest`, **291 passed / 0 failed** on `windows-latest`, and `docs-check` **5/5**; the signature tests passed on both runners. See [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese) for numbers and reproduction.
 
 Known capability limits are in §7 / §9.4–9.5 and in `proof.limitations` / `verify`'s `note`: optional Ed25519 signatures are available; public-key distribution/trust and identity binding, key revocation, transparency logs, trusted timestamps, third-party audit, an external independent verifier and re-verification are still not implemented.
 
 ---
 
-## 9. Optional Ed25519 signatures and independent verification (first G-03 slice)
+## 9. Optional Ed25519 signatures and independent verification
 
 > Status: **optional signing is implemented** (`atlas proof keygen` / `atlas proof sign` / `atlas proof verify --signature --public-key`).
 > This is not "G-03 solved": public-key distribution and trust, identity binding, revocation, transparency logs, trusted timestamps and third-party audit are **not** done. A signature answers one question only:

@@ -71,5 +71,5 @@ commands:
 
 ## 6. 收尾（30 秒）
 - 链接：源 <https://github.com/APImonO/AutoAtlas> · 下载 <https://github.com/APImonO/AutoAtlas-releases/releases>
-- 诚实边界：Windows 本机 281 测试（Linux hosted CI 280）；无真实 LLM E2E；Guardian / 消费方 Action 与 MCP 客户端未实测；Apache-2.0。
+- 诚实边界：Windows 本机 291 测试；GitHub-hosted 三 job 通过（ubuntu `build-test` 290、windows `windows-smoke` 291、`docs-check` 5/5）；无真实 LLM E2E；Guardian / 消费方 Action 与 MCP 客户端未实测；Apache-2.0。
 - 行动：`atlas audit <你的仓库>`，把最烦的误报/最缺的证据发 issue。

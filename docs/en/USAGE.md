@@ -255,7 +255,7 @@ atlas link . --check        # optional: managed block stale → exit 1, up to da
 - **Do not call `auto-rewrite` / `rewrite` in CI** (they try to start an agent). CI can also just run `gate` (optionally `--run-commands` / `--sarif`).
 - `atlas proof` / `atlas proof verify` record a finished rewrite run as a proof and self-check it offline — **not a new gate and not a signature**; gates are still `audit` / `gate` (see §3.3.1).
 - Integration docs and example workflows: [docs/CI_AND_IDE.md](../CI_AND_IDE.md) (Chinese), [docs/AI_PR_GUARDIAN.md](../AI_PR_GUARDIAN.md) (Chinese), [action.yml](../../action.yml) at the repo root.
-- Current CI status: this repository's `.github/workflows/ci.yml` passed on GitHub-hosted `ubuntu-latest` (run **53087828484**; **280 tests** applicable on Linux, **281 tests** locally on Windows). Windows/macOS hosted runners are untested; `action.yml` as a consumer Action is untested in a real PR (see [CI_AND_IDE.md](../CI_AND_IDE.md) (Chinese)).
+- Current CI status: this repository's `.github/workflows/ci.yml` is green across all three jobs on GitHub-hosted runners (run **53309284153**, commit `a886f34`): `build-test` (`ubuntu-latest`, 1m28s) **290 passed / 0 failed / 27 suites**; `windows-smoke` (`windows-latest`, 2m46s) **291 passed / 0 failed / 27 suites** + the demo analyze/assess/gate contract; `docs-check` (`ubuntu-latest`, 5s) **PASS 5/5**. The macOS hosted runner, fork PRs, `action.yml` as a consumer Action in a real PR, and SARIF upload / code scanning remain untested (see [CI_AND_IDE.md](../CI_AND_IDE.md) (Chinese)).
 
 ## 7. FAQ & command cheat sheet
 
