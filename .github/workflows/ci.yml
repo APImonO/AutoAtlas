@@ -1,9 +1,9 @@
 # AutoAtlas CI — repository's own build / test / demo / docs pipeline.
 #
 # This workflow runs on pushes / pull requests (and can be dispatched manually).
-# Hosted run record (all three jobs green): run 53309284153
-#   https://github.com/APImonO/AutoAtlas/actions/runs/53309284153
-#   commit a886f34; ubuntu-latest + windows-latest; see docs/CI_AND_IDE.md.
+# Hosted run record (all three jobs green): run 53312817758
+#   https://github.com/APImonO/AutoAtlas/actions/runs/53312817758
+#   commit ff2f09b; ubuntu-latest + windows-latest; see docs/CI_AND_IDE.md.
 #
 # Jobs
 #   build-test     ubuntu-latest: cargo test (290 passed, 27 suites) ->
@@ -15,10 +15,12 @@
 #                  atlas.exe -> Windows assessment artifacts.
 #   docs-check     ubuntu-latest: python3 scripts/check_docs.py (tracked
 #                  Markdown relative links, archived-doc references, current
-#                  README / TRUST_BENCHMARKS / GAP_LIST claims).
+#                  README / TRUST_BENCHMARKS / GAP_LIST claims) ->
+#                  node scripts/test_verify_proof.mjs (281 assertions;
+#                  independent Change Proof verifier, Node stdlib only).
 #
 # All three jobs are verified on GitHub-hosted runners (ubuntu-latest and
-# windows-latest) by run 53309284153; the consumer action.yml is not exercised
+# windows-latest) by run 53312817758; the consumer action.yml is not exercised
 # by this workflow.
 #
 # This workflow is AutoAtlas' own CI. To gate *your* repository with the
@@ -86,7 +88,7 @@ jobs:
           retention-days: 14
 
   windows-smoke:
-    # Same contract as build-test on Windows (hosted run 53309284153: passed).
+    # Same contract as build-test on Windows (hosted run 53312817758: passed).
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -149,8 +151,9 @@ jobs:
           retention-days: 14
 
   docs-check:
-    # Documentation links + current public claims (Python stdlib only).
-    # Hosted run 53309284153: PASS 5/5.
+    # Documentation links + current claims (Python stdlib); independent
+    # Change Proof verifier self-test (Node stdlib, 281 assertions).
+    # Hosted run 53312817758: PASS 5/5 + 281 assertions.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

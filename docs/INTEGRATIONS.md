@@ -22,11 +22,11 @@
 | 一条命令先看 verdict | `atlas audit .` / `atlas gate . --quiet` | ✅ 本地实测；`tests/audit.rs` 10 项、`tests/gate_truth.rs` 等 | [README 首屏](../README.md) · §4 |
 | 让 Claude Code / Cursor / Cline 等 agent 调 AutoAtlas | MCP stdio：`atlas mcp --root <path>`，10 个 `atlas_*` 工具 | ✅ raw stdio（`tests/mcp_tools.rs` 等）；⚠ **未在真实 MCP 客户端实测** | §2 · [`MCP_TOOLS.md`](MCP_TOOLS.md) |
 | 让 agent 自动读到项目规则 | `atlas link` 写入 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/autoatlas.mdc` 托管块 | ✅ 本地 `tests/link.rs` 19 项 + 临时 root 冒烟；⚠ 未在 Linux / macOS 真机、Cursor 自动加载未验证 | §3 · [`ATLAS_LINK.md`](ATLAS_LINK.md) |
-| 每个 PR / push 跑门禁 | [`action.yml`](../action.yml)（composite Action）或直接构建 CLI | ✅ YAML 解析 + Run 步骤本地 bash 模拟；⚠ **未在 GitHub 托管 runner 实测**。本仓库自带的 `ci.yml` 三个 job 已在 GitHub-hosted runner 通过（run 53309284153，commit a886f34；ubuntu-latest + windows-latest），但它不调用 `action.yml` | §4 · [`examples/integrations/github-action.yml`](../examples/integrations/github-action.yml) |
+| 每个 PR / push 跑门禁 | [`action.yml`](../action.yml)（composite Action）或直接构建 CLI | ✅ YAML 解析 + Run 步骤本地 bash 模拟；⚠ **未在 GitHub 托管 runner 实测**。本仓库自带的 `ci.yml` 三个 job 已在 GitHub-hosted runner 通过（run 53312817758，commit ff2f09b；ubuntu-latest + windows-latest），但它不调用 `action.yml` | §4 · [`examples/integrations/github-action.yml`](../examples/integrations/github-action.yml) |
 | 只对 Bot 开的 PR 追加门禁与评论 | AI-PR Guardian 示例 workflow | ✅ YAML 本地 `safe_load` + 结构断言；⚠ **未在 GitHub 托管 runner 实测** | §5 · [`AI_PR_GUARDIAN.md`](AI_PR_GUARDIAN.md) |
 | 下载 Windows 预览版 | [AutoAtlas-releases](https://github.com/APImonO/AutoAtlas-releases) 的 `v0.3.0-preview` Release（CLI / Studio zip + SHA-256） | 发布状态以 Releases 页为准；本文未重新下载核验 | §1 |
 
-> **整体诚实声明**：CLI 核心、`atlas link`、MCP 的 raw stdio 有本地测试 / 实跑；**MCP 真实客户端、`action.yml` 消费方 / AI-PR Guardian 的真实 PR、SARIF 上传 / PR 评论均未实测**。本仓库自带的 `.github/workflows/ci.yml` 三个 job 已在 GitHub-hosted runner 全部通过：run **53309284153**（commit `a886f34`）——`build-test`（`ubuntu-latest`，1m28s）`cargo test` **290 passed / 0 failed / 27 suites**；`windows-smoke`（`windows-latest`，2m46s）**291 passed / 0 failed / 27 suites** + demo analyze/assess/gate 合约；`docs-check`（`ubuntu-latest`，5s）**PASS 5/5**。但它与 `action.yml` 是两回事。发布状态可能变化，
+> **整体诚实声明**：CLI 核心、`atlas link`、MCP 的 raw stdio 有本地测试 / 实跑；**MCP 真实客户端、`action.yml` 消费方 / AI-PR Guardian 的真实 PR、SARIF 上传 / PR 评论均未实测**。本仓库自带的 `.github/workflows/ci.yml` 三个 job 已在 GitHub-hosted runner 全部通过：run **53312817758**（commit `ff2f09b`）——`build-test`（`ubuntu-latest`，1m39s）`cargo test` **290 passed / 0 failed / 27 suites**；`windows-smoke`（`windows-latest`，3m26s）**291 passed / 0 failed / 27 suites** + demo analyze/assess/gate 合约；`docs-check`（`ubuntu-latest`，6s）**PASS 5/5**。但它与 `action.yml` 是两回事。发布状态可能变化，
 > 以 GitHub 实际为准。
 
 ---
@@ -325,7 +325,7 @@ jobs:
 - 消费仓库应有可用的 `.autoatlas/quality.yaml`（`atlas init .` 可生成并提交）；没有配置时会用内置默认（未必符合你的仓库）。
 - **⚠ 未在 GitHub 托管 runner 实测**：Action 的 YAML 只做本地解析 + Run 步骤的 bash 模拟（见 [`CI_AND_IDE.md`](CI_AND_IDE.md) §12），
   `cargo build` 步骤 / action 下载 / runner 行为 / 真实退出码传播没有在 GitHub 上跑过。**先在测试仓库验证**。
-- 本仓库自带的 `.github/workflows/ci.yml` 三个 job 已在 GitHub-hosted runner 通过（run 53309284153，commit a886f34）：`build-test`（`ubuntu-latest`，1m28s，290 passed / 27 suites）、`windows-smoke`（`windows-latest`，2m46s，291 passed / 27 suites + demo 合约）、`docs-check`（5s，PASS 5/5）；但它**不调用**
+- 本仓库自带的 `.github/workflows/ci.yml` 三个 job 已在 GitHub-hosted runner 通过（run 53312817758，commit ff2f09b）：`build-test`（`ubuntu-latest`，1m39s，290 passed / 27 suites）、`windows-smoke`（`windows-latest`，3m26s，291 passed / 27 suites + demo 合约）、`docs-check`（6s，PASS 5/5）；但它**不调用**
   `action.yml`，因此不是 Action 已实测的证据。普通消费仓库推送 `.github/workflows/` 时可能遇到 `workflow` scope 限制（见 §6）。
 
 ### 4.2 退出码：CI 该看哪一条命令

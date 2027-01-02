@@ -255,7 +255,7 @@ atlas link . --check        # 可选：托管块过期 → exit 1，已最新 �
 - **CI 中不要调用 `auto-rewrite` / `rewrite`**（它们会尝试启动 agent）。CI 也可以只跑 `gate`（可选 `--run-commands` / `--sarif`）。
 - `atlas proof` / `atlas proof verify` 是「把一次已完成的 rewrite run 记录成 proof」与离线自校验工具，**不是新门禁，也不是签名**；门禁仍是 `audit` / `gate`（详见 §3.3.1）。
 - 集成文档与示例 workflow：[docs/CI_AND_IDE.md](CI_AND_IDE.md)、[docs/AI_PR_GUARDIAN.md](AI_PR_GUARDIAN.md)、根目录 [action.yml](../action.yml)。
-- 当前 CI 状态：本仓库的 `.github/workflows/ci.yml` 三个 job 已在 GitHub-hosted runner 通过（run **53309284153**，commit `a886f34`）：`build-test`（`ubuntu-latest`，1m28s）**290 passed / 0 failed / 27 suites**；`windows-smoke`（`windows-latest`，2m46s）**291 passed / 0 failed / 27 suites** + demo analyze/assess/gate 合约；`docs-check`（`ubuntu-latest`，5s）**PASS 5/5**。macOS hosted runner、fork PR、`action.yml` 作为消费方 Action 的真实 PR、SARIF upload / code scanning 未测（详见 [CI_AND_IDE.md](CI_AND_IDE.md)）。
+- 当前 CI 状态：本仓库的 `.github/workflows/ci.yml` 三个 job 已在 GitHub-hosted runner 通过（run **53312817758**，commit `ff2f09b`）：`build-test`（`ubuntu-latest`，1m39s）**290 passed / 0 failed / 27 suites**；`windows-smoke`（`windows-latest`，3m26s）**291 passed / 0 failed / 27 suites** + demo analyze/assess/gate 合约；`docs-check`（`ubuntu-latest`，6s）**PASS 5/5**。macOS hosted runner、fork PR、`action.yml` 作为消费方 Action 的真实 PR、SARIF upload / code scanning 未测（详见 [CI_AND_IDE.md](CI_AND_IDE.md)）。
 
 ## 7. 常见问题 & 命令速查
 

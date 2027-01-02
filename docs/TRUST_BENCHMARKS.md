@@ -8,11 +8,11 @@
 | 环境 | 命令 | 结果 |
 |---|---|---|
 | Windows x64 本地（cargo 1.101.0 / GNU） | `cargo test` | **291 passed / 0 failed / 0 ignored**；**27 个 `test result` 行**（lib 46 + 24 个集成测试文件 + 2 个 0 项 target：`src/main.rs` bin 单测与 doc-tests） |
-| GitHub-hosted CI：`ubuntu-latest` · `build-test`（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)，run [53309284153](https://github.com/APImonO/AutoAtlas/actions/runs/53309284153)，commit `a886f34`，2027-01-02） | `cargo test` + `cargo build --release` + demo 合约 | **290 passed / 0 failed**；27 个 `test result` 行；Linux 上 1 个 `#[cfg(windows)]` badge 测试不编译（291 − 1 = 290）；1m28s；release build、`analyze`、`assess`（exit 0，BLOCKED）、gate 断言 exit 1、artifact 上传均成功 |
-| GitHub-hosted CI：`windows-latest` · `windows-smoke`（同一 run） | `cargo test` + `cargo build --release` + demo 合约（`atlas.exe` + Git Bash） | **291 passed / 0 failed**；27 个 `test result` 行；2m46s；同合约的 `analyze` / `assess`（exit 0，BLOCKED）/ gate 断言 exit 1 / Windows artifact（`autoatlas-assessment-windows`）均成功 |
-| GitHub-hosted CI：`ubuntu-latest` · `docs-check`（同一 run） | `python3 scripts/check_docs.py` | **PASS 5/5**；5s；Markdown 相对链接 / 归档文档引用 / README·TRUST·GAP_LIST 当前口径 |
+| GitHub-hosted CI：`ubuntu-latest` · `build-test`（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)，run [53312817758](https://github.com/APImonO/AutoAtlas/actions/runs/53312817758)，commit `ff2f09b`，2027-01-02） | `cargo test` + `cargo build --release` + demo 合约 | **290 passed / 0 failed**；27 个 `test result` 行；Linux 上 1 个 `#[cfg(windows)]` badge 测试不编译（291 − 1 = 290）；1m39s；release build、`analyze`、`assess`（exit 0，BLOCKED）、gate 断言 exit 1、artifact 上传均成功 |
+| GitHub-hosted CI：`windows-latest` · `windows-smoke`（同一 run） | `cargo test` + `cargo build --release` + demo 合约（`atlas.exe` + Git Bash） | **291 passed / 0 failed**；27 个 `test result` 行；3m26s；同合约的 `analyze` / `assess`（exit 0，BLOCKED）/ gate 断言 exit 1 / Windows artifact（`autoatlas-assessment-windows`）均成功 |
+| GitHub-hosted CI：`ubuntu-latest` · `docs-check`（同一 run） | `python3 scripts/check_docs.py` + `node scripts/test_verify_proof.mjs` | **PASS 5/5**（Markdown 相对链接 / 归档文档引用 / README·TRUST·GAP_LIST 当前口径）+ 独立验证器自测 **281 assertions, 0 failed**；6s |
 
-同一 run `53309284153`（commit `a886f34`，2027-01-02）的三个 job 全绿；两个 artifacts 上传成功；runner 仅出现 Node.js 20 deprecation warning（`actions/checkout`、`actions/upload-artifact`），不影响结果。`windows-smoke` 的 291 与 Windows 本地计数一致。
+同一 run `53312817758`（commit `ff2f09b`，2027-01-02）的三个 job 全绿；两个 artifacts 上传成功；runner 仅出现 Node.js 20 deprecation warning（`actions/checkout`、`actions/upload-artifact`），不影响结果。`windows-smoke` 的 291 与 Windows 本地计数一致。
 
 Windows 本地 `cargo test` 的构成：lib 46；`tests/adapters_extra.rs` 7、`tests/audit.rs` 10、`tests/auto_prompt.rs` 11、`tests/badge.rs` 14、`tests/entry_consistency.rs` 10、`tests/evidence.rs` 14、`tests/file_safety.rs` 7、`tests/gate_truth.rs` 10、`tests/import_confidence.rs` 17、`tests/link.rs` 19、`tests/loops.rs` 3、`tests/mcp_tools.rs` 9、`tests/pipeline.rs` 4、`tests/plan_version.rs` 5、`tests/policy.rs` 15、`tests/proof.rs` 19、`tests/quality.rs` 13、`tests/review.rs` 3、`tests/rewrite.rs` 29、`tests/structure.rs` 4、`tests/studio.rs` 5、`tests/studio_evidence.rs` 6、`tests/studio_file.rs` 4、`tests/tsconfig_alias.rs` 7。
 
@@ -133,7 +133,8 @@ cargo build --release
   - `atlas proof sign <PROOF.json> --key <private.json> [--out <sig.json>] [--json]`：只对 `proofHash` 签名，**不修改 proof 文件**；`--out` 缺省为 `<PROOF.json>.sig.json`。
   - `atlas proof verify <PROOF.json> --signature <sig.json> --public-key <pub.json 或 64hex> [--json]`：必须显式提供公钥（不信任签名内嵌 key）；exit 0 合法 / 1 篡改或错 key / 2 不可读或用法错误。
 - 域分离 `autoatlas.change_proof.signature.v1\0` + raw32(proofHash)；`keyId` 来自 sha256。测试覆盖：keygen / sign / verify 往返、keygen 拒绝覆盖与默认 public 输出、坏 proof / 坏 key 不写签名、proof 或 signature 篡改拒绝、错误或篡改公钥拒绝、签名 flags 用法错误与无签名向后兼容。
-- **限制**：可选 Ed25519 签名只证明「持有对应私钥者对这份 `proofHash` 签过名」；**不证明签名者身份、签名时间或记录真实性**，不重跑 gate / agent，也不重新验证已记录事实。公钥分发 / 信任、身份绑定、撤销、可信时间戳、透明日志、第三方审计与外部独立验证器仍未实现（G-03 未解决）。无签名参数时行为 / 退出码与原先一致。
+- **独立离线验证器（Node.js 标准库）**：`scripts/verify_proof.mjs` 用 `node:crypto` 独立重算 canonical `proofHash` 并验 Ed25519（与 Rust 不同语言/密码库；零 npm）；`--public-key`、`--allowed-keys`（`autoatlas.trusted_public_keys` 白名单）、`--require-signature`、`--json`；`valid`（签名自洽）≠ `trusted`（命中信任根）；无签名参数 = integrity-only；`untrusted`/篡改 exit 1，usage/坏配置 exit 2。`scripts/test_verify_proof.mjs` **281 assertions**；fixtures `examples/change-proof-verification/`（真实 Rust 生成/签名、无私钥；Rust 与 Node 双通过）；`docs-check` job 运行该自测。详见 [VERIFY_PROOF.md](VERIFY_PROOF.md)。
+- **限制**：可选 Ed25519 签名只证明「持有对应私钥者对这份 `proofHash` 签过名」；**不证明签名者身份、签名时间或记录真实性**，不重跑 gate / agent，也不重新验证已记录事实。`--allowed-keys` 只表达调用方预信任的公钥白名单；独立 Node 验证器只做 hash + 验签 + 白名单，不全量语义、不读仓库/artifacts、不重验事实（G-03 未解决：身份绑定、公钥分发/信任、撤销/轮换/多签、透明日志、可信时间戳、第三方审计、重放/重验）。无签名参数时行为 / 退出码与原先一致。
 
 ### 3.11 SBOM 与第三方许可（`scripts/sbom.py`，**不属于 `cargo test`，当前未接入 CI**）
 
@@ -143,11 +144,12 @@ cargo build --release
 
 ## 4. 变更后如何复核
 
-1. **全量测试**：在 Windows 上运行 `cargo test`，期望 291 passed / 0 failed、27 个 `test result` 行；在 GitHub-hosted CI（run 53309284153）上：`ubuntu-latest` 的 `build-test` 期望 290 passed / 0 failed（少 1 个 Windows-only badge 测试），`windows-latest` 的 `windows-smoke` 期望 291 passed / 0 failed，`ubuntu-latest` 的 `docs-check` 期望 PASS 5/5。任何新增/删除测试都应同步本页 §1 与覆盖率表。
+1. **全量测试**：在 Windows 上运行 `cargo test`，期望 291 passed / 0 failed、27 个 `test result` 行；在 GitHub-hosted CI（run 53312817758）上：`ubuntu-latest` 的 `build-test` 期望 290 passed / 0 failed（少 1 个 Windows-only badge 测试），`windows-latest` 的 `windows-smoke` 期望 291 passed / 0 failed，`ubuntu-latest` 的 `docs-check` 期望 PASS 5/5。任何新增/删除测试都应同步本页 §1 与覆盖率表。
 2. **Demo 契约**：`atlas audit examples/polyglot-demo`（期望 BLOCKED、blocking 8 / advisory 1 / cycles 4 / boundary 4 / unresolved 0 / languages 4，exit 1）与 `atlas evidence examples/polyglot-demo --json`（期望 nodes 25 / evidence 10 / gaps 1 / unknowns 5，exit 0）。
 3. **CI**：`.github/workflows/ci.yml` 的 3 个 job —— `build-test`（ubuntu-latest）、`windows-smoke`（windows-latest）、`docs-check`（ubuntu-latest）—— 全绿；改动 workflow 或测试时重新触发并确认 run 结论与退出码。
 4. **Studio**：按 `studio/README.md` 重跑对应的本地 E2E 脚本（临时脚本，不入库）。
 5. **SBOM**：运行 `python3 scripts/sbom.py --check`（期望 exit 0）；若依赖或 lockfile 变化，先 `--write` 重新生成 `sbom/autoatlas.cdx.json` 与 `docs/THIRD_PARTY_NOTICES.md`，再 `--check`。
+5b. **独立验证器**：运行 `node scripts/test_verify_proof.mjs`（期望 PASS 281 assertions）；对 fixture 运行 `node scripts/verify_proof.mjs examples/change-proof-verification/proof.json --signature examples/change-proof-verification/proof.sig.json --allowed-keys examples/change-proof-verification/allowed-keys.json --require-signature --json`（期望 exit 0 / `signed-trusted`），并用 Rust `atlas proof verify … --signature … --public-key … --json` 交叉复核（期望 `valid=true` / `signature.verified=true`）。详见 [VERIFY_PROOF.md](VERIFY_PROOF.md)。
 6. **安装器 / 更新器**：分别运行 `scripts/test-install.ps1`、`scripts/test-update.ps1`。
 7. **文档同步**：测试数字只在本页更新；README 与其它文档引用本页，不另造数字。
 
@@ -155,9 +157,9 @@ cargo build --release
 
 - 不能推出“在任意真实仓库零误报 / 零漏报”；import 级分析不等于完整语义 / LSP；7 个语言之外未覆盖。
 - 不能推出“对真实 LLM agent 有效”；rewrite / auto-rewrite / auto-flow 只用了确定性的 Node 假 agent；真实 Claude Code / Codex / Gemini CLI 未实测。
-- 不能推出“GitHub Actions workflow 在所有 runner / 消费仓库都成立”：本仓库 `ci.yml` 的 3 个 job 已在 GitHub-hosted runner 通过（run 53309284153：ubuntu-latest `build-test` 290/290 Linux 适用 tests + release build + demo analyze/assess + gate exit-1 断言 + artifact；windows-latest `windows-smoke` 291/291 + 同合约 + Windows artifact；ubuntu-latest `docs-check` 5/5）；但 `action.yml` 作为消费方 Action、AI-PR Guardian 真实 PR、macOS hosted runner、fork PR 策略仍未实测。
+- 不能推出“GitHub Actions workflow 在所有 runner / 消费仓库都成立”：本仓库 `ci.yml` 的 3 个 job 已在 GitHub-hosted runner 通过（run 53312817758：ubuntu-latest `build-test` 290/290 Linux 适用 tests + release build + demo analyze/assess + gate exit-1 断言 + artifact；windows-latest `windows-smoke` 291/291 + 同合约 + Windows artifact；ubuntu-latest `docs-check` 5/5）；但 `action.yml` 作为消费方 Action、AI-PR Guardian 真实 PR、macOS hosted runner、fork PR 策略仍未实测。
 - 不能推出“MCP 兼容所有客户端”；仅原始 stdio 协议测试（13 工具），未在真实 MCP 客户端实测，也无 auth。只读工具带 `readOnlyHint` 注解不等于权限控制，完整只读边界以实现为准。
-- 不能推出“安全认证 / 签名 / 合规”；二进制未签名、无认证、无强沙箱，无第三方 security audit。Change Proof 的 `verify` 在无签名参数时只做 sha256 自校验（tamper-evident）；可选 Ed25519 签名只证明持有对应私钥者对 `proofHash` 签名，**没有公钥信任 / 身份 / 时间戳 / 透明日志 / 重验**，不是来源证明或合规签名。
+- 不能推出“安全认证 / 签名 / 合规”；二进制未签名、无认证、无强沙箱，无第三方 security audit。Change Proof 的 `verify` 在无签名参数时只做 sha256 自校验（tamper-evident）；可选 Ed25519 签名只证明持有对应私钥者对 `proofHash` 签名；独立 Node 验证器（`scripts/verify_proof.mjs`）与 `--allowed-keys` 只做 hash 重算、验签与调用方预信任白名单，**没有身份绑定 / 公钥分发信任 / 撤销 / 时间戳 / 透明日志 / 重验事实**，不是来源证明或合规签名。
 - 不能推出“供应链合规 / 无漏洞”：SBOM 是 `cargo metadata` 的依赖清单 + license 元数据声明；未做漏洞扫描 / license policy / SBOM 签名或 attestation，未接入 CI，也未经官方 schema 校验。
 - 不能推出“已验证所有平台与浏览器”：Studio 仅在 Chromium Edge（headless）测过；安装器 / 更新器只在 Windows PowerShell 5.1 上实测；本仓库 CI 已验证 ubuntu-latest（`build-test` / `docs-check`）与 windows-latest（`windows-smoke`），但 macOS hosted runner 未测，Linux / Windows 也没有对应的发布产物验证。
 - 不构成第三方 benchmark / 排名；数字为本地与 CI 的测试快照，范围与命令见本页。

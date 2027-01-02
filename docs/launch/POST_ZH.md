@@ -44,7 +44,7 @@ blocking: 8  advisory: 1  cycles: 4  boundary: 4  unresolved: 0  languages: 4
 
 - **预览版 v0.3.0-preview**，Windows x64；未签名、无 MSI/NSIS；提供 PowerShell 一键安装：Lite 约 3.5MB（CLI + 浏览器 Studio，无 WebView2）或 Full 约 19.4MB（含桌面壳）；可选 `-AutoUpdate` 每日任务自动更新（默认关闭）；桌面版启动时要传项目路径。
 - **无内置 LLM**：rewrite 要自带外部 agent CLI。真实 Claude Code/Codex 等**未实测**；测试用 Node 假 agent。
-- 本仓库自带 CI 三个 job 已在 GitHub-hosted runner 全部通过（run 53309284153，commit a886f34）：`build-test` ubuntu-latest 1m28s / **290 passed**（27 suites）；`windows-smoke` windows-latest 2m46s / **291 passed**（27 suites）+ demo analyze/assess/gate 合约；`docs-check` 5s / **PASS 5/5**。但 `action.yml` 消费方 Action 与 AI-PR Guardian workflow **未在 GitHub 托管 runner 实测**；macOS runner、fork PR、SARIF upload / code scanning 也未测；MCP 只在原始 stdio 测试，未在真实客户端实测。
+- 本仓库自带 CI 三个 job 已在 GitHub-hosted runner 全部通过（run 53312817758，commit ff2f09b）：`build-test` ubuntu-latest 1m39s / **290 passed**（27 suites）；`windows-smoke` windows-latest 3m26s / **291 passed**（27 suites）+ demo analyze/assess/gate 合约；`docs-check` 6s / **PASS 5/5**。但 `action.yml` 消费方 Action 与 AI-PR Guardian workflow **未在 GitHub 托管 runner 实测**；macOS runner、fork PR、SARIF upload / code scanning 也未测；MCP 只在原始 stdio 测试，未在真实客户端实测。
 - 无强沙箱、无 git/PR 自动化、无 token/成本预算；coverage/mutation 未内建。
 - 默认 legacy 行为仍是 `strict:false`（要显式开 strict）；291 个本地测试通过（Windows），不代表真实仓库零误报。
 - **Apache-2.0**（Apache License 2.0）；第三方依赖各自许可。

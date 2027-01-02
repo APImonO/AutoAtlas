@@ -533,7 +533,7 @@ $ cargo test --test proof            # 19 passed; 0 failed
 $ cargo test                         # 291 passed; 0 failed   (incl. 46 lib unit tests; Windows local; 291)
 ```
 
-CI: GitHub-hosted run [53309284153](https://github.com/APImonO/AutoAtlas/actions/runs/53309284153) (commit a886f34, 2027-01-02) — all three jobs green: `cargo test` **290 passed / 0 failed** on `ubuntu-latest`, **291 passed / 0 failed** on `windows-latest`, and `docs-check` **5/5**; the signature tests passed on both runners. See [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese) for numbers and reproduction.
+CI: GitHub-hosted run [53312817758](https://github.com/APImonO/AutoAtlas/actions/runs/53312817758) (commit ff2f09b, 2027-01-02) — all three jobs green: `cargo test` **290 passed / 0 failed** on `ubuntu-latest`, **291 passed / 0 failed** on `windows-latest`, and `docs-check` **5/5**; the signature tests passed on both runners. See [TRUST_BENCHMARKS.md](../TRUST_BENCHMARKS.md) (Chinese) for numbers and reproduction.
 
 Known capability limits are in §7 / §9.4–9.5 and in `proof.limitations` / `verify`'s `note`: optional Ed25519 signatures are available; public-key distribution/trust and identity binding, key revocation, transparency logs, trusted timestamps, third-party audit, an external independent verifier and re-verification are still not implemented.
 

@@ -141,6 +141,7 @@ cargo build --release
 - `verified=true` 仅表示「已记录结果满足规则」：`run.status=passed`、`finalVerdict ∈ {PASS, PASS_WITH_ADVISORY}`、`policyViolations` / `outOfScopeFiles` 空、`budget.exceeded=false`；缺项或未记录 → `false + reason`。它**不代表证据完整、测试真的跑过或代码正确**。
 - `atlas proof verify <file> [--json]` 离线重算 `proofHash` 并校验文件内部一致性：合法 0 / 篡改或无效 1 / 不可读或用法 2。**无签名参数时是 self-integrity only**：不是签名、不是来源证明、不是重新验证，不重读仓库、不重跑 agent / 命令。`proof` 是报告器（即使 `verified=false` 也 exit 0），不是新门禁。详见 [docs/CHANGE_PROOF.md](docs/CHANGE_PROOF.md)。
 - **可选 Ed25519 签名（显式 opt-in，非默认）**：`atlas proof keygen --out <private.json> [--public-out <public.json>] [--force] [--json]` 生成密钥对；`atlas proof sign <PROOF.json> --key <private.json> [--out <sig.json>] [--json]` 只对 `proofHash` 签名（不改 proof 文件）；`atlas proof verify <PROOF.json> --signature <sig.json> --public-key <pub.json 或 64hex> [--json]` 用**显式提供**的公钥验签（不信任签名内嵌 key）。域分离 `autoatlas.change_proof.signature.v1\0` + raw32(proofHash)，keyId 来自 sha256。**签名只证明持有私钥者对 `proofHash` 签过名**；公钥需带外可信，身份 / 信任 / 撤销 / 时间戳 / 透明日志 / 重验均未实现。无签名参数时输出 / 行为不变。详见 [docs/CHANGE_PROOF.md](docs/CHANGE_PROOF.md)。
+- **独立离线验证器（Node.js 标准库）**：`node scripts/verify_proof.mjs <PROOF.json> [--signature <sig.json>] [--public-key <pub.json|64hex> | --allowed-keys <keys.json>] [--require-signature] [--json]` 用 `node:crypto`（零 npm、与 Rust CLI 不同语言/密码库）独立重算 canonical `proofHash` 并验 Ed25519。`--allowed-keys` 是调用方预信任的公钥白名单（`autoatlas.trusted_public_keys`）；`valid`（签名自洽）≠ `trusted`（命中信任根），内嵌公钥从不单独构成信任；无签名参数是 `integrity-only`（exit 0，但不代表受信任）。fixtures（真实 Rust 生成/签名、无私钥）与双实现复核见 [docs/VERIFY_PROOF.md](docs/VERIFY_PROOF.md)。`--allowed-keys` 只表达「调用方预信任这些 key」，不解决公钥如何被信任 / 身份 / 撤销 / 透明日志 / 时间戳，也不重验事实。
 
 ### Auto Rewrite 与人工审批
 
@@ -170,7 +171,7 @@ cargo build --release
 
 ### CI（仓库自用 CI：3 个 job 已在 hosted runner 通过）
 
-- **当前真实 hosted 结果**：`.github/workflows/ci.yml` 的 3 个 job 在 GitHub-hosted runner 全绿——run **[53309284153](https://github.com/APImonO/AutoAtlas/actions/runs/53309284153)**（commit `a886f34`，2027-01-02）：`build-test`（ubuntu-latest）**290 passed / 0 failed**（27 suites / result 行；1 个 `#[cfg(windows)]` badge 测试不编译），1m28s；`windows-smoke`（windows-latest）**291 passed / 0 failed**，2m46s，并做 release build / demo analyze / assess / gate 预期 exit 1 / Windows artifact 上传；`docs-check`（ubuntu-latest）**PASS 5/5**（Markdown 链接 / 归档引用 / README·TRUST·GAP_LIST 当前口径），5s。两个 artifact 上传成功；runner 仅出现 Node.js 20 deprecation warning（actions/checkout、upload-artifact），不影响结果。
+- **当前真实 hosted 结果**：`.github/workflows/ci.yml` 的 3 个 job 在 GitHub-hosted runner 全绿——run **[53312817758](https://github.com/APImonO/AutoAtlas/actions/runs/53312817758)**（commit `ff2f09b`，2027-01-02）：`build-test`（ubuntu-latest）**290 passed / 0 failed**（27 suites / result 行；1 个 `#[cfg(windows)]` badge 测试不编译），1m39s；`windows-smoke`（windows-latest）**291 passed / 0 failed**，3m26s，并做 release build / demo analyze / assess / gate 预期 exit 1 / Windows artifact 上传；`docs-check`（ubuntu-latest）**PASS 5/5**（Markdown 链接 / 归档引用 / README·TRUST·GAP_LIST 当前口径），6s。两个 artifact 上传成功；runner 仅出现 Node.js 20 deprecation warning（actions/checkout、upload-artifact），不影响结果。
 - **已验证范围**：仅本仓库 `.github/workflows/ci.yml` 的 3 个 job（ubuntu-latest：`build-test` / `docs-check`；windows-latest：`windows-smoke`）。`action.yml` 作为消费方 composite Action（`uses: APImonO/AutoAtlas@v0.3.0-preview`，输入 `path` / `args`，默认 `gate --quiet`）、AI-PR Guardian 示例在真实 PR 上的运行、macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3` / code scanning 均**未实测**；示例 workflow 只做过本地 YAML / 结构断言。
 - 消费仓库可用 [action.yml](action.yml)（每次从源码 build，无缓存）；示例：[examples/integrations/github-action.yml](examples/integrations/github-action.yml)、[examples/workflows/ai-pr-guardian.yml](examples/workflows/ai-pr-guardian.yml)；说明：[docs/CI_AND_IDE.md](docs/CI_AND_IDE.md)、[docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md)。
 
@@ -183,14 +184,14 @@ cargo build --release
 
 - **分析是轻量静态 import 级**（regex / tokenizer 级），不是 tree-sitter / LSP / 完整语义分析，也不是 SAST 替代：动态 import、宏展开、反射、Kotlin 顶层函数 / 别名等可能漏或误判；只接入 7 个语言 family（TS/JS、Python、Java/Kotlin、C/C++、Go、Rust、C#）；模块 = 源文件所在目录（启发式）；TS 仅解析最近配置的 `baseUrl` + 单 `*` `paths`（不含 `extends` / project references / package exports）。
 - **strict 证据边界**：仅 `commands` 的 required 项计入 evidence；`true` 命令也满足 evidence（信任配置）；dimensions 仍是旧的 checked / partial / not_run；coverage / mutation / 内建 SAST 未实现；SARIF 不计入 evidence。
-- **Change Proof 边界**：`verified=true` 只说明已记录的结果满足规则，**不代表证据完整、测试真的跑过或代码正确**。无签名参数的 `proof verify` 仅做 self-integrity；可选 Ed25519 签名（`--signature --public-key`，显式公钥）只证明持有私钥者对 `proofHash` 签名，**不证明身份、时间或记录真实性**；公钥信任 / 身份绑定 / 撤销 / 时间戳 / 透明日志 / 重验均未实现。`proof` / `verify` 不是新门禁。
+- **Change Proof 边界**：`verified=true` 只说明已记录的结果满足规则，**不代表证据完整、测试真的跑过或代码正确**。无签名参数的 `proof verify` 仅做 self-integrity；可选 Ed25519 签名（`--signature --public-key`，显式公钥）只证明持有私钥者对 `proofHash` 签名，**不证明身份、时间或记录真实性**；独立 Node 验证器（`scripts/verify_proof.mjs`）与 `--allowed-keys` 只做 hash 重算 + 验签 + 调用方预信任白名单；公钥如何被信任、身份绑定、撤销、时间戳、透明日志与重验事实仍未实现（验证器不全量语义、不读仓库/artifacts）。`proof` / `verify` 不是新门禁。
 - **Auto Rewrite 边界**：无内置模型、无 token / 成本预算、无强沙箱、无 git worktree / commit / PR、无自动合并 / PR 自动化；**真实 Claude Code / Codex 等 agent 未评测**，测试只用 Node 假 agent；C3（外部 LLM 改写 prompt 本身）未实现。Trust Guard 是事后检测 + 重评 + 回滚，不是 OS 沙箱；`--in-place` 是 `atlas rewrite` 的宽松路径，失败 / 违规会回滚，强杀 / 断电不保证。
 - **审批边界**：Studio 批准是本地申请制：没有登录 / 角色 / 权限 / 多签，批准不是身份签名；重新加载后需重新保存 / apply；运行是同步长 POST，无进度 / 取消；`auto-rewrite` 始终隔离，不 in-place、不 out-of-scope。
 - **Studio / 本地 API**：本地 HTTP 有 Host / Origin / JSON / 4MB 体限制，但**无 token 鉴权**；浏览器版与桌面版都会真实读写项目文件；英文 UI 是机器翻译草稿 + 术语 override，不是专业本地化。
 - **MCP**：仅在 raw stdio 上做协议测试，**未在真实 Claude Code / Cursor 等 MCP 客户端实测**；无 auth / 多租户 / 速率限制；工具输出即数据（仓库内容），不要当指令执行。
 - **CI**：已验证本仓库 `.github/workflows/ci.yml` 的 3 个 job（ubuntu-latest：`build-test` / `docs-check`；windows-latest：`windows-smoke`）；消费方 `action.yml`、AI-PR Guardian 真实 PR、macOS hosted runner、fork PR、SARIF 上传 / code scanning 仍未验证。
 - **安装 / 自动更新**：Windows x64 preview、未签名；无 MSI/NSIS、无系统级安装、无单实例、无后台服务 / 托盘；自动更新默认关闭，仅当前用户登录时运行、错过时刻不保证补跑；更新器只做同源 GitHub feed + SHA-256 完整性校验，**不是签名**；`--open` 的 macOS / Linux 行为本 preview 未实测。
-- 当前真实缺口清单（不作为营销承诺）：[docs/GAP_LIST.md](docs/GAP_LIST.md)。这些数字与测试来自本地 + GitHub-hosted CI（run 53309284153 的 3 个 job），不是第三方 benchmark / 安全审计，也不代表对任意真实仓库零误报。
+- 当前真实缺口清单（不作为营销承诺）：[docs/GAP_LIST.md](docs/GAP_LIST.md)。这些数字与测试来自本地 + GitHub-hosted CI（run 53312817758 的 3 个 job），不是第三方 benchmark / 安全审计，也不代表对任意真实仓库零误报。
 
 ## 测试
 
@@ -200,9 +201,10 @@ cargo test
 ```
 
 - **本机 Windows**：`cargo test` **291 passed / 0 failed**（27 suites / result 行；lib + 集成测试 + doc-tests）。
-- **GitHub-hosted CI（run [53309284153](https://github.com/APImonO/AutoAtlas/actions/runs/53309284153)，commit `a886f34`，2027-01-02）**：`build-test`（ubuntu-latest）`cargo test` **290 passed / 0 failed**（27 suites / result 行；1 个 `#[cfg(windows)]` badge 测试不编译，故为 290）；`windows-smoke`（windows-latest）**291 passed / 0 failed**；`docs-check`（ubuntu-latest）**PASS 5/5**。
+- **GitHub-hosted CI（run [53312817758](https://github.com/APImonO/AutoAtlas/actions/runs/53312817758)，commit `ff2f09b`，2027-01-02）**：`build-test`（ubuntu-latest）`cargo test` **290 passed / 0 failed**（27 suites / result 行；1 个 `#[cfg(windows)]` badge 测试不编译，故为 290）；`windows-smoke`（windows-latest）**291 passed / 0 failed**；`docs-check`（ubuntu-latest）**PASS 5/5** + 独立验证器自测 **281 assertions**。
 - 同一 run 的 `build-test` / `windows-smoke` 还执行 release build、`analyze` / `assess examples/polyglot-demo`、`gate` 预期 exit 1 断言与 artifact 上传（`autoatlas-assessment` / `autoatlas-assessment-windows`，各含 assessment.sarif / passport.md / assessment.json）。
 - **Studio JS 语法检查**：`node --check` 通过 `studio/i18n.js`、`studio/app.js`、`studio/demo-state.js`。
+- **独立验证器自测**：`node scripts/test_verify_proof.mjs` → **PASS 281 assertions, 0 failed**（不跑 cargo、不联网）；fixture `examples/change-proof-verification/` 由真实 Rust 工具生成/签名、无私钥；同一 fixture 的 `atlas proof verify --signature --public-key`（Rust）与 `node scripts/verify_proof.mjs --allowed-keys`（Node）均通过。`docs-check` job 运行该自测。
 - 这些是本地 + GitHub-hosted ubuntu / windows runner 的测试结果，不是第三方安全审计，也不构成对任意仓库准确率的保证。
 
 ## 工程结构
@@ -217,11 +219,11 @@ AutoAtlas/
     screenshots/               # 35–38：向导 / English 证据与审批 UI
     README.md
   desktop/                     # 可选 Tauri v2 桌面壳
-  docs/                        # INSTALL / USAGE / UPDATES / ARCHITECTURE / CHANGE_PROOF / EVIDENCE_CHAIN / MCP_TOOLS / SUPPLY_CHAIN / THIRD_PARTY_NOTICES / ...
+  docs/                        # INSTALL / USAGE / UPDATES / ARCHITECTURE / CHANGE_PROOF / VERIFY_PROOF / EVIDENCE_CHAIN / MCP_TOOLS / SUPPLY_CHAIN / THIRD_PARTY_NOTICES / ...
     en/                        # English core docs（INSTALL / USAGE / UPDATES / ARCHITECTURE / CHANGE_PROOF / GAP_LIST）
     assets/                    # 架构图 SVG / PNG
-  examples/                    # polyglot-demo、adapter-fixtures、integrations/、workflows/、harness/
-  scripts/                     # install.ps1、update.ps1、test-install.ps1、test-update.ps1、atlas-link.*、sbom.py、check_docs.py、pre-commit
+  examples/                    # polyglot-demo、adapter-fixtures、integrations/、workflows/、harness/、change-proof-verification/
+  scripts/                     # install.ps1、update.ps1、test-install.ps1、test-update.ps1、atlas-link.*、sbom.py、check_docs.py、verify_proof.mjs、test_verify_proof.mjs、pre-commit
   sbom/                        # autoatlas.cdx.json（CycloneDX 1.5；scripts/sbom.py 生成）
   tests/                       # Rust 集成测试（24 个 *.rs）
   .github/workflows/ci.yml     # build-test / windows-smoke / docs-check
@@ -232,7 +234,7 @@ AutoAtlas/
 ## 继续读
 
 - 安装 / 离线 / 升级卸载 / 自检：[docs/INSTALL.md](docs/INSTALL.md) · 使用指南：[docs/USAGE.md](docs/USAGE.md) · 自动更新：[docs/UPDATES.md](docs/UPDATES.md)
-- 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · 证据链：[docs/EVIDENCE_CHAIN.md](docs/EVIDENCE_CHAIN.md) · Change Proof：[docs/CHANGE_PROOF.md](docs/CHANGE_PROOF.md) · 质量门禁：[docs/QUALITY_GATES.md](docs/QUALITY_GATES.md) · 结构策略：[docs/STRUCTURE_POLICY.md](docs/STRUCTURE_POLICY.md)
+- 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · 证据链：[docs/EVIDENCE_CHAIN.md](docs/EVIDENCE_CHAIN.md) · Change Proof：[docs/CHANGE_PROOF.md](docs/CHANGE_PROOF.md) · 独立验证：[docs/VERIFY_PROOF.md](docs/VERIFY_PROOF.md) · 质量门禁：[docs/QUALITY_GATES.md](docs/QUALITY_GATES.md) · 结构策略：[docs/STRUCTURE_POLICY.md](docs/STRUCTURE_POLICY.md)
 - Auto Rewrite：[docs/AUTO_REWRITE.md](docs/AUTO_REWRITE.md) · Auto Prompt 与审批：[docs/AUTO_PROMPT.md](docs/AUTO_PROMPT.md) · Managed block / `atlas link`：[docs/ATLAS_LINK.md](docs/ATLAS_LINK.md) · MCP：[docs/MCP_TOOLS.md](docs/MCP_TOOLS.md)
 - 接入 / CI：[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) · [docs/CI_AND_IDE.md](docs/CI_AND_IDE.md) · [docs/AI_PR_GUARDIAN.md](docs/AI_PR_GUARDIAN.md) · 信任基准：[docs/TRUST_BENCHMARKS.md](docs/TRUST_BENCHMARKS.md) · 当前空缺：[docs/GAP_LIST.md](docs/GAP_LIST.md) · Studio：[studio/README.md](studio/README.md) · Desktop：[desktop/README.md](desktop/README.md)
 - 供应链：[docs/SUPPLY_CHAIN.md](docs/SUPPLY_CHAIN.md) · 第三方声明：[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) · SBOM：[sbom/autoatlas.cdx.json](sbom/autoatlas.cdx.json)

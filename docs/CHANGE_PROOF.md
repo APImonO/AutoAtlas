@@ -530,7 +530,7 @@ $ cargo test --test proof            # 19 passed; 0 failed
 $ cargo test                         # 291 passed; 0 failed   (含 46 个 lib 单测；Windows 本地)
 ```
 
-CI：GitHub-hosted run [53309284153](https://github.com/APImonO/AutoAtlas/actions/runs/53309284153)（commit a886f34，2027-01-02）三 job 全绿：`ubuntu-latest` 上 `cargo test` **290 passed / 0 failed**，`windows-latest` 上 **291 passed / 0 failed**，`docs-check` **5/5**；签名测试已在两个 runner 上通过。数字与复现方法见 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)。
+CI：GitHub-hosted run [53312817758](https://github.com/APImonO/AutoAtlas/actions/runs/53312817758)（commit ff2f09b，2027-01-02）三 job 全绿：`ubuntu-latest` 上 `cargo test` **290 passed / 0 failed**，`windows-latest` 上 **291 passed / 0 failed**，`docs-check` **5/5**；签名测试已在两个 runner 上通过。数字与复现方法见 [TRUST_BENCHMARKS.md](TRUST_BENCHMARKS.md)。
 
 已知能力边界见 §7 / §9.4–9.5 与 `proof.limitations` / `verify` 的 `note`：可选 Ed25519 签名已提供；仍未实现公钥分发信任/身份绑定、密钥撤销、透明日志、可信时间戳、第三方审计、外部独立验证器与重新验证。
 

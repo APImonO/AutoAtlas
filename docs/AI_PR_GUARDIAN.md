@@ -246,7 +246,7 @@ code scanning 未开通、评论脚本出错）只影响附加输出，**不会�
   `upload-sarif` 的套餐要求；没有跑 `actionlint`；评论生成用的 bash 片段未在本机独立执行（本机无 bash 环境），
   仅人工审阅了脚本逻辑。**这些全部标注为 ⚠ 未实测。**
 
-**发布状态**：源码公开在 <https://github.com/APImonO/AutoAtlas>（tag `v0.3.0-preview`），示例已指向 `APImonO/AutoAtlas@v0.3.0-preview`；但 Action 在 GitHub 托管 runner 上的构建/运行仍未验证，若 fork/改名请改用你自己的 `owner/repo@ref`。本仓库自带的 `.github/workflows/ci.yml` 三个 job 已在 GitHub-hosted runner 通过（run 53309284153，commit a886f34；`build-test` ubuntu 290 / 1m28s，`windows-smoke` windows 291 / 2m46s，`docs-check` 5/5 / 5s），但它不调用本示例或 `action.yml`。详见
+**发布状态**：源码公开在 <https://github.com/APImonO/AutoAtlas>（tag `v0.3.0-preview`），示例已指向 `APImonO/AutoAtlas@v0.3.0-preview`；但 Action 在 GitHub 托管 runner 上的构建/运行仍未验证，若 fork/改名请改用你自己的 `owner/repo@ref`。本仓库自带的 `.github/workflows/ci.yml` 三个 job 已在 GitHub-hosted runner 通过（run 53312817758，commit ff2f09b；`build-test` ubuntu 290 / 1m39s，`windows-smoke` windows 291 / 3m26s，`docs-check` 5/5 / 6s），但它不调用本示例或 `action.yml`。详见
 [`docs/CI_AND_IDE.md`](CI_AND_IDE.md) 的状态声明与 §12 的未验证项。
 
 ---

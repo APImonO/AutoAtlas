@@ -3,7 +3,7 @@
 > 适用：AutoAtlas `0.3.0`（CLI `atlas`；`Cargo.toml`）。命令与退出码以 `atlas --help` / `atlas gate --help` 与 [`src/main.rs`](../src/main.rs) 为准。
 >
 > **状态与实测范围**
-> - **本仓库 CI 的三个 job 已在 GitHub-hosted runner 全部通过（ubuntu-latest + windows-latest）。** [`ci.yml`](../.github/workflows/ci.yml) 在 run **53309284153**（commit `a886f34`）：`build-test`（`ubuntu-latest`，**1m28s**）`cargo test` **290 passed / 0 failed / 27 suites**；`windows-smoke`（`windows-latest`，**2m46s**）`cargo test` **291 passed / 0 failed / 27 suites** + demo analyze/assess/gate 合约 + artifact `autoatlas-assessment-windows`；`docs-check`（`ubuntu-latest`，**5s**）**PASS 5/5**（41 md、622 links，README/TRUST 291/290 口径通过）。Windows 上多出的 1 个是 `#[cfg(windows)]` 的 badge 测试。
+> - **本仓库 CI 的三个 job 已在 GitHub-hosted runner 全部通过（ubuntu-latest + windows-latest）。** [`ci.yml`](../.github/workflows/ci.yml) 在 run **53312817758**（commit `ff2f09b`）：`build-test`（`ubuntu-latest`，**1m39s**）`cargo test` **290 passed / 0 failed / 27 suites**；`windows-smoke`（`windows-latest`，**3m26s**）`cargo test` **291 passed / 0 failed / 27 suites** + demo analyze/assess/gate 合约 + artifact `autoatlas-assessment-windows`；`docs-check`（`ubuntu-latest`，**6s**）**PASS 5/5**（41 md、622 links，README/TRUST 291/290 口径通过）。Windows 上多出的 1 个是 `#[cfg(windows)]` 的 badge 测试。
 > - **仍未实测**：[`action.yml`](../action.yml) 的消费方 Action / AI-PR Guardian 在真实 PR 上的行为、macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3`（SARIF 上传 / code scanning）、自动 release；本地 YAML 校验与消费示例仍不能替代这些。
 > - **MCP 未在具体 harness 客户端实测。** `atlas mcp` 只通过原始 stdio JSON-RPC 验证
 >   （`initialize` / `tools/list`）；Claude Code、Codex、Cursor、DeepSeek Harness 的配置只是常见写法示例。
@@ -32,7 +32,7 @@
 
 | 能力 | 入口 | 验证状态 | 仍需注意 |
 |---|---|---|---|
-| 本仓库 CI | `.github/workflows/ci.yml` | ✅ 三 job 在 GitHub-hosted 全部通过（run 53309284153，commit a886f34）：`build-test`（`ubuntu-latest`，1m28s）290 passed / 0 failed / 27 suites；`windows-smoke`（`windows-latest`，2m46s）291 passed / 0 failed / 27 suites + demo analyze/assess/gate 合约 + artifact `autoatlas-assessment-windows`；`docs-check`（`ubuntu-latest`，5s）PASS 5/5（41 md、622 links、291/290 口径） | macOS hosted runner 未跑；fork PR 策略未验证；`codeql-action/upload-sarif@v3` 未在本 CI 运行 |
+| 本仓库 CI | `.github/workflows/ci.yml` | ✅ 三 job 在 GitHub-hosted 全部通过（run 53312817758，commit ff2f09b）：`build-test`（`ubuntu-latest`，1m39s）290 passed / 0 failed / 27 suites；`windows-smoke`（`windows-latest`，3m26s）291 passed / 0 failed / 27 suites + demo analyze/assess/gate 合约 + artifact `autoatlas-assessment-windows`；`docs-check`（`ubuntu-latest`，6s）PASS 5/5（41 md、622 links、291/290 口径） | macOS hosted runner 未跑；fork PR 策略未验证；`codeql-action/upload-sarif@v3` 未在本 CI 运行 |
 | 消费仓库门禁 Action | `action.yml` | YAML 解析通过；Run 步骤的 bash 逻辑用 MinGit bash 5.3 模拟（gate→1、assess→0、缺二进制→2） | **未在 GitHub 托管 runner / 真实 PR 实测**；`cargo build` 步骤未在 bash 下模拟（本仓库 CI 不调用该 action） |
 | 规则文件写入（推荐） | `atlas link [PATH] [--dry-run\\|--check]` | 本地 Rust 集成测试与临时 root 冒烟通过（见 [`ATLAS_LINK.md`](ATLAS_LINK.md)） | 未在 Linux / macOS 真机运行；Cursor 是否自动加载 `.mdc` 未验证 |
 | 规则文件写入（脚本） | `scripts/atlas-link.ps1` / `.sh` | PowerShell 5.1 临时目录：58 断言 / 10 场景通过（含幂等、-WhatIf、CRLF、异常标记）；bash 版：MinGit bash 5.3 下 49 项检查通过 | 脚本仅在本机对应 shell 实测；bash 版未在 Linux / macOS 真机跑过 |
@@ -88,9 +88,9 @@ target/
 ## 2. 本仓库自带 CI（`.github/workflows/ci.yml`）
 
 - 触发：`push`、`pull_request`、`workflow_dispatch`；权限仅 `contents: read`；PR 上并发取消旧 run。
-- 三个独立 job（同一个 workflow，无 matrix），**均已在 GitHub-hosted runner 通过**（run **53309284153**，commit `a886f34`）：**`build-test`**（`ubuntu-latest`，1m28s）、**`windows-smoke`**（`windows-latest`，2m46s）、**`docs-check`**（`ubuntu-latest`，5s）。
+- 三个独立 job（同一个 workflow，无 matrix），**均已在 GitHub-hosted runner 通过**（run **53312817758**，commit `ff2f09b`）：**`build-test`**（`ubuntu-latest`，1m39s）、**`windows-smoke`**（`windows-latest`，3m26s）、**`docs-check`**（`ubuntu-latest`，6s）。
 
-### 2.1 `build-test`（ubuntu-latest；GitHub-hosted 通过：1m28s / 290 passed / 0 failed / 27 suites）
+### 2.1 `build-test`（ubuntu-latest；GitHub-hosted 通过：1m39s / 290 passed / 0 failed / 27 suites）
 
 `timeout-minutes: 20`；步骤与预期：
 
@@ -112,12 +112,12 @@ target/
   artifacts 尚不存在，该步骤会按 `if-no-files-found: warn` 发出警告，不掩盖前面的失败。
 - 在 GitHub 上查看：仓库 **Actions → CI → build-test → Artifacts → autoatlas-assessment**。
   job 的结论由 `cargo test` / `cargo build` / `analyze` / `assess` / gate 断言决定。
-- **GitHub-hosted 运行记录**：run **53309284153**（commit `a886f34`，<https://github.com/APImonO/AutoAtlas/actions/runs/53309284153>）；`build-test` 在 `ubuntu-latest` 耗时 **1m28s**：
+- **GitHub-hosted 运行记录**：run **53312817758**（commit `ff2f09b`，<https://github.com/APImonO/AutoAtlas/actions/runs/53312817758>）；`build-test` 在 `ubuntu-latest` 耗时 **1m39s**：
   - `cargo test` → **290 passed / 0 failed / 27 suites**（Linux 上 `#[cfg(windows)]` 的 1 个 badge 测试不编译；Windows 上为 291 passed，含该测试）；
   - `cargo build --release`、`analyze`、`assess`（exit 0，BLOCKED）、`gate --quiet`（断言 exit 1）全部成功；
   - `upload-artifact@v4` 上传 `autoatlas-assessment`（3 个 artifact）。
 
-### 2.2 `windows-smoke`（windows-latest；GitHub-hosted 通过：2m46s / 291 passed / 0 failed / 27 suites）
+### 2.2 `windows-smoke`（windows-latest；GitHub-hosted 通过：3m26s / 291 passed / 0 failed / 27 suites）
 
 `runs-on: windows-latest`；`timeout-minutes: 30`；独立的 `actions/checkout@v4` + `dtolnay/rust-toolchain@stable`，不依赖任何 matrix 或前一个 job。
 
@@ -132,19 +132,19 @@ target/
 | Gate demo | `./target/release/atlas.exe gate examples/polyglot-demo --quiet`（`shell: bash`） | **必须退出 1**；`::error::` 断言逻辑同 §2.1 |
 | 上传 artifacts | `actions/upload-artifact@v4`，`if: always()`，`if-no-files-found: warn`，`retention-days: 14` | artifact 名 `autoatlas-assessment-windows`：`assessment.sarif`、`passport.md`、`assessment.json` |
 
-- **验证状态**：已在 GitHub-hosted `windows-latest` 实跑通过（run 53309284153，**2m46s**）：`cargo test` **291 passed / 0 failed / 27 suites**、release build、demo `analyze`/`assess`/`gate` 合约全部通过，artifact **`autoatlas-assessment-windows`** 已上传。
+- **验证状态**：已在 GitHub-hosted `windows-latest` 实跑通过（run 53312817758，**3m26s**）：`cargo test` **291 passed / 0 failed / 27 suites**、release build、demo `analyze`/`assess`/`gate` 合约全部通过，artifact **`autoatlas-assessment-windows`** 已上传。
 - Windows 的 `cargo test` / `cargo build --release` 用 runner 默认 shell（PowerShell）；三条 demo 命令显式 `shell: bash`（Git Bash），按 `atlas.exe` 路径与 POSIX 断言执行。artifact 上传步骤 `if: always()`，失败时也不掩盖前面的失败。
 - 在 GitHub 上查看：**Actions → CI → windows-smoke → Artifacts → autoatlas-assessment-windows**。
 
-### 2.3 `docs-check`（ubuntu-latest；GitHub-hosted 通过：5s / PASS 5/5）
+### 2.3 `docs-check`（ubuntu-latest；GitHub-hosted 通过：6s / PASS 5/5 + Node 自测 281 assertions）
 
-- `runs-on: ubuntu-latest`；`timeout-minutes: 10`；不安装 Rust：checkout → `python3 scripts/check_docs.py`。
+- `runs-on: ubuntu-latest`；`timeout-minutes: 10`；不安装 Rust：checkout → `python3 scripts/check_docs.py` → `node scripts/test_verify_proof.mjs`（独立 Change Proof 验证器自测，Node 标准库、零 npm；**281 assertions**；fixtures `examples/change-proof-verification/`；详见 [VERIFY_PROOF.md](VERIFY_PROOF.md)）。
 - [`scripts/check_docs.py`](../scripts/check_docs.py) 仅用 Python 标准库（跨平台；在 git 工作树里用 `git ls-files` 找 tracked `*.md`，否则 fallback `os.walk` 并跳过 `.git` / `target` / `.local-archive` / `node_modules`）：
   - **相对链接**：检查所有 tracked Markdown 的相对 Markdown 链接（忽略 `http` / `https` / `#` / `mailto` 等；剥去 fenced code 与行内 code 里的样例链接；处理 URL 编码如 `%20`；不检查 anchors）；每个相对目标必须存在，broken 即失败。
   - **归档文档引用**：不得引用已归档的计划/过程文档文件名（按 basename 匹配；当前 tracked Markdown 0 命中）。
   - **当前口径**：`README.md` 与 `README.en.md` 均包含 `291`、`290`、`Apache-2.0`、`-Lite`、`--open`、`-AutoUpdate`，且不含 `GPL-3.0-or-later` 与归档文档名；`docs/TRUST_BENCHMARKS.md` 含 `291`、`290`；`docs/GAP_LIST.md` 与 `docs/en/GAP_LIST.md` 均含 `G-02`。
 - 输出 `[PASS]` / `[FAIL]` 与失败明细，全部通过 exit 0、任一失败 exit 1；支持 `--root <dir>`（对临时副本运行，不修改 tracked 文件）与 `--json`（单个 JSON 报告）。
-- **验证状态**：已在 GitHub-hosted `ubuntu-latest` 实跑通过（run 53309284153，**5s**）：**PASS 5/5**，扫描 41 个 Markdown 文件、622 条相对链接，README / TRUST_BENCHMARKS 的 291/290 口径与 GAP_LIST 的 G-02 均通过；本地脚本验证见 §12。
+- **验证状态**：已在 GitHub-hosted `ubuntu-latest` 实跑通过（run 53312817758，**6s**）：**PASS 5/5**，扫描 41 个 Markdown 文件、622 条相对链接，README / TRUST_BENCHMARKS 的 291/290 口径与 GAP_LIST 的 G-02 均通过；本地脚本验证见 §12。
 
 本地 equivalents（Git Bash / Linux）：
 
@@ -633,7 +633,7 @@ printf '%s\n' \
   格式按版本可能不同。若客户端要求 resources / prompts 等能力，可能无法使用。
 - **无 AI 执行器**：`prompt` / `fix-prompt` 只生成提示词（写到 `.autoatlas/tasks|prompts` 或 `--print`），
   不调用模型、不改代码、不自动回写、不建 PR / worktree。修复仍由人或外部 coding agent 完成。
-- **GitHub-hosted 覆盖范围**：本仓库 `.github/workflows/ci.yml` 的三个 job 已在 GitHub-hosted runner 全部通过（run **53309284153**，commit `a886f34`）：`build-test`（ubuntu-latest，1m28s，290 passed / 0 failed / 27 suites）、`windows-smoke`（windows-latest，2m46s，291 passed / 0 failed / 27 suites + demo 合约 + Windows artifact）、`docs-check`（ubuntu-latest，5s，PASS 5/5，41 md / 622 links）。仍待验证：`action.yml` 消费方 Action / AI-PR Guardian 在真实 PR 上的行为、macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3` 与 code scanning 可用性、自动 release。
+- **GitHub-hosted 覆盖范围**：本仓库 `.github/workflows/ci.yml` 的三个 job 已在 GitHub-hosted runner 全部通过（run **53312817758**，commit `ff2f09b`）：`build-test`（ubuntu-latest，1m39s，290 passed / 0 failed / 27 suites）、`windows-smoke`（windows-latest，3m26s，291 passed / 0 failed / 27 suites + demo 合约 + Windows artifact）、`docs-check`（ubuntu-latest，6s，PASS 5/5，41 md / 622 links）。仍待验证：`action.yml` 消费方 Action / AI-PR Guardian 在真实 PR 上的行为、macOS hosted runner、fork PR 策略、`github/codeql-action/upload-sarif@v3` 与 code scanning 可用性、自动 release。
 - **文档检查边界**：`scripts/check_docs.py` 只查 tracked Markdown 的相对链接存在性、归档文档引用与若干口径字符串；不检查外链可达性、anchors、图片内容或语义正确性。
 - Node.js 20 deprecation 警告：run 日志提示 `actions/checkout@v4`、`actions/upload-artifact@v4` 被强制跑在 Node 24 上（不失败，仅 warning）；未来需升级 action 版本。
 - **没有 PR 评论 / Checks API 行内 annotation / GitHub App**：门禁信号是退出码 + artifacts + 可选的通用
@@ -682,7 +682,7 @@ GitHub-hosted runner、真实 harness 客户端、VS Code 或真实 git 提交�
   （8 blocking / 1 advisory，9 findings）；`atlas gate … --quiet` 退出 1 且无 stdout；flags 在 path 前、路径带空格时同样正常。
   临时副本上 `gate → baseline set → gate → gate --no-baseline` 为 `1 → 0（9 fingerprints）→ 0 → 1`；baseline 后 `fix-prompt --print` 退出 2。
   `--run-commands` 与 `--sarif` 是 opt-in（`--help` 中存在），本指南的 CI 示例未启用。
-- **YAML / JSON 结构**：`.github/workflows/ci.yml`（3 个 job：`build-test` / `windows-smoke` / `docs-check`；`windows-smoke` 的 `windows-latest`、timeout 30、bash gate 断言与 verdict 断言、Windows artifact 名；`docs-check` 调用 `python3 scripts/check_docs.py`）、
+- **YAML / JSON 结构**：`.github/workflows/ci.yml`（3 个 job：`build-test` / `windows-smoke` / `docs-check`；`windows-smoke` 的 `windows-latest`、timeout 30、bash gate 断言与 verdict 断言、Windows artifact 名；`docs-check` 调用 `python3 scripts/check_docs.py` 与 `node scripts/test_verify_proof.mjs`）、
   `action.yml`（composite、2 个 input、3 个 step）、`examples/harness/tasks.json`（4 个任务标签）用 PyYAML / JSON 解析校验通过；`build-test` job 原样保留。
 - **文档检查脚本**：`python scripts/check_docs.py` 在当前仓库通过（tracked Markdown 相对链接 0 broken；归档文档引用 0；README / TRUST_BENCHMARKS / GAP_LIST 当前口径通过）；并用 `--root` 临时 fixture 验证了坏链接、归档引用、缺 token、禁词等失败样例都会 exit 1。
 - **Action 的 Run 步骤本地模拟（MinGit bash）**：`gate --quiet` → 退出 1；`assess --json` → 退出 0；二进制缺失 → 退出 2

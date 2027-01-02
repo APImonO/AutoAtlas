@@ -22,7 +22,7 @@ It currently has 7 language adapters (TypeScript/JavaScript, Python, Java/Kotlin
 
 **What is NOT proven yet (be skeptical):**
 - No built-in LLM. The rewrite loop was tested with a Node fake agent, not a real Claude Code/Codex session.
-- The repo's own `.github/workflows/ci.yml` is green across all three jobs on GitHub-hosted runners (run 53309284153, commit a886f34): `build-test` on `ubuntu-latest` (1m28s; 290 passed, 27 suites), `windows-smoke` on `windows-latest` (2m46s; 291 passed, 27 suites + demo analyze/assess/gate contract), and `docs-check` (5s; PASS 5/5). The AI-PR Guardian workflow and the `action.yml` consumer action are checked locally as YAML/step simulation only — not run on a GitHub-hosted runner; the macOS runner, fork PRs and SARIF upload/code scanning are also untested.
+- The repo's own `.github/workflows/ci.yml` is green across all three jobs on GitHub-hosted runners (run 53312817758, commit ff2f09b): `build-test` on `ubuntu-latest` (1m39s; 290 passed, 27 suites), `windows-smoke` on `windows-latest` (3m26s; 291 passed, 27 suites + demo analyze/assess/gate contract), and `docs-check` (6s; PASS 5/5). The AI-PR Guardian workflow and the `action.yml` consumer action are checked locally as YAML/step simulation only — not run on a GitHub-hosted runner; the macOS runner, fork PRs and SARIF upload/code scanning are also untested.
 - MCP was tested over raw stdio, not in a real MCP client.
 - Windows x64 preview only; unsigned; no MSI/NSIS. A PowerShell installer provides Lite (~3.5 MB, CLI + browser Studio, no WebView2) or Full (~19.4 MB, with desktop shell); optional `-AutoUpdate` registers a daily task (off by default). Apache-2.0.
 - It is a static + command-gate layer, not a sandbox or a replacement for SAST.
