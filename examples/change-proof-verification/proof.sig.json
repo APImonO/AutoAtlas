@@ -1,0 +1,11 @@
+{
+  "schema": "autoatlas.change_proof_signature",
+  "schemaVersion": "1",
+  "algorithm": "ed25519",
+  "proofHash": "6211d0e8ffec4370ced720fe7de79a1dedc3b886dded727d9591b0a79cbce636",
+  "publicKey": "bb7b8f16ae752028ed715279f5a56482f0a438d5b1382354958b1a3666bb57ba",
+  "keyId": "sha256:ccfeacc278624ae5e0ab528897e13fd51fbcdb0d8b3656f0d1f43d7bf9fabe54",
+  "signature": "3d0bd82a4d8308ce11b8e00d8b5d29007065124d8c1afad3062a638b6dbf123389586e861487257e932c86ba91745cd095f617e515eeb5a64af2598ee4f7920b",
+  "message": "6175746f61746c61732e6368616e67655f70726f6f662e7369676e61747572652e7631006211d0e8ffec4370ced720fe7de79a1dedc3b886dded727d9591b0a79cbce636",
+  "note": "Ed25519 signature over the domain-separated proofHash only (message = ASCII 'autoatlas.change_proof.signature.v1' + NUL + the 32 raw bytes of proofHash). It proves possession of the private key matching publicKey; it does not prove identity, signing time, transparency-log inclusion, or that the recorded facts are true."
+}

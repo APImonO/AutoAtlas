@@ -684,5 +684,7 @@ Proof OK - change-proof.json
 - 透明日志 / 公开可审计的签名记录、第三方独立审计；
 - 可信时间戳（如 RFC 3161）或签名时间证明；
 - 在线公钥目录 / 证书链 / PKI / DID；
-- 签名**不**重新验证 proof 记录的事实，也不读仓库/artifacts 重算；外部独立验证器仍未实现；
-- 因此**不能**把现状写成「G-03 已解决 / 可信证明完成」——目前只是**可选** Ed25519 签名 + 显式公钥自校验，余下缺口如上。
+- 签名**不**重新验证 proof 记录的事实，也不读仓库/artifacts 重算；**独立离线验证器已提供**（`scripts/verify_proof.mjs`，Node.js 标准库的第二个实现，见 [`docs/VERIFY_PROOF.md`](VERIFY_PROOF.md)），但它只做 canonical hash + 签名 + 白名单信任，不重验事实；第三方独立审计、托管验证/重放验证仍未实现；
+- 因此**不能**把现状写成「G-03 已解决 / 可信证明完成」——目前只是**可选** Ed25519 签名 + 显式公钥自校验 + 独立离线验证器，余下缺口如上。
+
+> **独立离线验证器（Node.js 标准库，第二个实现）**：`scripts/verify_proof.mjs` 用 `node:crypto`（OpenSSL）独立重算 canonical `proofHash`、验证 Ed25519 签名，并按 `--public-key` / `--allowed-keys` 白名单判断信任；`node scripts/test_verify_proof.mjs` 用 [`examples/change-proof-verification/`](../examples/change-proof-verification/README.md) 中由 Rust 真实生成/签名的 fixtures 做交叉自测（281 assertions）。命令、文件格式、信任规则、退出码与和 Rust 验证器的差异见 [`docs/VERIFY_PROOF.md`](VERIFY_PROOF.md)（[English](en/VERIFY_PROOF.md)）。它不重验事实，也不解决公钥分发信任 / 身份 / 撤销 / 透明日志 / 时间戳。

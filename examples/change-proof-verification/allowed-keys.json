@@ -1,0 +1,13 @@
+{
+  "schema": "autoatlas.trusted_public_keys",
+  "schemaVersion": "1",
+  "keys": [
+    {
+      "schema": "autoatlas.ed25519_public_key",
+      "schemaVersion": "1",
+      "algorithm": "ed25519",
+      "publicKey": "bb7b8f16ae752028ed715279f5a56482f0a438d5b1382354958b1a3666bb57ba",
+      "keyId": "sha256:ccfeacc278624ae5e0ab528897e13fd51fbcdb0d8b3656f0d1f43d7bf9fabe54"
+    }
+  ]
+}

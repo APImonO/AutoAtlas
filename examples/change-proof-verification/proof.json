@@ -1,0 +1,213 @@
+{
+  "schemaVersion": "1",
+  "kind": "autoatlas.change_proof",
+  "hashAlgorithm": "sha256(canonical-json(body without proofHash))",
+  "proofHash": "6211d0e8ffec4370ced720fe7de79a1dedc3b886dded727d9591b0a79cbce636",
+  "subject": {
+    "repoName": "change-proof-fixture-repo",
+    "commit": null,
+    "runId": "fixture-run",
+    "runDir": ".autoatlas/runs/fixture-run",
+    "status": "passed",
+    "mode": "isolated",
+    "task": null,
+    "startedAt": "2027-01-02T14:39:26Z",
+    "finishedAt": "2027-01-02T14:39:26Z",
+    "runDurationMs": 446,
+    "attemptCount": 1,
+    "maxAttempts": 1,
+    "allowOutOfScope": false,
+    "runCommands": false,
+    "baselineUsed": false,
+    "restored": false,
+    "stopReason": "passed",
+    "runSchemaVersion": "1"
+  },
+  "outcome": {
+    "status": "passed",
+    "finalVerdict": "PASS",
+    "verdict": "PASS",
+    "verdictSource": "finalVerdict",
+    "blocking": 0,
+    "advisory": 0,
+    "verified": true,
+    "verifiedKind": "recorded_pass",
+    "reason": "recorded pass: run.status=passed; finalVerdict=PASS; policyViolations=0; outOfScopeFiles=0; budget.exceeded=false",
+    "basis": [
+      {
+        "id": "runStatusPassed",
+        "ok": true,
+        "recorded": "passed"
+      },
+      {
+        "id": "finalVerdictPassOrAdvisory",
+        "ok": true,
+        "recorded": "PASS"
+      },
+      {
+        "id": "noPolicyViolations",
+        "ok": true,
+        "recorded": 0
+      },
+      {
+        "id": "noOutOfScopeFiles",
+        "ok": true,
+        "recorded": 0
+      },
+      {
+        "id": "budgetNotExceeded",
+        "ok": true,
+        "recorded": false
+      }
+    ]
+  },
+  "changes": {
+    "changedFiles": [
+      {
+        "path": "src/b.js",
+        "status": "modified"
+      }
+    ],
+    "changedPaths": [
+      "src/b.js"
+    ],
+    "scope": [
+      "src/a.js",
+      "src/b.js"
+    ],
+    "outOfScopeFiles": [],
+    "policyViolations": [],
+    "revertedFiles": [],
+    "budget": {
+      "maxTotalSeconds": 1800.0,
+      "maxChangedFiles": 50,
+      "elapsedMs": 446,
+      "exceeded": false,
+      "exceededBy": [],
+      "observedChangedFiles": 1
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "verdict": "PASS",
+        "blocking": 0,
+        "advisory": 0,
+        "agentExitCode": 0,
+        "durationMs": 169,
+        "timedOut": false,
+        "promptFile": "attempt-01.prompt.md",
+        "before": {
+          "advisory": 0,
+          "blocking": 1,
+          "changedFiles": [],
+          "findings": [
+            {
+              "blocking": true,
+              "file": "src/a.js",
+              "fingerprint": "cycle:src/a.js|src/b.js",
+              "ruleId": "cycles",
+              "severity": "high"
+            }
+          ],
+          "verdict": "BLOCKED",
+          "verificationComplete": true
+        },
+        "after": {
+          "advisory": 0,
+          "blocking": 0,
+          "changedFiles": [
+            "src/b.js"
+          ],
+          "findings": [],
+          "verdict": "PASS",
+          "verificationComplete": true
+        },
+        "beforeAfterAvailable": true,
+        "snapshotStatus": "recorded"
+      }
+    ],
+    "beforeAfterAvailable": true,
+    "legacySnapshot": false,
+    "snapshotsRecorded": 1
+  },
+  "validation": {
+    "commands": [],
+    "checksExecuted": 0,
+    "checksPassed": 0,
+    "checksFailed": 0,
+    "checksTimedOut": 0,
+    "checksUnknownStatus": 0,
+    "gaps": [
+      {
+        "id": "gap:verification-incomplete",
+        "kind": "verification_incomplete",
+        "message": "Verification evidence is incomplete (strict=false): reasons=[no required command gate is configured; verification evidence is incomplete]; missingRequired=[]; evidenceComplete=false. Missing coverage is reported, not treated as a pass."
+      }
+    ],
+    "verificationComplete": true,
+    "verificationCompleteSource": "lastAttemptAfter.verificationComplete",
+    "evidenceGapsCount": 1,
+    "proofGapsCount": 0,
+    "commandsSource": ".autoatlas/assessment.json executedChecks -> evidence command_check events"
+  },
+  "evidenceRefs": {
+    "evidenceKind": "autoatlas.evidence",
+    "evidenceSchemaVersion": "1",
+    "evidenceHash": "21429084835f38ee42ca6f85ef93e4f595322151178140cec40b2501d809ba7e",
+    "evidenceIds": [
+      "attempt:fixture-run:1:record",
+      "gate:verdict"
+    ],
+    "prompt": {
+      "task": null,
+      "activePrompt": null,
+      "attemptPrompts": [
+        {
+          "attempt": 1,
+          "path": ".autoatlas/runs/fixture-run/attempt-01.prompt.md",
+          "sha256": "a3d6d6a92c8114365c816f33515b184d3120fd7a8f494de1deca78beeacfe04c",
+          "bytes": 3038
+        }
+      ]
+    },
+    "approval": null
+  },
+  "artifacts": [
+    {
+      "path": ".autoatlas/assessment.json",
+      "sha256": "6da50e427bf6a3306a61dd2cdc38bb1ced8fc71094b355e2f9bf1dce00cc48d5",
+      "bytes": 4424,
+      "role": "assessment"
+    },
+    {
+      "path": ".autoatlas/project.map.json",
+      "sha256": "64f6bea43f0a83b981a47011235184bf2d5874c9ec86e3cff3261c54d6a95434",
+      "bytes": 2442,
+      "role": "projectMap"
+    },
+    {
+      "path": ".autoatlas/runs/fixture-run/attempt-01.prompt.md",
+      "sha256": "a3d6d6a92c8114365c816f33515b184d3120fd7a8f494de1deca78beeacfe04c",
+      "bytes": 3038,
+      "role": "attemptPrompt"
+    },
+    {
+      "path": ".autoatlas/runs/fixture-run/run.json",
+      "sha256": "2ae4b0a108177f9cc632ad2018dbfea7d85e520400100a1123487cebaced9d18",
+      "bytes": 2464,
+      "role": "runRecord"
+    }
+  ],
+  "limitations": [
+    "This proof is a deterministic, read-only projection of already-recorded artifacts (run.json, assessment.json, project.map.json and adjacent prompt/review files). Generating or verifying it does not run the agent, execute commands, re-assess the code, or re-verify any recorded claim.",
+    "proofHash is a self-integrity checksum of this document's canonical JSON body (proofHash excluded). It is not a digital signature, not a public-key identity, not an external timestamp, and not proof of origin: anyone who can rewrite this file can recompute the hash. An optional Ed25519 signature over proofHash can be produced and checked separately (atlas proof sign / verify --signature --public-key); it proves only possession of the matching signing key, not identity, time, or the truth of the recorded facts.",
+    "verified=true only restates the recorded-outcome rule: run.status=passed, finalVerdict is PASS or PASS_WITH_ADVISORY, no recorded policyViolations, no recorded outOfScopeFiles, and budget.exceeded=false. It is not an independent verification, not a guarantee of correctness or safety, and not a statement that tests or commands actually executed. The underlying gate is AutoAtlas's own recorded check (static rules, plus optional command/SARIF gates as configured for that run); its scope is limited and may miss real defects.",
+    "A legacy or minimal run record that lacks gating fields is never treated as verified: a missing field fails its rule and the reason lists it. A legacy run whose recorded gating fields satisfy the rule can still be verified=true; its missing before/after snapshots are reported through changes.beforeAfterAvailable=false, changes.legacySnapshot and gaps - verified does not mean the evidence is complete.",
+    "before/after values are the bounded EvidenceSnapshot summaries recorded by atlas rewrite (verdict, counts, finding summaries, cumulative changedFiles, verificationComplete). No patch text, source content, prompt text or agent log is copied; this proof contains no full diff.",
+    "Snapshots are shown as recorded when present; missing or incomplete snapshot pairs are null/incomplete plus a gap, and no comparison is fabricated. changedFiles are cumulative relative to the run base, not per-attempt patches.",
+    "validation.commands mirrors command_check evidence events projected from the current .autoatlas/assessment.json executedChecks. It is not a per-attempt command log; commands that were never executed produce no event, and missing command coverage is reported as gaps, not as a pass.",
+    "artifacts[] hashes are of the bytes observed when this proof was generated. They do not prove those bytes existed during the run (assessment.json and project.map.json may have been regenerated afterwards), and workspace files may have changed since the run. verify does not re-hash the repository.",
+    "Prompt and approval hashes are recorded file hashes and metadata only; an auto/prompts/*.applied.json record is provenance metadata, not an authenticated signature, identity proof, or authenticated approval.",
+    "This is the Change Proof MVP: optional Ed25519 signatures (a sidecar signature file verified against an explicitly supplied --public-key) are provided; external independent verifiers, public-key distribution/trust, identity binding, key revocation, certificates, trusted timestamps, transparency logs and blockchain anchors are NOT provided. verify only checks proof structure, the self-integrity hash and (optionally) a signature; it does not prove that the recorded facts are true."
+  ]
+}
